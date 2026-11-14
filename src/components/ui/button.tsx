@@ -16,11 +16,16 @@ const buttonVariants = cva(
         secondary: "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
+        gold: "bg-gradient-gold text-gold-foreground font-semibold shadow-gold hover:-translate-y-0.5 hover:brightness-105 transition-all duration-300",
+        glass:
+          "border border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground backdrop-blur-md hover:bg-primary-foreground/20 transition-all duration-300",
+        sea: "bg-gradient-sea text-primary-foreground shadow-soft hover:-translate-y-0.5 hover:shadow-lift transition-all duration-300",
       },
       size: {
         default: "h-9 px-4 py-2",
         sm: "h-8 rounded-md px-3 text-xs",
         lg: "h-10 rounded-md px-8",
+        xl: "h-13 rounded-full px-8 text-base",
         icon: "h-9 w-9",
       },
     },
