@@ -76,7 +76,7 @@ export function Counter({ to, suffix = "" }: { to: number; suffix?: string }) {
   }, [inView, to]);
   return (
     <span ref={ref}>
-      {val.toLocaleString("ar-EG")}
+      {val.toLocaleString("ar-EG", { useGrouping: false })}
       {suffix}
     </span>
   );
