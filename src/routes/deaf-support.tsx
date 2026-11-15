@@ -173,14 +173,17 @@ function Tools() {
   useEffect(() => {
     const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
     const C = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!C) return setSupported(false);
+    if (!C) {
+      setSupported(false);
+      return;
+    }
     const r = new C();
     r.lang = "ar-EG";
     r.continuous = true;
     r.interimResults = true;
     r.onresult = (e) => {
       let out = "";
-      for (let i = 0; i < e.results.length; i++) out += e.results[i][0].transcript + " ";
+      for (let i = 0; i < e.results.length; i++) out += (e.results[i]?.[0]?.transcript ?? "") + " ";
       setText(out);
     };
     r.onend = () => setListening(false);
@@ -261,7 +264,10 @@ function WrittenContact() {
           className="mt-8 space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!name.trim() || !msg.trim()) return toast.error("من فضلك اكتب اسمك ورسالتك");
+            if (!name.trim() || !msg.trim()) {
+              toast.error("من فضلك اكتب اسمك ورسالتك");
+              return;
+            }
             window.location.href = href;
           }}
         >
