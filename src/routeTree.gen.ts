@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DeafSupportRouteImport } from './routes/deaf-support'
 import { Route as DepartmentsIndexRouteImport } from './routes/departments.index'
 import { Route as DepartmentsSlugRouteImport } from './routes/departments.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeafSupportRoute = DeafSupportRouteImport.update({
+  id: '/deaf-support',
+  path: '/deaf-support',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DepartmentsIndexRoute = DepartmentsIndexRouteImport.update({
@@ -31,30 +37,35 @@ const DepartmentsSlugRoute = DepartmentsSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/deaf-support': typeof DeafSupportRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/deaf-support': typeof DeafSupportRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments': typeof DepartmentsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/deaf-support': typeof DeafSupportRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/departments/$slug' | '/departments/'
+  fullPaths: '/' | '/deaf-support' | '/departments/$slug' | '/departments/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/departments/$slug' | '/departments'
-  id: '__root__' | '/' | '/departments/$slug' | '/departments/'
+  to: '/' | '/deaf-support' | '/departments/$slug' | '/departments'
+  id:
+    '__root__' | '/' | '/deaf-support' | '/departments/$slug' | '/departments/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DeafSupportRoute: typeof DeafSupportRoute
   DepartmentsSlugRoute: typeof DepartmentsSlugRoute
   DepartmentsIndexRoute: typeof DepartmentsIndexRoute
 }
@@ -66,6 +77,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deaf-support': {
+      id: '/deaf-support'
+      path: '/deaf-support'
+      fullPath: '/deaf-support'
+      preLoaderRoute: typeof DeafSupportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/departments/': {
@@ -87,6 +105,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DeafSupportRoute: DeafSupportRoute,
   DepartmentsSlugRoute: DepartmentsSlugRoute,
   DepartmentsIndexRoute: DepartmentsIndexRoute,
 }
