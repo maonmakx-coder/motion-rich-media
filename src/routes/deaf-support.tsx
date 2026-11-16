@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BellRing, CheckCircle2, ClipboardList, Ear, Mail, Mic, MicOff, Play, ScrollText, Send, ShieldCheck, Video } from "lucide-react";
+import { BellRing, CheckCircle2, ClipboardList, Ear, Mail, Mic, MicOff, Play, ScrollText, Send, ShieldCheck } from "lucide-react";
 import heroImg from "@/assets/deaf-support.jpg";
 import techImg from "@/assets/dept-tech.jpg";
 import artImg from "@/assets/dept-art.jpg";
