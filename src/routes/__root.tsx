@@ -16,6 +16,7 @@ import { Footer } from "@/components/site/Footer";
 import { A11yProvider } from "@/components/site/a11y";
 import { Toaster } from "@/components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { SignLanguageAssist } from "@/components/site/SignLanguageAssist";
 
 function NotFoundComponent() {
   return (
@@ -137,7 +138,8 @@ function RootComponent() {
         </a>
         <Header />
         <main id="main">
-          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          {/* Required: nested routes render here. Removing <Outlet />
+          <SignLanguageAssist /> breaks all child routes. */}
           <Outlet />
         </main>
         <Footer />
