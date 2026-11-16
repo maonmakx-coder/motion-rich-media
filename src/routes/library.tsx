@@ -54,6 +54,16 @@ function LibraryPage() {
     fallbackLibraryItems.map((item) => ({ ...item, file_path: null, file_name: null })),
   );
   const [loading, setLoading] = useState(true);
+  const [activePdf, setActivePdf] = useState<LibraryDisplayItem | null>(null);
+
+  useEffect(() => {
+    if (!activePdf) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setActivePdf(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activePdf]);
 
   useEffect(() => {
     let live = true;
@@ -114,6 +124,9 @@ function LibraryPage() {
           <AnimatePresence mode="popLayout">
             {list.map((item) => {
               const Icon = icons[item.type];
+              const isPdf = item.format.toLowerCase().includes("pdf")
+                || Boolean(item.file_name?.toLowerCase().endsWith(".pdf"))
+                || Boolean(item.file_path?.toLowerCase().endsWith(".pdf"));
               return (
                 <motion.article key={item.id} layout initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9 }} whileHover={{ y: -8 }}
                   className="flex flex-col rounded-3xl border border-border bg-card p-6 shadow-soft hover:shadow-lift">
@@ -125,7 +138,11 @@ function LibraryPage() {
                   <p className="mt-2 text-xs text-muted-foreground">{item.dept} · {item.year} · {item.type}</p>
                   {item.file_path ? (
                     <div className="mt-5 flex gap-2">
-                      <a href={mediaUrl("documents", item.file_path)} target="_blank" rel="noreferrer" className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted"><Eye className="size-4" /> عرض</a>
+                      {isPdf ? (
+                        <button type="button" onClick={() => setActivePdf(item)} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"><Eye className="size-4" /> عرض</button>
+                      ) : (
+                        <a href={mediaUrl("documents", item.file_path)} target="_blank" rel="noreferrer" className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted"><Eye className="size-4" /> عرض</a>
+                      )}
                       <a href={mediaUrl("documents", item.file_path, { download: item.file_name || item.title })} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"><Download className="size-4" /> تنزيل</a>
                     </div>
                   ) : (
@@ -139,6 +156,33 @@ function LibraryPage() {
         {loading && <p className="mt-8 text-center text-sm text-muted-foreground">جارٍ تحميل ملفات المكتبة...</p>}
         {list.length === 0 && <p className="mt-10 text-center text-muted-foreground">لا توجد نتائج.</p>}
       </section>
+
+      {activePdf?.file_path && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-2 sm:p-5"
+          role="presentation"
+          onClick={() => setActivePdf(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={`عرض ملف PDF: ${activePdf.title}`}
+            className="flex max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-background p-3 shadow-2xl sm:p-5"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="min-w-0 truncate text-lg font-bold text-foreground">{activePdf.title}</h2>
+              <button type="button" onClick={() => setActivePdf(null)} aria-label="إغلاق عارض PDF" className="shrink-0 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-muted">إغلاق ✕</button>
+            </div>
+            <iframe
+              key={activePdf.id}
+              src={mediaUrl("documents", activePdf.file_path) + "#toolbar=1&navpanes=1&scrollbar=1&view=FitH"}
+              title={`عارض PDF - ${activePdf.title}`}
+              className="h-[78vh] min-h-[420px] w-full rounded-xl border border-border bg-muted"
+            />
+          </section>
+        </div>
+      )}
     </>
   );
 }
