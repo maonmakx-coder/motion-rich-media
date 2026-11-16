@@ -88,8 +88,8 @@ function StudentPage() {
 
     if (data) {
       const metadataName =
-        (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name) ||
-        (typeof user.user_metadata?.name === "string" && user.user_metadata.name) ||
+        (typeof user.user_metadata?.["full_name"] === "string" && user.user_metadata["full_name"]) ||
+        (typeof user.user_metadata?.["name"] === "string" && user.user_metadata["name"]) ||
         "";
       const savedName = data.full_name || metadataName;
       setFullName(savedName);
@@ -105,8 +105,8 @@ function StudentPage() {
     }
 
     const metadataName =
-      (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name) ||
-      (typeof user.user_metadata?.name === "string" && user.user_metadata.name) ||
+      (typeof user.user_metadata?.["full_name"] === "string" && user.user_metadata["full_name"]) ||
+      (typeof user.user_metadata?.["name"] === "string" && user.user_metadata["name"]) ||
       "";
 
     const { error: insertError } = await supabase.from("profiles").insert({
