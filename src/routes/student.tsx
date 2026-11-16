@@ -210,7 +210,7 @@ function StudentPage() {
           options: { data: { full_name: fullName.trim() } },
         });
         if (error) throw error;
-        if (!data.session) {
+        if (!data.session || !data.user) {
           setMessage("تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.");
           return;
         }
