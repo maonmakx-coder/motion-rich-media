@@ -12,7 +12,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog
-AS $
+AS $$
   SELECT COALESCE(auth.jwt() ->> 'email', '') = 'admin@edusp-portal.app'
      AND EXISTS (
        SELECT 1
@@ -20,7 +20,7 @@ AS $
        WHERE ur.user_id = auth.uid()
          AND ur.role = 'admin'::public.app_role
      )
-$;
+$$;
 
 REVOKE ALL ON FUNCTION private.is_site_admin() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION private.is_site_admin() TO authenticated, service_role;
