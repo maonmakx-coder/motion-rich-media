@@ -5,9 +5,11 @@ type A11y = {
   scale: number;
   contrast: boolean;
   calm: boolean;
+  dark: boolean;
   setScale: (n: number) => void;
   toggleContrast: () => void;
   toggleCalm: () => void;
+  toggleDark: () => void;
 };
 
 const Ctx = createContext<A11y | null>(null);
@@ -16,6 +18,7 @@ export function A11yProvider({ children }: { children: ReactNode }) {
   const [scale, setScale] = useState(1);
   const [contrast, setContrast] = useState(false);
   const [calm, setCalm] = useState(false);
+  const [dark, setDark] = useState(false);
 
   useEffect(() => {
     try {
@@ -23,6 +26,7 @@ export function A11yProvider({ children }: { children: ReactNode }) {
       if (s.scale) setScale(s.scale);
       if (s.contrast) setContrast(true);
       if (s.calm) setCalm(true);
+      if (s.dark) setDark(true);
     } catch {
       /* ignore */
     }
@@ -38,8 +42,9 @@ export function A11yProvider({ children }: { children: ReactNode }) {
     root.style.setProperty("--font-scale", String(scale));
     root.classList.toggle("hc", contrast);
     root.classList.toggle("reduce-motion", calm);
-    localStorage.setItem("a11y", JSON.stringify({ scale, contrast, calm }));
-  }, [scale, contrast, calm]);
+    root.classList.toggle("dark", dark);
+    localStorage.setItem("a11y", JSON.stringify({ scale, contrast, calm, dark }));
+  }, [scale, contrast, calm, dark]);
 
   return (
     <Ctx.Provider
@@ -47,9 +52,11 @@ export function A11yProvider({ children }: { children: ReactNode }) {
         scale,
         contrast,
         calm,
+        dark,
         setScale: (n) => setScale(Math.min(1.4, Math.max(0.9, Math.round(n * 10) / 10))),
         toggleContrast: () => setContrast((v) => !v),
         toggleCalm: () => setCalm((v) => !v),
+        toggleDark: () => setDark((v) => !v),
       }}
     >
       <MotionConfig reducedMotion={calm ? "always" : "never"} transition={calm ? { duration: 0 } : undefined}>
