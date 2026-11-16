@@ -56,9 +56,10 @@ async function captureVideoThumbnail(file: File): Promise<Blob> {
         if (target > 0) {
           video.addEventListener("seeked", () => resolve(), { once: true });
           video.currentTime = target;
+        } else if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+          resolve();
         } else {
           video.addEventListener("loadeddata", () => resolve(), { once: true });
-          video.load();
         }
       }, { once: true });
       video.load();
