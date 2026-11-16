@@ -118,6 +118,7 @@ export const saveSignVideo = createServerFn({ method: "POST" })
     page: z.string().trim().min(1).max(200),
     video_path: z.string().trim().min(1).max(500),
     file_name: z.string().trim().min(1).max(255),
+    thumbnail_path: z.string().trim().max(500).nullable().optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
     const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
@@ -129,11 +130,18 @@ export const saveSignVideo = createServerFn({ method: "POST" })
       .maybeSingle();
     if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
     if (!data.file_name.toLowerCase().endsWith(".mp4")) throw new Error("يجب رفع فيديو بصيغة MP4");
-    const { data: previous } = await context.supabase.from("sign_videos").select("video_path").eq("key", data.key).maybeSingle();
-    const { error } = await context.supabase.from("sign_videos").upsert(data, { onConflict: "key" });
+    const { data: previous } = await context.supabase.from("sign_videos")
+      .select("video_path,thumbnail_path").eq("key", data.key).maybeSingle();
+    const { error } = await context.supabase.from("sign_videos").upsert({
+      ...data,
+      thumbnail_path: data.thumbnail_path ?? previous?.thumbnail_path ?? null,
+    }, { onConflict: "key" });
     if (error) throw new Error("تعذر حفظ بيانات الفيديو");
     if (previous?.video_path && previous.video_path !== data.video_path) {
       await context.supabase.storage.from("sign-videos").remove([previous.video_path]);
+    }
+    if (previous?.thumbnail_path && previous.thumbnail_path !== data.thumbnail_path) {
+      await context.supabase.storage.from("site-media").remove([previous.thumbnail_path]);
     }
     return { ok: true };
   });
@@ -151,11 +159,15 @@ export const deleteSignVideo = createServerFn({ method: "POST" })
       .maybeSingle();
     if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
     const { data: row, error: readError } = await context.supabase
-      .from("sign_videos").select("video_path").eq("key", data.key).maybeSingle();
+      .from("sign_videos").select("video_path,thumbnail_path").eq("key", data.key).maybeSingle();
     if (readError) throw new Error("تعذر قراءة بيانات الفيديو");
     if (row?.video_path) {
       const { error: storageError } = await context.supabase.storage.from("sign-videos").remove([row.video_path]);
       if (storageError) throw new Error("تعذر حذف ملف الفيديو من التخزين");
+    }
+    if (row?.thumbnail_path) {
+      const { error: thumbnailError } = await context.supabase.storage.from("site-media").remove([row.thumbnail_path]);
+      if (thumbnailError) throw new Error("تعذر حذف صورة الفيديو المصغرة");
     }
     const { error } = await context.supabase.from("sign_videos").delete().eq("key", data.key);
     if (error) throw new Error("تعذر حذف بيانات الفيديو");
