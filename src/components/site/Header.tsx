@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion, useScroll, useMotionValueEvent } from "motion/react";
-import { Contrast, Mail, Menu, Minus, Pause, Phone, Plus, Search, X } from "lucide-react";
+import { Contrast, Mail, Menu, Minus, Moon, Pause, Phone, Plus, Search, Sun, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { college } from "@/lib/site-data";
@@ -16,6 +16,8 @@ export const navItems = [
   { to: "/schedules", label: "الجداول" },
   { to: "/library", label: "المكتبة" },
   { to: "/news", label: "الأخبار" },
+  { to: "/gallery", label: "معرض الصور" },
+  { to: "/student", label: "حساب الطالب" },
 ] as const;
 
 export function Header() {
@@ -63,6 +65,9 @@ export function Header() {
             </button>
             <button aria-pressed={a11y.contrast} aria-label="التباين العالي" onClick={a11y.toggleContrast} className={cn("flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10", a11y.contrast && "bg-gold text-gold-foreground")}>
               <Contrast className="size-3.5" /> <span className="hidden sm:inline">تباين</span>
+            </button>
+            <button aria-pressed={a11y.dark} aria-label={a11y.dark ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"} onClick={a11y.toggleDark} className="flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10">
+              {a11y.dark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />} <span className="hidden sm:inline">{a11y.dark ? "فاتح" : "داكن"}</span>
             </button>
             <button aria-pressed={a11y.calm} aria-label="إيقاف الحركة" onClick={a11y.toggleCalm} className={cn("flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10", a11y.calm && "bg-gold text-gold-foreground")}>
               <Pause className="size-3.5" /> <span className="hidden sm:inline">إيقاف الحركة</span>

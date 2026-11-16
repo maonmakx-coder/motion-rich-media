@@ -142,6 +142,52 @@
   --shadow-gold: 0 12px 40px -10px oklch(0.78 0.14 78 / 0.6);
 }
 
+/* Dark theme */
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.19 0.025 258);
+  --foreground: oklch(0.94 0.012 85);
+  --card: oklch(0.24 0.03 258);
+  --card-foreground: oklch(0.94 0.012 85);
+  --popover: oklch(0.24 0.03 258);
+  --popover-foreground: oklch(0.94 0.012 85);
+  --primary: oklch(0.78 0.12 78);
+  --primary-foreground: oklch(0.2 0.05 258);
+  --secondary: oklch(0.28 0.03 258);
+  --secondary-foreground: oklch(0.92 0.015 85);
+  --muted: oklch(0.27 0.025 258);
+  --muted-foreground: oklch(0.72 0.02 85);
+  --accent: oklch(0.32 0.045 258);
+  --accent-foreground: oklch(0.94 0.012 85);
+  --destructive: oklch(0.62 0.19 25);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.36 0.025 258);
+  --input: oklch(0.36 0.025 258);
+  --ring: oklch(0.78 0.12 78);
+  --gold: oklch(0.8 0.14 78);
+  --gold-foreground: oklch(0.2 0.05 258);
+  --sea: oklch(0.62 0.12 230);
+  --sand: oklch(0.28 0.035 258);
+  --terracotta: oklch(0.7 0.14 40);
+  --ink: oklch(0.13 0.03 258);
+  --ink-foreground: oklch(0.94 0.012 85);
+  --success: oklch(0.7 0.14 155);
+  --alert: oklch(0.78 0.15 55);
+  --alert-foreground: oklch(0.18 0.03 258);
+  --sidebar: oklch(0.19 0.025 258);
+  --sidebar-foreground: oklch(0.94 0.012 85);
+  --sidebar-primary: oklch(0.78 0.12 78);
+  --sidebar-primary-foreground: oklch(0.2 0.05 258);
+  --sidebar-accent: oklch(0.28 0.03 258);
+  --sidebar-accent-foreground: oklch(0.94 0.012 85);
+  --sidebar-border: oklch(0.36 0.025 258);
+  --sidebar-ring: oklch(0.78 0.12 78);
+  --gradient-hero: linear-gradient(180deg, oklch(0.13 0.03 258 / 0.4) 0%, oklch(0.13 0.03 258 / 0.72) 55%, oklch(0.13 0.03 258 / 0.96) 100%);
+  --gradient-sea: linear-gradient(135deg, oklch(0.22 0.06 258), oklch(0.35 0.1 235));
+  --gradient-card-overlay: linear-gradient(180deg, transparent 20%, oklch(0.13 0.03 258 / 0.94) 100%);
+}
+.dark img:not([data-keep-original]) { color-scheme: light; }
+
 /* High-contrast accessibility mode (not a theme toggle): maximum legibility */
 .hc {
   --background: oklch(1 0 0);
