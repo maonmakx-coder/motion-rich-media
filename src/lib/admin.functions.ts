@@ -117,8 +117,12 @@ export const saveSignVideo = createServerFn({ method: "POST" })
     });
     if (roleError || !isAdmin) throw new Error("Forbidden");
     if (!data.file_name.toLowerCase().endsWith(".mp4")) throw new Error("يجب رفع فيديو بصيغة MP4");
+    const { data: previous } = await context.supabase.from("sign_videos").select("video_path").eq("key", data.key).maybeSingle();
     const { error } = await context.supabase.from("sign_videos").upsert(data, { onConflict: "key" });
     if (error) throw new Error("تعذر حفظ بيانات الفيديو");
+    if (previous?.video_path && previous.video_path !== data.video_path) {
+      await context.supabase.storage.from("sign-videos").remove([previous.video_path]);
+    }
     return { ok: true };
   });
 
