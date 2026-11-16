@@ -87,9 +87,20 @@ function StudentPage() {
     if (error) throw error;
 
     if (data) {
-      setFullName(data.full_name ?? "");
+      const metadataName =
+        (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name) ||
+        (typeof user.user_metadata?.name === "string" && user.user_metadata.name) ||
+        "";
+      const savedName = data.full_name || metadataName;
+      setFullName(savedName);
       setDepartment(data.department ?? "");
       setStudyYear(data.study_year ?? "");
+      if (!data.full_name && metadataName) {
+        const { error: nameError } = await supabase.from("profiles")
+          .update({ full_name: metadataName, email: user.email ?? null })
+          .eq("id", user.id);
+        if (nameError) console.error("Student OAuth profile name sync failed", nameError);
+      }
       return;
     }
 
