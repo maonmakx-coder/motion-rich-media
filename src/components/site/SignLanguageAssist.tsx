@@ -17,13 +17,14 @@ function makeVideoKey(path: string, tag: string, index: number) {
 export function SignLanguageAssist() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
+  const [content, setContent] = useState<Record<string, { kind: string; value: string }>>({});
   const [activeKey, setActiveKey] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     getPublicSiteData()
       .then((data) => {
-        if (!cancelled) setVideos(data.videos);
+        if (!cancelled) { setVideos(data.videos); setContent(data.content); }
       })
       .catch((error) => console.error("Unable to load sign-language videos", error));
     return () => { cancelled = true; };
@@ -43,6 +44,8 @@ export function SignLanguageAssist() {
 
     blocks.forEach((element, index) => {
       const key = makeVideoKey(pathname, element.tagName, index);
+      const override = content[key];
+      if (override?.kind === "text" && element.children.length === 0) element.textContent = override.value;
       const action = document.createElement("button");
       action.type = "button";
       action.dataset.signLanguageAction = "true";
