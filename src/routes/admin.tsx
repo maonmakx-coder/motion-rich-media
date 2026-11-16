@@ -66,10 +66,45 @@ function AdminPage() {
     verifySession().then(async (ok) => {
       if (!live || !ok) return;
       setAuthenticated(true);
-      try { await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent()]); } catch (error) { console.error(error); }
+      try {
+        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent()]);
+      } catch (error) {
+        console.error(error);
+      }
     }).catch(() => undefined);
     return () => { live = false; };
   }, []);
+
+  // The inbox updates immediately when Realtime is enabled, with a short polling
+  // fallback so new student messages are still visible if Realtime is unavailable.
+  useEffect(() => {
+    if (!authenticated) return;
+    const channel = supabase
+      .channel("admin-complaints-inbox")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "complaints" },
+        (payload) => {
+          void refreshComplaints()
+            .then(() => {
+              if (payload.eventType === "INSERT") {
+                setMessage("وصلت رسالة جديدة من أحد الطلاب إلى صندوق الوارد.");
+              }
+            })
+            .catch((error) => console.error("Complaint inbox refresh failed", error));
+        },
+      )
+      .subscribe();
+
+    const pollId = window.setInterval(() => {
+      void refreshComplaints().catch((error) => console.error("Complaint inbox poll failed", error));
+    }, 30_000);
+
+    return () => {
+      window.clearInterval(pollId);
+      void supabase.removeChannel(channel);
+    };
+  }, [authenticated]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,7 +127,7 @@ function AdminPage() {
       }
       setAuthenticated(true);
       setPasscode("");
-      await Promise.all([refreshVideos(), refreshComplaints()]);
+      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent()]);
     } catch {
       setMessage("تعذر تسجيل الدخول حاليًا. حاول مرة أخرى.");
     } finally {
@@ -266,6 +301,11 @@ function AdminPage() {
     await supabase.auth.signOut();
     setAuthenticated(false);
     setVideos({});
+    setComplaints([]);
+    setGallery([]);
+    setContentRows([]);
+    setReplyDrafts({});
+    setCaptionDrafts({});
   }
 
   return (
