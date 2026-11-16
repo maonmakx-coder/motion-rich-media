@@ -214,13 +214,11 @@ function SchedulesPage() {
                     <th className="px-4 py-4 font-bold">اسم الدكتور</th>
                     <th className="px-4 py-4 font-bold">القاعة</th>
                     <th className="px-4 py-4 font-bold">المكان</th>
-                    <th className="px-4 py-4 font-bold">القسم والفرقة</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.map((item) => {
                     const theoretical = item.lecture_type === "theoretical";
-                    const deptName = departments.find((entry) => entry.slug === item.dept_slug)?.name ?? item.dept_slug;
                     return (
                       <tr key={item.id} className={theoretical ? "border-b border-green-300/60 bg-green-100 text-slate-900" : "border-b border-red-300/60 bg-red-100 text-slate-900"}>
                         <td className="px-4 py-4">
@@ -233,7 +231,6 @@ function SchedulesPage() {
                         <td className="px-4 py-4">{item.instructor_name || "—"}</td>
                         <td className="px-4 py-4">{item.room || "—"}</td>
                         <td className="px-4 py-4">{item.location || "—"}</td>
-                        <td className="px-4 py-4 text-xs font-semibold">{deptName} · {years[item.year_index] ?? item.year_index + 1}</td>
                       </tr>
                     );
                   })}
