@@ -103,7 +103,7 @@ function AdmissionRights() {
   );
 }
 
-functifunction SignVideos() {
+function SignVideos() {
   const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
   const [active, setActive] = useState<SignVideoRow | null>(null);
   const slots = [
@@ -255,7 +255,7 @@ functifunction SignVideos() {
     </>
   );
 }
-ion Glossary() {
+function Glossary() {
   const [flipped, setFlipped] = useState<string | null>(null);
   return (
     <section className="bg-secondary py-20">
