@@ -37,12 +37,14 @@ type NewsDraft = {
   published: boolean;
 };
 
-async function captureVideoThumbnail(file: File): Promise<Blob> {
-  const objectUrl = URL.createObjectURL(file);
+async function captureVideoThumbnail(source: File | string): Promise<Blob> {
+  const isObjectUrl = typeof source !== "string";
+  const objectUrl = isObjectUrl ? URL.createObjectURL(source) : source;
   const video = document.createElement("video");
   video.preload = "auto";
   video.muted = true;
   video.playsInline = true;
+  video.crossOrigin = "anonymous";
   video.src = objectUrl;
 
   try {
@@ -83,7 +85,7 @@ async function captureVideoThumbnail(file: File): Promise<Blob> {
     video.pause();
     video.removeAttribute("src");
     video.load();
-    URL.revokeObjectURL(objectUrl);
+    if (isObjectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
 
