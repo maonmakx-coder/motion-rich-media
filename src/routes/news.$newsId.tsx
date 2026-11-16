@@ -2,10 +2,22 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, CalendarDays, Megaphone } from "lucide-react";
 import heroImg from "@/assets/graduation.jpg";
-import fallbackImage from "@/assets/new-students.jpg";
+import newStudentsImg from "@/assets/new-students.jpg";
+import artImg from "@/assets/dept-art.jpg";
+import techImg from "@/assets/dept-tech.jpg";
+import eduImg from "@/assets/dept-edu.jpg";
+import musicImg from "@/assets/dept-music.jpg";
 import { PageHero } from "@/components/site/PageHero";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
+
+const legacyImages: Record<string, string> = {
+  "بدء التسجيل الإلكتروني لطلاب الفرقة الأولى": newStudentsImg,
+  "معرض الفنون السنوي لقسم التربية الفنية": artImg,
+  "ورشة إنتاج الفيديو التعليمي": techImg,
+  "إعلان مواعيد امتحانات منتصف الفصل": eduImg,
+  "حفل الكلية الموسيقي": musicImg,
+};
 
 type NewsDetail = {
   id: string;
@@ -72,7 +84,7 @@ function NewsDetailPage() {
         )}
         {item && (
           <article className="overflow-hidden rounded-[2rem] border border-border bg-card shadow-soft">
-            <img src={item.image_path ? mediaUrl("site-media", item.image_path) : fallbackImage} alt={item.title} className="max-h-[520px] w-full object-cover" />
+            <img src={item.image_path ? mediaUrl("site-media", item.image_path) : legacyImages[item.title] ?? newStudentsImg} alt={item.title} className="max-h-[520px] w-full object-cover" />
             <div className="space-y-6 p-6 sm:p-10">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-full bg-secondary px-4 py-2 text-sm font-semibold text-primary">{item.tag}</span>
