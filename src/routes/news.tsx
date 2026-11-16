@@ -2,11 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, CalendarDays, Megaphone } from "lucide-react";
 import heroImg from "@/assets/graduation.jpg";
-import fallbackImages from "@/assets/new-students.jpg";
+import newStudentsImg from "@/assets/new-students.jpg";
+import artImg from "@/assets/dept-art.jpg";
+import techImg from "@/assets/dept-tech.jpg";
+import eduImg from "@/assets/dept-edu.jpg";
+import musicImg from "@/assets/dept-music.jpg";
 import { PageHero } from "@/components/site/PageHero";
 import { Reveal } from "@/components/site/Reveal";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
+
+const fallbackImages = [newStudentsImg, artImg, techImg, eduImg, musicImg];
 
 type NewsRow = {
   id: string;
@@ -93,7 +99,7 @@ function NewsPage() {
             >
               <div className="relative h-64 overflow-hidden md:h-full">
                 <img
-                  src={item.image_path ? mediaUrl("site-media", item.image_path) : fallbackImages}
+                  src={item.image_path ? mediaUrl("site-media", item.image_path) : fallbackImages[index % fallbackImages.length]}
                   alt={item.title}
                   loading="lazy"
                   className="h-full w-full object-cover transition-transform duration-1000 group-hover:scale-105"
