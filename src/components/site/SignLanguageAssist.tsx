@@ -37,7 +37,7 @@ export function SignLanguageAssist() {
 
     const blocks = Array.from(root.querySelectorAll<HTMLElement>(TEXT_BLOCKS))
       .filter((element) => {
-        if (element.closest("button,a,script,style,textarea,input,select,[data-sign-language-action]")) return false;
+        if (element.closest("button,script,style,textarea,input,select,[data-sign-language-action]")) return false;
         return (element.textContent ?? "").replace(/\s+/g, " ").trim().length > 0;
       });
 
@@ -51,7 +51,9 @@ export function SignLanguageAssist() {
       action.title = `شرح هذا النص بلغة الإشارة · ${key}`;
       action.textContent = "▶ لغة الإشارة";
       action.addEventListener("click", () => setActiveKey(key));
-      element.append(action);
+      const link = element.closest("a");
+      if (link) link.after(action);
+      else element.append(action);
     });
 
     return () => {
