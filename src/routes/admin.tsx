@@ -396,6 +396,194 @@ function AdminPage() {
   }
 
 
+  function resetLectureForm() {
+    setLectureEditId(null);
+    setLectureForm({
+      dept_slug: "educational-technology", year_index: "0", day_of_week: "0",
+      start_time: "09:00", end_time: "10:00", subject_name: "",
+      lecture_type: "theoretical", instructor_name: "", room: "", location: "",
+    });
+  }
+
+  function editLecture(item: AdminLecture) {
+    setLectureEditId(item.id);
+    setLectureForm({
+      dept_slug: item.dept_slug,
+      year_index: String(item.year_index),
+      day_of_week: String(item.day_of_week),
+      start_time: item.start_time.slice(0, 5),
+      end_time: item.end_time.slice(0, 5),
+      subject_name: item.subject_name,
+      lecture_type: item.lecture_type,
+      instructor_name: item.instructor_name,
+      room: item.room,
+      location: item.location,
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function saveLecture(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!lectureForm.subject_name.trim()) { setMessage("أدخل اسم المادة أولًا."); return; }
+    if (lectureForm.end_time <= lectureForm.start_time) { setMessage("يجب أن يكون وقت نهاية المحاضرة بعد وقت بدايتها."); return; }
+    setBusy(true);
+    setMessage("");
+    const payload = {
+      dept_slug: lectureForm.dept_slug,
+      year_index: Number(lectureForm.year_index),
+      day_of_week: Number(lectureForm.day_of_week),
+      start_time: lectureForm.start_time,
+      end_time: lectureForm.end_time,
+      subject_name: lectureForm.subject_name.trim(),
+      lecture_type: lectureForm.lecture_type,
+      instructor_name: lectureForm.instructor_name.trim(),
+      room: lectureForm.room.trim(),
+      location: lectureForm.location.trim(),
+    };
+    try {
+      const result = lectureEditId
+        ? await supabase.from("schedule_lectures").update(payload).eq("id", lectureEditId)
+        : await supabase.from("schedule_lectures").insert(payload);
+      if (result.error) throw result.error;
+      resetLectureForm();
+      await refreshScheduleLectures();
+      setMessage(lectureEditId ? "تم تحديث المحاضرة." : "تمت إضافة المحاضرة وحفظها.");
+    } catch (error) {
+      console.error("Save lecture failed", error);
+      setMessage("تعذر حفظ المحاضرة. تأكد من صحة الأوقات وصلاحيات الإدارة.");
+    } finally { setBusy(false); }
+  }
+
+  async function deleteLecture(id: string) {
+    if (!window.confirm("هل تريد حذف هذه المحاضرة من الجدول؟")) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.from("schedule_lectures").delete().eq("id", id);
+      if (error) throw error;
+      if (lectureEditId === id) resetLectureForm();
+      await refreshScheduleLectures();
+      setMessage("تم حذف المحاضرة المحددة.");
+    } catch (error) {
+      console.error("Delete lecture failed", error);
+      setMessage("تعذر حذف المحاضرة.");
+    } finally { setBusy(false); }
+  }
+
+  function resetNewsForm() {
+    setNewsEditId(null);
+    setNewsImageFile(null);
+    setNewsForm({
+      title: "", body: "", tag: "عام",
+      published_on: new Date().toISOString().slice(0, 10),
+      urgent: false, published: true, image_path: "",
+    });
+  }
+
+  function editNews(item: AdminNewsItem) {
+    setNewsEditId(item.id);
+    setNewsImageFile(null);
+    setNewsForm({
+      title: item.title, body: item.body, tag: item.tag,
+      published_on: item.published_on, urgent: item.urgent,
+      published: item.published, image_path: item.image_path ?? "",
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function saveNews(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newsForm.title.trim() || !newsForm.body.trim()) { setMessage("اكتب عنوان الخبر وتفاصيله أولًا."); return; }
+    if (newsImageFile && (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(newsImageFile.type) || newsImageFile.size > 20 * 1024 * 1024)) {
+      setMessage("صورة الخبر يجب أن تكون JPG أو PNG أو WEBP أو AVIF وبحجم أقل من 20 ميجابايت.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    let newImagePath: string | null = null;
+    try {
+      if (newsImageFile) {
+        const extension = newsImageFile.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "jpg";
+        newImagePath = `news/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("site-media").upload(newImagePath, newsImageFile, { contentType: newsImageFile.type, upsert: false });
+        if (uploadError) throw uploadError;
+      }
+      const payload = {
+        title: newsForm.title.trim(),
+        body: newsForm.body.trim(),
+        tag: newsForm.tag.trim() || "عام",
+        published_on: newsForm.published_on,
+        urgent: newsForm.urgent,
+        published: newsForm.published,
+        image_path: newImagePath ?? (newsForm.image_path || null),
+      };
+      const result = newsEditId
+        ? await supabase.from("news_items").update(payload).eq("id", newsEditId)
+        : await supabase.from("news_items").insert(payload);
+      if (result.error) throw result.error;
+      resetNewsForm();
+      await refreshNews();
+      setMessage(payload.published ? "تم حفظ الخبر ونشره." : "تم حفظ الخبر كمسودة مخفية.");
+    } catch (error) {
+      if (newImagePath) await supabase.storage.from("site-media").remove([newImagePath]);
+      console.error("Save news failed", error);
+      setMessage("تعذر حفظ الخبر. تحقق من البيانات وصلاحيات الإدارة.");
+    } finally { setBusy(false); }
+  }
+
+  async function toggleNewsPublished(item: AdminNewsItem) {
+    setBusy(true);
+    try {
+      const { error } = await supabase.from("news_items").update({ published: !item.published }).eq("id", item.id);
+      if (error) throw error;
+      await refreshNews();
+      setMessage(item.published ? "تم إخفاء الخبر عن الزوار." : "تم نشر الخبر.");
+    } catch (error) {
+      console.error("Toggle news visibility failed", error);
+      setMessage("تعذر تغيير حالة نشر الخبر.");
+    } finally { setBusy(false); }
+  }
+
+  async function deleteNewsItem(id: string) {
+    if (!window.confirm("هل تريد حذف هذا الخبر؟ لن تُحذف صورة الخبر المخزنة.")) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.from("news_items").delete().eq("id", id);
+      if (error) throw error;
+      await refreshNews();
+      if (newsEditId === id) resetNewsForm();
+      setMessage("تم حذف سجل الخبر فقط؛ لم يتم حذف أي صورة مخزنة.");
+    } catch (error) {
+      console.error("Delete news failed", error);
+      setMessage("تعذر حذف الخبر.");
+    } finally { setBusy(false); }
+  }
+
+  async function saveContactInfo(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!contactForm.address.trim() || !contactForm.phone.trim() || !contactForm.email.trim() || !contactForm.heading.trim()) {
+      setMessage("أكمل العنوان والهاتف والبريد الإلكتروني وعنوان قسم التواصل.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    const entries = [
+      { key: "contact.address", kind: "text", value: contactForm.address.trim() },
+      { key: "contact.phone", kind: "text", value: contactForm.phone.trim() },
+      { key: "contact.fax", kind: "text", value: contactForm.fax.trim() },
+      { key: "contact.email", kind: "text", value: contactForm.email.trim() },
+      { key: "contact.heading", kind: "text", value: contactForm.heading.trim() },
+    ];
+    try {
+      const { error } = await supabase.from("site_content").upsert(entries, { onConflict: "key" });
+      if (error) throw error;
+      await refreshContactInfo();
+      setMessage("تم حفظ بيانات التواصل، وستظهر تلقائيًا في أسفل الموقع.");
+    } catch (error) {
+      console.error("Save contact information failed", error);
+      setMessage("تعذر حفظ بيانات التواصل. تحقق من صلاحية الإدارة.");
+    } finally { setBusy(false); }
+  }
+
   async function uploadScheduleFile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!scheduleFile) { setMessage("اختر ملف PDF للجدول."); return; }
