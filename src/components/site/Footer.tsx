@@ -26,6 +26,7 @@ export function Footer() {
                 </Link>
               </li>
             ))}
+            <li><Link to="/admin" className="text-ink-foreground/75 transition hover:pr-2 hover:text-gold">دخول الإدارة</Link></li>
           </ul>
         </div>
         <div>
