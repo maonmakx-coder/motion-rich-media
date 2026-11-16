@@ -345,18 +345,30 @@ function NewsAndDates() {
 
   useEffect(() => {
     let live = true;
-    supabase
-      .from("news_items")
-      .select("id,title,body,tag,published_on,urgent,image_path")
-      .eq("published", true)
-      .order("published_on", { ascending: false })
-      .limit(4)
-      .then(({ data, error }) => {
-        if (!live) return;
-        if (error) console.error("Homepage news load failed", error);
-        setItems((data ?? []) as typeof items);
-      });
-    return () => { live = false; };
+    const loadNews = async () => {
+      const { data, error } = await supabase
+        .from("news_items")
+        .select("id,title,body,tag,published_on,urgent,image_path")
+        .eq("published", true)
+        .order("published_on", { ascending: false })
+        .limit(4);
+      if (!live) return;
+      if (error) console.error("Homepage news load failed", error);
+      else setItems((data ?? []) as typeof items);
+    };
+
+    void loadNews();
+    const channel = supabase
+      .channel("homepage-published-news")
+      .on("postgres_changes", { event: "*", schema: "public", table: "news_items" }, () => {
+        void loadNews();
+      })
+      .subscribe();
+
+    return () => {
+      live = false;
+      void supabase.removeChannel(channel);
+    };
   }, []);
 
   const dates = [
