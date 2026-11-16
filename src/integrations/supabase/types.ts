@@ -14,16 +14,333 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      admin_login_attempts: {
+        Row: {
+          created_at: string
+          id: number
+          ip: string
+          success: boolean
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          ip?: string
+          success?: boolean
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          ip?: string
+          success?: boolean
+        }
+        Relationships: []
+      }
+      complaints: {
+        Row: {
+          admin_reply: string | null
+          attachments: string[]
+          created_at: string
+          details: string
+          id: string
+          kind: string
+          replied_at: string | null
+          status: string
+          subject: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          admin_reply?: string | null
+          attachments?: string[]
+          created_at?: string
+          details: string
+          id?: string
+          kind?: string
+          replied_at?: string | null
+          status?: string
+          subject: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          admin_reply?: string | null
+          attachments?: string[]
+          created_at?: string
+          details?: string
+          id?: string
+          kind?: string
+          replied_at?: string | null
+          status?: string
+          subject?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      gallery_images: {
+        Row: {
+          caption: string
+          category: string
+          created_at: string
+          id: string
+          image_path: string
+          sort_order: number
+        }
+        Insert: {
+          caption?: string
+          category?: string
+          created_at?: string
+          id?: string
+          image_path: string
+          sort_order?: number
+        }
+        Update: {
+          caption?: string
+          category?: string
+          created_at?: string
+          id?: string
+          image_path?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      library_items: {
+        Row: {
+          created_at: string
+          dept: string
+          file_name: string | null
+          file_path: string | null
+          format: string
+          id: string
+          item_type: string
+          study_year: string
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          dept: string
+          file_name?: string | null
+          file_path?: string | null
+          format?: string
+          id?: string
+          item_type?: string
+          study_year: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          dept?: string
+          file_name?: string | null
+          file_path?: string | null
+          format?: string
+          id?: string
+          item_type?: string
+          study_year?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      news_items: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          image_path: string | null
+          published_on: string
+          tag: string
+          title: string
+          urgent: boolean
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          image_path?: string | null
+          published_on?: string
+          tag?: string
+          title: string
+          urgent?: boolean
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          image_path?: string | null
+          published_on?: string
+          tag?: string
+          title?: string
+          urgent?: boolean
+        }
+        Relationships: []
+      }
+      page_views: {
+        Row: {
+          created_at: string
+          id: number
+          path: string
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          path: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          path?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          department: string | null
+          email: string | null
+          full_name: string
+          id: string
+          study_year: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          department?: string | null
+          email?: string | null
+          full_name?: string
+          id: string
+          study_year?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          department?: string | null
+          email?: string | null
+          full_name?: string
+          id?: string
+          study_year?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      schedule_files: {
+        Row: {
+          dept_slug: string
+          file_name: string
+          file_path: string
+          id: string
+          kind: string
+          notes: string
+          updated_at: string
+          year_index: number
+        }
+        Insert: {
+          dept_slug: string
+          file_name?: string
+          file_path: string
+          id?: string
+          kind: string
+          notes?: string
+          updated_at?: string
+          year_index: number
+        }
+        Update: {
+          dept_slug?: string
+          file_name?: string
+          file_path?: string
+          id?: string
+          kind?: string
+          notes?: string
+          updated_at?: string
+          year_index?: number
+        }
+        Relationships: []
+      }
+      sign_videos: {
+        Row: {
+          created_at: string
+          file_name: string | null
+          key: string
+          label: string
+          page: string
+          updated_at: string
+          video_path: string | null
+        }
+        Insert: {
+          created_at?: string
+          file_name?: string | null
+          key: string
+          label?: string
+          page?: string
+          updated_at?: string
+          video_path?: string | null
+        }
+        Update: {
+          created_at?: string
+          file_name?: string | null
+          key?: string
+          label?: string
+          page?: string
+          updated_at?: string
+          video_path?: string | null
+        }
+        Relationships: []
+      }
+      site_content: {
+        Row: {
+          key: string
+          kind: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          key: string
+          kind?: string
+          updated_at?: string
+          value?: string
+        }
+        Update: {
+          key?: string
+          kind?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +467,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "user"],
+    },
   },
 } as const
