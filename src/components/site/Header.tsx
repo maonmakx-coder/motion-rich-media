@@ -16,6 +16,7 @@ export const navItems = [
   { to: "/schedules", label: "الجداول" },
   { to: "/library", label: "المكتبة" },
   { to: "/news", label: "الأخبار" },
+  { to: "/gallery", label: "معرض الصور" },
   { to: "/student", label: "حساب الطالب" },
 ] as const;
 
