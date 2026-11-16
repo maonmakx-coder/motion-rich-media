@@ -9,6 +9,9 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as GalleryRouteImport } from './routes/gallery'
+import { Route as StudentRouteImport } from './routes/student'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DeafSupportRouteImport } from './routes/deaf-support'
 import { Route as GuideRouteImport } from './routes/guide'
@@ -19,6 +22,21 @@ import { Route as DepartmentsIndexRouteImport } from './routes/departments.index
 import { Route as DepartmentsSlugRouteImport } from './routes/departments.$slug'
 import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
 
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GalleryRoute = GalleryRouteImport.update({
+  id: '/gallery',
+  path: '/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudentRoute = StudentRouteImport.update({
+  id: '/student',
+  path: '/student',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -67,6 +85,9 @@ const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/gallery': typeof GalleryRoute
+  '/student': typeof StudentRoute
   '/deaf-support': typeof DeafSupportRoute
   '/guide': typeof GuideRoute
   '/library': typeof LibraryRoute
@@ -78,6 +99,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/gallery': typeof GalleryRoute
+  '/student': typeof StudentRoute
   '/deaf-support': typeof DeafSupportRoute
   '/guide': typeof GuideRoute
   '/library': typeof LibraryRoute
@@ -90,6 +114,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/gallery': typeof GalleryRoute
+  '/student': typeof StudentRoute
   '/deaf-support': typeof DeafSupportRoute
   '/guide': typeof GuideRoute
   '/library': typeof LibraryRoute
@@ -103,6 +130,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
+    | '/gallery'
+    | '/student'
     | '/deaf-support'
     | '/guide'
     | '/library'
@@ -114,6 +144,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
+    | '/gallery'
+    | '/student'
     | '/deaf-support'
     | '/guide'
     | '/library'
@@ -125,6 +158,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/admin'
+    | '/gallery'
+    | '/student'
     | '/deaf-support'
     | '/guide'
     | '/library'
@@ -136,6 +172,9 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  AdminRoute: typeof AdminRoute
+  GalleryRoute: typeof GalleryRoute
+  StudentRoute: typeof StudentRoute
   IndexRoute: typeof IndexRoute
   DeafSupportRoute: typeof DeafSupportRoute
   GuideRoute: typeof GuideRoute
@@ -149,6 +188,27 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gallery': {
+      id: '/gallery'
+      path: '/gallery'
+      fullPath: '/gallery'
+      preLoaderRoute: typeof GalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/student': {
+      id: '/student'
+      path: '/student'
+      fullPath: '/student'
+      preLoaderRoute: typeof StudentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -216,6 +276,9 @@ declare module '@tanstack/react-router' {
 }
 
 const rootRouteChildren: RootRouteChildren = {
+  AdminRoute: AdminRoute,
+  GalleryRoute: GalleryRoute,
+  StudentRoute: StudentRoute,
   IndexRoute: IndexRoute,
   DeafSupportRoute: DeafSupportRoute,
   GuideRoute: GuideRoute,

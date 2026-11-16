@@ -297,3 +297,8 @@
   animation: none !important;
   transition: none !important;
 }
+
+/* The manual motion switch must also cancel smooth scrolling. */
+.reduce-motion {
+  scroll-behavior: auto !important;
+}

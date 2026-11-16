@@ -69,6 +69,10 @@ function StudentPage() {
     setMessage("");
     try {
       if (register) {
+        if (email.trim().toLowerCase() === "admin@edusp-portal.app") {
+          setMessage("هذا البريد مخصص لإدارة الموقع ولا يمكن استخدامه لحساب طالب.");
+          return;
+        }
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -100,13 +104,15 @@ function StudentPage() {
       setMessage("اكتب عنوان الرسالة والتفاصيل أولًا.");
       return;
     }
-    if (files.length > 4 || files.some((file) => !file.type.startsWith("image/") || file.size > 5 * 1024 * 1024)) {
-      setMessage("يمكن إرفاق 4 صور كحد أقصى، بحد 5 ميجابايت للصورة الواحدة.");
+    const allowedImageTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (files.length > 4 || files.some((file) => !allowedImageTypes.includes(file.type) || file.size > 5 * 1024 * 1024)) {
+      setMessage("يمكن إرفاق 4 صور بصيغ JPG أو PNG أو WEBP كحد أقصى، وبحجم 5 ميجابايت للصورة الواحدة.");
       return;
     }
     setBusy(true);
     setMessage("");
     const uploaded: string[] = [];
+    let complaintSaved = false;
     try {
       for (const file of files) {
         const ext = file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "jpg";
@@ -123,12 +129,16 @@ function StudentPage() {
         attachments: uploaded,
       });
       if (error) throw error;
+      complaintSaved = true;
       setSubject("");
       setDetails("");
       setFiles([]);
-      await loadComplaints();
       setMessage("وصلت رسالتك إلى إدارة الكلية.");
+      await loadComplaints().catch((refreshError) => console.error("Complaint saved but inbox refresh failed", refreshError));
     } catch (error) {
+      if (!complaintSaved && uploaded.length) {
+        await supabase.storage.from("complaint-attachments").remove(uploaded);
+      }
       console.error("Complaint submission failed", error);
       setMessage("تعذر إرسال الرسالة. حاول مرة أخرى.");
     } finally {
@@ -173,7 +183,7 @@ function StudentPage() {
             <label className="space-y-2 text-sm text-foreground">عنوان الرسالة<input value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} required className="h-11 w-full rounded-lg border border-input bg-background px-3" /></label>
             <label className="space-y-2 text-sm text-foreground">التفاصيل<textarea value={details} onChange={(event) => setDetails(event.target.value)} maxLength={5000} rows={5} required className="w-full rounded-lg border border-input bg-background p-3" /></label>
             <label className="space-y-2 text-sm text-foreground">صور مرفقة (حتى 4 صور، 5MB للصورة)
-              <input type="file" accept="image/*" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} className="block w-full text-sm" />
+              <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} className="block w-full text-sm" />
             </label>
             <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الإرسال..." : "إرسال إلى الإدارة"}</button>
           </form>

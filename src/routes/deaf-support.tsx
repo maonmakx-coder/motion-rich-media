@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BellRing, CheckCircle2, ClipboardList, Ear, Mail, Mic, MicOff, Play, ScrollText, Send, ShieldCheck } from "lucide-react";
+import { BellRing, CheckCircle2, ClipboardList, Ear, Mic, MicOff, Play, ScrollText, Send, ShieldCheck } from "lucide-react";
 import heroImg from "@/assets/deaf-support.jpg";
 import techImg from "@/assets/dept-tech.jpg";
 import artImg from "@/assets/dept-art.jpg";
@@ -10,11 +10,9 @@ import newImg from "@/assets/new-students.jpg";
 import eduImg from "@/assets/dept-edu.jpg";
 import libraryImg from "@/assets/library.jpg";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { PageHero, SectionTitle } from "@/components/site/PageHero";
 import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
-import { college, signTerms } from "@/lib/site-data";
+import { signTerms } from "@/lib/site-data";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
 
@@ -277,32 +275,22 @@ function Tools() {
 }
 
 function WrittenContact() {
-  const [name, setName] = useState("");
-  const [subject, setSubject] = useState("");
-  const [msg, setMsg] = useState("");
-  const href = `mailto:${college.email}?subject=${encodeURIComponent(`[طالب أصم/ضعيف سمع] ${subject}`)}&body=${encodeURIComponent(`الاسم: ${name}\n\n${msg}`)}`;
   return (
     <section className="px-4 pb-24">
       <Reveal from="zoom" className="mx-auto max-w-3xl rounded-[2rem] border border-border bg-card p-8 shadow-lift md:p-12">
-        <Mail className="size-12 text-terracotta" />
-        <h2 className="mt-4 text-3xl font-bold text-primary">تواصل كتابياً مع إدارة الكلية</h2>
-        <p className="mt-2 text-muted-foreground">اكتب رسالتك وسيتم فتح بريدك الإلكتروني لإرسالها مباشرة إلى {college.email}.</p>
-        <form
-          className="mt-8 space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!name.trim() || !msg.trim()) {
-              toast.error("من فضلك اكتب اسمك ورسالتك");
-              return;
-            }
-            window.location.href = href;
-          }}
+        <Send className="size-12 text-terracotta" />
+        <h2 className="mt-4 text-3xl font-bold text-primary">تواصل كتابيًا مع إدارة الكلية</h2>
+        <p className="mt-2 text-muted-foreground">
+          أرسل شكوى أو اقتراحًا من بوابة الطالب ليصل مباشرة إلى صندوق وارد الإدارة. يمكنك إرفاق صور،
+          ومتابعة حالة الرسالة وقراءة رد الإدارة من حسابك.
+        </p>
+        <Link
+          to="/student"
+          className="mt-8 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 font-bold text-primary-foreground transition-opacity hover:opacity-90"
         >
-          <Input placeholder="الاسم" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} className="h-12 rounded-xl" />
-          <Input placeholder="الموضوع" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={150} className="h-12 rounded-xl" />
-          <Textarea placeholder="اكتب رسالتك هنا..." value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={2000} rows={6} className="rounded-xl" />
-          <Button type="submit" variant="gold" size="xl" className="w-full"><Send /> إرسال الرسالة</Button>
-        </form>
+          <Send className="size-4" />
+          فتح صندوق الشكاوى والاقتراحات
+        </Link>
       </Reveal>
     </section>
   );
