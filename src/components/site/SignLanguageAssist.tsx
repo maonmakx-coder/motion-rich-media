@@ -76,7 +76,8 @@ export function SignLanguageAssist() {
         action.title = `شرح هذا النص بلغة الإشارة · مفتاح الإدارة: ${key}`;
         action.textContent = "▶ لغة الإشارة";
         action.addEventListener("click", () => setActiveKey(key));
-        element.after(action);
+        if (element.tagName === "A") element.after(action);
+        else element.append(action);
       });
     };
 
