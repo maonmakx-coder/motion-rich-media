@@ -27,7 +27,7 @@ const fallbackImages = [newImg, artImg, techImg, eduImg, musicImg];
 
 export const Route = createFileRoute("/news")({
   validateSearch: (search: Record<string, unknown>) => ({
-    newsId: typeof search.newsId === "string" ? search.newsId : undefined,
+    newsId: typeof search["newsId"] === "string" ? search.newsId : undefined,
   }),
   head: () => ({
     meta: [
