@@ -1,13 +1,34 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { useEffect, useMemo, useState } from "react";
 import { BookMarked, Download, Eye, FileText, Search, StickyNote } from "lucide-react";
 import heroImg from "@/assets/library.jpg";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHero } from "@/components/site/PageHero";
-import { departments, libraryItems, years } from "@/lib/site-data";
+import { departments, libraryItems as fallbackLibraryItems, years } from "@/lib/site-data";
+import { supabase } from "@/integrations/supabase/client";
+import { mediaUrl } from "@/lib/media";
+
+type LibraryRow = {
+  id: string;
+  title: string;
+  dept: string;
+  study_year: string;
+  item_type: string;
+  format: string;
+  file_path: string | null;
+  file_name: string | null;
+};
+type LibraryDisplayItem = {
+  id: string;
+  title: string;
+  dept: string;
+  year: string;
+  type: "محاضرة" | "ملخص" | "مرجع";
+  format: string;
+  file_path: string | null;
+  file_name: string | null;
+};
 
 export const Route = createFileRoute("/library")({
   head: () => ({
@@ -29,16 +50,53 @@ function LibraryPage() {
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("الكل");
   const [year, setYear] = useState("الكل");
-  const list = useMemo(
-    () => libraryItems.filter((l) => (dept === "الكل" || l.dept === dept) && (year === "الكل" || l.year === year) && (!q || l.title.includes(q) || l.dept.includes(q))),
-    [q, dept, year],
+  const [items, setItems] = useState<LibraryDisplayItem[]>(
+    fallbackLibraryItems.map((item) => ({ ...item, file_path: null, file_name: null })),
   );
-  const chip = (v: string, cur: string, set: (s: string) => void) => (
-    <button key={v} onClick={() => set(v)} className={`relative rounded-full px-4 py-2 text-sm font-medium transition ${cur === v ? "text-gold-foreground" : "bg-secondary text-secondary-foreground hover:bg-accent"}`}>
-      {cur === v && <motion.span layoutId={`chip-${set === setDept ? "d" : "y"}`} className="absolute inset-0 rounded-full bg-gradient-gold" />}
-      <span className="relative">{v}</span>
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let live = true;
+    supabase.from("library_items")
+      .select("id,title,dept,study_year,item_type,format,file_path,file_name")
+      .order("created_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (!live) return;
+        if (error) {
+          console.error("Library load failed", error);
+        } else if (data?.length) {
+          setItems((data as LibraryRow[]).map((item) => ({
+            id: item.id,
+            title: item.title,
+            dept: item.dept,
+            year: item.study_year,
+            type: item.item_type === "ملخص" || item.item_type === "مرجع" ? item.item_type : "محاضرة",
+            format: item.format || "PDF",
+            file_path: item.file_path,
+            file_name: item.file_name,
+          })));
+        }
+        setLoading(false);
+      });
+    return () => { live = false; };
+  }, []);
+
+  const list = useMemo(
+    () => items.filter((item) =>
+      (dept === "الكل" || item.dept === dept) &&
+      (year === "الكل" || item.year === year) &&
+      (!q || item.title.includes(q) || item.dept.includes(q))
+    ),
+    [q, dept, year, items],
+  );
+
+  const chip = (value: string, current: string, setValue: (value: string) => void, id: string) => (
+    <button key={value} type="button" aria-pressed={current === value} onClick={() => setValue(value)} className={`relative rounded-full px-4 py-2 text-sm font-medium transition ${current === value ? "text-gold-foreground" : "bg-secondary text-secondary-foreground hover:bg-accent"}`}>
+      {current === value && <motion.span layoutId={`chip-${id}`} className="absolute inset-0 rounded-full bg-gradient-gold" />}
+      <span className="relative">{value}</span>
     </button>
   );
+
   return (
     <>
       <PageHero image={heroImg} eyebrow="المكتبة" title="المكتبة التعليمية والمواد الدراسية" subtitle="محاضرات وملخصات ومراجع بصيغة PDF وWord، مصنفة حسب القسم والفرقة." />
@@ -46,34 +104,39 @@ function LibraryPage() {
         <div className="relative z-10 -mt-28 rounded-3xl border border-border bg-card p-6 shadow-lift">
           <div className="relative">
             <Search className="absolute right-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن محاضرة أو مادة..." className="h-14 rounded-2xl pr-12 text-base" />
+            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="ابحث عن محاضرة أو مادة..." className="h-14 rounded-2xl pr-12 text-base" />
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">{["الكل", ...departments.map((d) => d.name)].map((v) => chip(v, dept, setDept))}</div>
-          <div className="mt-3 flex flex-wrap gap-2">{["الكل", ...years].map((v) => chip(v, year, setYear))}</div>
+          <div className="mt-4 flex flex-wrap gap-2">{["الكل", ...departments.map((department) => department.name)].map((value) => chip(value, dept, setDept, "dept"))}</div>
+          <div className="mt-3 flex flex-wrap gap-2">{["الكل", ...years].map((value) => chip(value, year, setYear, "year"))}</div>
         </div>
 
         <motion.div layout className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           <AnimatePresence mode="popLayout">
-            {list.map((l) => {
-              const Icon = icons[l.type];
+            {list.map((item) => {
+              const Icon = icons[item.type];
               return (
-                <motion.article key={l.id} layout initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9 }} whileHover={{ y: -8 }}
+                <motion.article key={item.id} layout initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9 }} whileHover={{ y: -8 }}
                   className="flex flex-col rounded-3xl border border-border bg-card p-6 shadow-soft hover:shadow-lift">
                   <div className="flex items-center justify-between">
                     <span className="grid size-12 place-items-center rounded-xl bg-gradient-sea text-primary-foreground"><Icon className="size-6" /></span>
-                    <span className="rounded-full bg-terracotta/15 px-3 py-1 text-xs font-bold text-terracotta">{l.format}</span>
+                    <span className="rounded-full bg-terracotta/15 px-3 py-1 text-xs font-bold text-terracotta">{item.format}</span>
                   </div>
-                  <h3 className="mt-4 flex-1 font-bold text-primary">{l.title}</h3>
-                  <p className="mt-2 text-xs text-muted-foreground">{l.dept} · {l.year} · {l.type}</p>
-                  <div className="mt-5 flex gap-2">
-                    <Button variant="outline" size="sm" className="flex-1 rounded-full" onClick={() => toast("سيتاح العرض بعد رفع الملف من لوحة الإدارة")}><Eye /> عرض</Button>
-                    <Button variant="gold" size="sm" className="flex-1 rounded-full" onClick={() => toast("سيتاح التنزيل بعد رفع الملف من لوحة الإدارة")}><Download /> تنزيل</Button>
-                  </div>
+                  <h3 className="mt-4 flex-1 font-bold text-primary">{item.title}</h3>
+                  <p className="mt-2 text-xs text-muted-foreground">{item.dept} · {item.year} · {item.type}</p>
+                  {item.file_path ? (
+                    <div className="mt-5 flex gap-2">
+                      <a href={mediaUrl("documents", item.file_path)} target="_blank" rel="noreferrer" className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted"><Eye className="size-4" /> عرض</a>
+                      <a href={mediaUrl("documents", item.file_path, { download: item.file_name || item.title })} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"><Download className="size-4" /> تنزيل</a>
+                    </div>
+                  ) : (
+                    <p className="mt-5 rounded-lg bg-muted px-3 py-2 text-center text-xs text-muted-foreground">لم يرفع الملف بعد</p>
+                  )}
                 </motion.article>
               );
             })}
           </AnimatePresence>
         </motion.div>
+        {loading && <p className="mt-8 text-center text-sm text-muted-foreground">جارٍ تحميل ملفات المكتبة...</p>}
         {list.length === 0 && <p className="mt-10 text-center text-muted-foreground">لا توجد نتائج.</p>}
       </section>
     </>
