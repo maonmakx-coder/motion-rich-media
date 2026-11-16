@@ -48,7 +48,7 @@ export function SignLanguageAssist() {
       action.dataset.signLanguageAction = "true";
       action.className = "inline-flex align-middle items-center justify-center mx-2 rounded-full border border-gold/70 bg-gold/15 px-2 py-1 text-xs font-semibold text-primary hover:bg-gold/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
       action.setAttribute("aria-label", `شرح بلغة الإشارة: ${(element.textContent ?? "").trim().slice(0, 100)}`);
-      action.title = "شرح هذا النص بلغة الإشارة";
+      action.title = `شرح هذا النص بلغة الإشارة · ${key}`;
       action.textContent = "▶ لغة الإشارة";
       action.addEventListener("click", () => setActiveKey(key));
       element.append(action);
