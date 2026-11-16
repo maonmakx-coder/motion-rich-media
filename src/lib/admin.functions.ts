@@ -134,7 +134,9 @@ export const saveSignVideo = createServerFn({ method: "POST" })
       .select("video_path,thumbnail_path").eq("key", data.key).maybeSingle();
     const { error } = await context.supabase.from("sign_videos").upsert({
       ...data,
-      thumbnail_path: data.thumbnail_path ?? previous?.thumbnail_path ?? null,
+      thumbnail_path: data.thumbnail_path !== undefined
+        ? data.thumbnail_path
+        : previous?.thumbnail_path ?? null,
     }, { onConflict: "key" });
     if (error) throw new Error("تعذر حفظ بيانات الفيديو");
     if (previous?.video_path && previous.video_path !== data.video_path) {
