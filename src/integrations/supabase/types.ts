@@ -146,6 +146,7 @@ export type Database = {
           created_at: string
           id: string
           image_path: string | null
+          published: boolean
           published_on: string
           tag: string
           title: string
@@ -156,6 +157,7 @@ export type Database = {
           created_at?: string
           id?: string
           image_path?: string | null
+          published?: boolean
           published_on?: string
           tag?: string
           title: string
@@ -166,6 +168,7 @@ export type Database = {
           created_at?: string
           id?: string
           image_path?: string | null
+          published?: boolean
           published_on?: string
           tag?: string
           title?: string
@@ -254,6 +257,54 @@ export type Database = {
         }
         Relationships: []
       }
+      schedule_lectures: {
+        Row: {
+          created_at: string
+          day_of_week: number
+          dept_slug: string
+          end_time: string
+          id: string
+          instructor_name: string
+          lecture_type: string
+          location: string
+          room: string
+          start_time: string
+          subject_name: string
+          updated_at: string
+          year_index: number
+        }
+        Insert: {
+          created_at?: string
+          day_of_week: number
+          dept_slug: string
+          end_time: string
+          id?: string
+          instructor_name?: string
+          lecture_type: string
+          location?: string
+          room?: string
+          start_time: string
+          subject_name: string
+          updated_at?: string
+          year_index: number
+        }
+        Update: {
+          created_at?: string
+          day_of_week?: number
+          dept_slug?: string
+          end_time?: string
+          id?: string
+          instructor_name?: string
+          lecture_type?: string
+          location?: string
+          room?: string
+          start_time?: string
+          subject_name?: string
+          updated_at?: string
+          year_index?: number
+        }
+        Relationships: []
+      }
       sign_videos: {
         Row: {
           created_at: string
@@ -261,6 +312,7 @@ export type Database = {
           key: string
           label: string
           page: string
+          thumbnail_path: string | null
           updated_at: string
           video_path: string | null
         }
@@ -270,6 +322,7 @@ export type Database = {
           key: string
           label?: string
           page?: string
+          thumbnail_path?: string | null
           updated_at?: string
           video_path?: string | null
         }
@@ -279,6 +332,7 @@ export type Database = {
           key?: string
           label?: string
           page?: string
+          thumbnail_path?: string | null
           updated_at?: string
           video_path?: string | null
         }
