@@ -1012,7 +1012,55 @@ function AdminPage() {
             <div>
               <h2 className="text-xl font-bold text-foreground">الشروحات المنشورة وإدارتها</h2>
               <p className="mt-1 text-sm text-muted-foreground">يمكنك تعديل العنوان والوصف والقسم، واستبدال ملف MP4 أو حذف الشرح عند الحاجة.</p>
-            </div>          <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
+            </div>
+            {Object.keys(videos).length === 0 ? (
+              <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد شروحات محفوظة حتى الآن.</p>
+            ) : Object.entries(videos).map(([videoKey, video]) => {
+              const draft = videoDrafts[videoKey] ?? {
+                label: video.label,
+                description: video.description || "",
+                lesson: video.lesson || "عام",
+              };
+              return (
+                <article key={videoKey} className="grid gap-3 rounded-xl border border-border bg-background/60 p-4 md:grid-cols-2">
+                  <label className="space-y-2 text-sm font-semibold text-foreground">
+                    عنوان الشرح
+                    <input value={draft.label} onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, label: event.target.value } }))} maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+                  </label>
+                  <label className="space-y-2 text-sm font-semibold text-foreground">
+                    القسم أو الدرس
+                    <select value={draft.lesson} onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, lesson: event.target.value } }))} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                      {[...signLessons, "عام"].filter((item, index, all) => all.indexOf(item) === index).map((item) => <option key={item} value={item}>{item}</option>)}
+                      {!signLessons.includes(draft.lesson as (typeof signLessons)[number]) && draft.lesson !== "عام" && <option value={draft.lesson}>{draft.lesson}</option>}
+                    </select>
+                  </label>
+                  <label className="space-y-2 text-sm font-semibold text-foreground md:col-span-2">
+                    وصف مختصر (اختياري)
+                    <textarea rows={2} value={draft.description} onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, description: event.target.value } }))} maxLength={1000} className="w-full rounded-lg border border-input bg-background p-3" />
+                  </label>
+                  <label className="space-y-2 text-sm font-semibold text-foreground md:col-span-2">
+                    استبدال ملف الفيديو (اختياري – MP4 حتى 50MB)
+                    <input type="file" accept="video/mp4,.mp4" onChange={(event) => setVideoReplacementFiles((current) => ({ ...current, [videoKey]: event.target.files?.[0] ?? null }))} className="block w-full text-sm" />
+                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">{video.file_name || video.video_path || "ملف الفيديو غير محدد"}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{video.lesson || "عام"} · {video.description || "لا يوجد وصف"}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" disabled={busy || !video.video_path} onClick={() => saveVideoDetails(videoKey, video)} className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">حفظ التعديلات</button>
+                      {!video.thumbnail_path && (
+                        <button type="button" disabled={busy || !video.video_path} onClick={() => void generateSavedVideoThumbnail(video)} className="rounded-lg border border-gold/60 bg-gold/10 px-3 py-2 text-sm font-semibold text-foreground disabled:opacity-50">توليد الصورة المصغرة</button>
+                      )}
+                      {video.thumbnail_path && <span className="self-center text-xs font-semibold text-success">الصورة المصغرة محفوظة</span>}
+                      <button type="button" disabled={busy} onClick={() => removeVideo(videoKey)} className="rounded-lg border border-destructive/50 px-3 py-2 text-xs font-semibold text-destructive disabled:opacity-50">حذف الشرح</button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+          <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
             <div>
               <p className="text-sm font-semibold text-gold">إدارة الجداول التفاعلية</p>
               <h2 className="mt-1 text-xl font-bold text-foreground">{editingLectureId ? "تعديل محاضرة" : "إضافة محاضرة جديدة"}</h2>
