@@ -4,6 +4,9 @@ import { adminLogin, deleteSignVideo, saveSignVideo } from "@/lib/admin.function
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { departments, years } from "@/lib/site-data";
+import { ContactInformationManager } from "@/components/admin/ContactInformationManager";
+import { NewsManager } from "@/components/admin/NewsManager";
+import { ScheduleLecturesManager } from "@/components/admin/ScheduleLecturesManager";
 
 type AdminComplaint = {
   id: string;
@@ -531,6 +534,9 @@ function AdminPage() {
             <p className="font-semibold text-success">تم التحقق من صلاحية الأدمن</p>
             <button type="button" onClick={signOut} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted">تسجيل الخروج</button>
           </div>
+          <ScheduleLecturesManager />
+          <NewsManager />
+          <ContactInformationManager />
           <form onSubmit={uploadVideo} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft md:grid-cols-2">
             <h2 className="text-xl font-bold text-foreground md:col-span-2">إضافة فيديو لغة إشارة للكلمة أو الجملة</h2>
             <label className="space-y-2 text-sm text-foreground">اسم الكلمة أو الجملة الظاهر للطلاب
