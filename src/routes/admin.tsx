@@ -1339,8 +1339,6 @@ function AdminPage() {
             })}
           </section>
         </div>
-      )}          </section>
-        </div>
       )}
       {message && <p role="status" className="mt-5 rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
     </section>
