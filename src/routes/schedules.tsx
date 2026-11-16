@@ -172,7 +172,7 @@ function SchedulesPage() {
                 <option value="practical">عملي</option>
               </select>
             </label>
-          </div>          </div>
+          </div>
         </div>
 
         <div className="mt-7 flex flex-wrap items-center gap-3 text-sm">
