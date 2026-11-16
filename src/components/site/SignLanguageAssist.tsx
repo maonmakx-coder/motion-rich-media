@@ -27,7 +27,7 @@ export function SignLanguageAssist() {
       })
       .catch((error) => console.error("Unable to load sign-language videos", error));
     return () => { cancelled = true; };
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     const root = document.getElementById("main");
