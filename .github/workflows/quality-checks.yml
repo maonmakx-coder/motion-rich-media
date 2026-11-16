@@ -42,3 +42,13 @@ jobs:
 
       - name: Production build
         run: pnpm build
+
+      - name: Archive production build
+        uses: actions/upload-artifact@v4
+        with:
+          name: college-portal-build
+          path: |
+            .output/
+            .wrangler/deploy/config.json
+          if-no-files-found: error
+          retention-days: 14
