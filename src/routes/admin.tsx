@@ -417,7 +417,7 @@ function AdminPage() {
     }
   }
 
-  function resetLectureDraft() {  function resetLectureDraft() {
+  function resetLectureDraft() {
     setEditingLectureId(null);
     setLectureDraft({
       dept_slug: "educational-technology",
