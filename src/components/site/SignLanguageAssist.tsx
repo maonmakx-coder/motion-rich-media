@@ -45,6 +45,9 @@ export function SignLanguageAssist() {
     const root = document.querySelector<HTMLElement>("[data-site-content]");
     if (!root) return;
 
+    // Remove any legacy inline controls left by an earlier client-side render.
+    root.querySelectorAll("[data-sign-language-action]").forEach((button) => button.remove());
+
     const applyTextOverrides = () => {
       const blocks = Array.from(root.querySelectorAll<HTMLElement>(TEXT_BLOCKS)).filter((element) => {
         if (
@@ -102,6 +105,7 @@ export function SignLanguageAssist() {
     return () => {
       observer.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
+      root.querySelectorAll("[data-sign-language-action]").forEach((button) => button.remove());
     };
   }, [pathname, content]);
 
