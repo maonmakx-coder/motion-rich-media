@@ -21,6 +21,11 @@ function AdminPage() {
   const [file, setFile] = useState<File | null>(null);
   const [complaints, setComplaints] = useState<AdminComplaint[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [gallery, setGallery] = useState<AdminGalleryImage[]>([]);
+  const [galleryFile, setGalleryFile] = useState<File | null>(null);
+  const [galleryCaption, setGalleryCaption] = useState("");
+  const [galleryCategory, setGalleryCategory] = useState("مباني الكلية");
+  const [captionDrafts, setCaptionDrafts] = useState<Record<string, string>>({});
 
   async function refreshVideos() {
     const data = await getPublicSiteData();
@@ -31,6 +36,12 @@ function AdminPage() {
     const { data, error } = await supabase.from("complaints").select("id,user_id,kind,subject,details,attachments,status,admin_reply,created_at").order("created_at", { ascending: false });
     if (error) throw error;
     setComplaints((data ?? []) as AdminComplaint[]);
+  }
+
+  async function refreshGallery() {
+    const { data, error } = await supabase.from("gallery_images").select("id,image_path,caption,category,sort_order").order("sort_order", { ascending: true });
+    if (error) throw error;
+    setGallery((data ?? []) as AdminGalleryImage[]);
   }
 
   async function verifySession() {
@@ -46,7 +57,7 @@ function AdminPage() {
     verifySession().then(async (ok) => {
       if (!live || !ok) return;
       setAuthenticated(true);
-      try { await Promise.all([refreshVideos(), refreshComplaints()]); } catch (error) { console.error(error); }
+      try { await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery()]); } catch (error) { console.error(error); }
     }).catch(() => undefined);
     return () => { live = false; };
   }, []);
@@ -136,6 +147,59 @@ function AdminPage() {
     }
   }
 
+  async function uploadGalleryImage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!galleryFile) { setMessage("اختر صورة أولًا."); return; }
+    if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(galleryFile.type) || galleryFile.size > 20 * 1024 * 1024) {
+      setMessage("الصيغ المسموحة JPG وPNG وWEBP وAVIF، بحد أقصى 20 ميجابايت.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    const ext = galleryFile.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "jpg";
+    const path = `gallery/${crypto.randomUUID()}.${ext}`;
+    try {
+      const { error: uploadError } = await supabase.storage.from("site-media").upload(path, galleryFile, { contentType: galleryFile.type, upsert: false });
+      if (uploadError) throw uploadError;
+      const { error } = await supabase.from("gallery_images").insert({ image_path: path, caption: galleryCaption.trim(), category: galleryCategory, sort_order: gallery.length });
+      if (error) {
+        await supabase.storage.from("site-media").remove([path]);
+        throw error;
+      }
+      setGalleryFile(null);
+      setGalleryCaption("");
+      await refreshGallery();
+      setMessage("تمت إضافة الصورة إلى المعرض.");
+    } catch (error) {
+      console.error(error);
+      setMessage("تعذر رفع الصورة أو حفظها.");
+    } finally { setBusy(false); }
+  }
+
+  async function saveGalleryCaption(item: AdminGalleryImage) {
+    const caption = captionDrafts[item.id] ?? item.caption;
+    const { error } = await supabase.from("gallery_images").update({ caption }).eq("id", item.id);
+    if (error) { setMessage("تعذر تحديث وصف الصورة."); return; }
+    await refreshGallery();
+    setMessage("تم تحديث وصف الصورة.");
+  }
+
+  async function deleteGalleryImage(item: AdminGalleryImage) {
+    if (!window.confirm("هل تريد حذف هذه الصورة من المعرض؟")) return;
+    setBusy(true);
+    try {
+      const { error: storageError } = await supabase.storage.from("site-media").remove([item.image_path]);
+      if (storageError) throw storageError;
+      const { error } = await supabase.from("gallery_images").delete().eq("id", item.id);
+      if (error) throw error;
+      await refreshGallery();
+      setMessage("تم حذف الصورة.");
+    } catch (error) {
+      console.error(error);
+      setMessage("تعذر حذف الصورة.");
+    } finally { setBusy(false); }
+  }
+
   async function saveComplaintReply(item: AdminComplaint) {
     setBusy(true);
     setMessage("");
@@ -208,6 +272,27 @@ function AdminPage() {
             </label>
             <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الحفظ..." : "رفع وحفظ الفيديو"}</button>
           </form>
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
+            <h2 className="text-xl font-bold text-foreground">معرض صور الكلية</h2>
+            <form onSubmit={uploadGalleryImage} className="grid gap-3 md:grid-cols-2">
+              <label className="space-y-2 text-sm text-foreground">الصورة الأصلية<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setGalleryFile(event.target.files?.[0] ?? null)} required className="block w-full text-sm" /></label>
+              <label className="space-y-2 text-sm text-foreground">وصف الصورة<input value={galleryCaption} onChange={(event) => setGalleryCaption(event.target.value)} maxLength={200} className="h-10 w-full rounded-lg border border-input bg-background px-3" /></label>
+              <label className="space-y-2 text-sm text-foreground">تصنيف الصورة<select value={galleryCategory} onChange={(event) => setGalleryCategory(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3"><option>مباني الكلية</option><option>الأقسام</option><option>القاعات والمعامل</option><option>الطلاب والأنشطة</option><option>المكتبة والمدرجات</option></select></label>
+              <button disabled={busy} className="self-end rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">رفع الصورة للمعرض</button>
+            </form>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {gallery.map((item) => (
+                <article key={item.id} className="overflow-hidden rounded-xl border border-border">
+                  <img src={`/api/public/media/site-media/${item.image_path.split("/").map(encodeURIComponent).join("/")}`} alt={item.caption || "صورة من الكلية"} className="aspect-[4/3] w-full object-cover" />
+                  <div className="space-y-2 p-3">
+                    <p className="text-xs text-muted-foreground">{item.category}</p>
+                    <input value={captionDrafts[item.id] ?? item.caption} onChange={(event) => setCaptionDrafts((current) => ({ ...current, [item.id]: event.target.value }))} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" aria-label="وصف الصورة" />
+                    <div className="flex gap-2"><button type="button" onClick={() => saveGalleryCaption(item)} className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground">حفظ الوصف</button><button type="button" disabled={busy} onClick={() => deleteGalleryImage(item)} className="rounded-lg border border-destructive/50 px-3 py-2 text-xs text-destructive">حذف</button></div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
           <section className="space-y-4">
             <h2 className="text-xl font-bold text-foreground">الشكاوى والاقتراحات</h2>
             {complaints.length === 0 ? <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد رسائل واردة.</p> : complaints.map((item) => (
