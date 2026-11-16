@@ -3,7 +3,91 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminLogin, deleteSignVideo, saveSignVideo } from "@/lib/admin.functions";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { departments, years } from "@/lib/site-data";
+import { college, departments, years } from "@/lib/site-data";
+
+type AdminScheduleLecture = {
+  id: string;
+  dept_slug: string;
+  year_index: number;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  subject_name: string;
+  lecture_type: "theoretical" | "practical";
+  instructor_name: string;
+  room: string;
+  location: string;
+};
+type AdminNewsItem = {
+  id: string;
+  title: string;
+  body: string;
+  tag: string;
+  published_on: string;
+  urgent: boolean;
+  image_path: string | null;
+  published: boolean;
+};
+type NewsDraft = {
+  title: string;
+  body: string;
+  tag: string;
+  published_on: string;
+  urgent: boolean;
+  published: boolean;
+};
+
+async function captureVideoThumbnail(source: File | string): Promise<Blob> {
+  const isObjectUrl = typeof source !== "string";
+  const objectUrl = typeof source === "string" ? source : URL.createObjectURL(source);
+  const video = document.createElement("video");
+  video.preload = "auto";
+  video.muted = true;
+  video.playsInline = true;
+  video.crossOrigin = "anonymous";
+  video.src = objectUrl;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const fail = () => reject(new Error("تعذر قراءة إطار من الفيديو."));
+      video.addEventListener("error", fail, { once: true });
+      video.addEventListener("loadedmetadata", () => {
+        const target = Number.isFinite(video.duration) && video.duration > 0
+          ? Math.min(1, video.duration / 2)
+          : 0;
+        if (target > 0) {
+          video.addEventListener("seeked", () => resolve(), { once: true });
+          video.currentTime = target;
+        } else if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+          resolve();
+        } else {
+          video.addEventListener("loadeddata", () => resolve(), { once: true });
+        }
+      }, { once: true });
+      video.load();
+    });
+
+    if (!video.videoWidth || !video.videoHeight) throw new Error("الفيديو لا يحتوي على إطار صالح.");
+    const maxWidth = 960;
+    const scale = Math.min(1, maxWidth / video.videoWidth);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("تعذر إنشاء صورة مصغرة.");
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((value) => value ? resolve(value) : reject(new Error("تعذر حفظ الصورة المصغرة.")), "image/jpeg", 0.86);
+    });
+    return blob;
+  } finally {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if (isObjectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
 
 type AdminComplaint = {
   id: string;
@@ -34,16 +118,7 @@ type AdminLibraryItem = {
   file_path: string | null;
   file_name: string | null;
 };
-type AdminScheduleFile = {
-  id: string;
-  dept_slug: string;
-  year_index: number;
-  kind: "lectures" | "exams";
-  file_path: string;
-  file_name: string;
-  notes: string;
-  updated_at: string;
-};
+
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "إدارة الموقع | كلية التربية النوعية – جامعة الإسكندرية" }] }),
@@ -71,12 +146,38 @@ function AdminPage() {
   const [contentRows, setContentRows] = useState<AdminContentRow[]>([]);
   const [contentKey, setContentKey] = useState("");
   const [contentValue, setContentValue] = useState("");
-  const [scheduleRows, setScheduleRows] = useState<AdminScheduleFile[]>([]);
-  const [scheduleFile, setScheduleFile] = useState<File | null>(null);
-  const [scheduleDept, setScheduleDept] = useState("educational-technology");
-  const [scheduleYear, setScheduleYear] = useState("0");
-  const [scheduleKind, setScheduleKind] = useState<"lectures" | "exams">("lectures");
-  const [scheduleNotes, setScheduleNotes] = useState("");
+  const [lectures, setLectures] = useState<AdminScheduleLecture[]>([]);
+  const [editingLectureId, setEditingLectureId] = useState<string | null>(null);
+  const [lectureDraft, setLectureDraft] = useState({
+    dept_slug: "educational-technology",
+    year_index: "0",
+    day_of_week: "0",
+    start_time: "09:00",
+    end_time: "10:00",
+    subject_name: "",
+    lecture_type: "theoretical" as "theoretical" | "practical",
+    instructor_name: "",
+    room: "",
+    location: "",
+  });
+  const [newsItems, setNewsItems] = useState<AdminNewsItem[]>([]);
+  const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
+  const [newsImageFile, setNewsImageFile] = useState<File | null>(null);
+  const [newsDraft, setNewsDraft] = useState<NewsDraft>({
+    title: "",
+    body: "",
+    tag: "عام",
+    published_on: new Date().toISOString().slice(0, 10),
+    urgent: false,
+    published: false,
+  });
+  const [contactFields, setContactFields] = useState({
+    title: "تواصل هنا",
+    address: college.address,
+    phone: college.phone,
+    fax: college.fax,
+    email: college.email,
+  });
   const [libraryItems, setLibraryItems] = useState<AdminLibraryItem[]>([]);
   const [selectedLibraryId, setSelectedLibraryId] = useState("");
   const [libraryFile, setLibraryFile] = useState<File | null>(null);
@@ -104,12 +205,36 @@ function AdminPage() {
     setContentRows((data ?? []) as AdminContentRow[]);
   }
 
-  async function refreshSchedules() {
-    const { data, error } = await supabase.from("schedule_files")
-      .select("id,dept_slug,year_index,kind,file_path,file_name,notes,updated_at")
-      .order("updated_at", { ascending: false });
+  async function refreshLectures() {
+    const { data, error } = await supabase.from("schedule_lectures")
+      .select("id,dept_slug,year_index,day_of_week,start_time,end_time,subject_name,lecture_type,instructor_name,room,location")
+      .order("day_of_week", { ascending: true })
+      .order("start_time", { ascending: true });
     if (error) throw error;
-    setScheduleRows((data ?? []) as AdminScheduleFile[]);
+    setLectures((data ?? []) as AdminScheduleLecture[]);
+  }
+
+  async function refreshNews() {
+    const { data, error } = await supabase.from("news_items")
+      .select("id,title,body,tag,published_on,urgent,image_path,published")
+      .order("published_on", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    setNewsItems((data ?? []) as AdminNewsItem[]);
+  }
+
+  async function refreshContact() {
+    const keys = ["contact.title", "contact.address", "contact.phone", "contact.fax", "contact.email"];
+    const { data, error } = await supabase.from("site_content").select("key,value").in("key", keys);
+    if (error) throw error;
+    const values = Object.fromEntries((data ?? []).map((row) => [row.key, row.value])) as Record<string, string>;
+    setContactFields({
+      title: values["contact.title"] || "تواصل هنا",
+      address: values["contact.address"] || college.address,
+      phone: values["contact.phone"] || college.phone,
+      fax: values["contact.fax"] || college.fax,
+      email: values["contact.email"] || college.email,
+    });
   }
 
   async function refreshLibrary() {
@@ -141,7 +266,7 @@ function AdminPage() {
       if (!live || !ok) return;
       setAuthenticated(true);
       try {
-        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshSchedules(), refreshLibrary()]);
+        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact()]);
       } catch (error) {
         console.error(error);
       }
@@ -201,7 +326,7 @@ function AdminPage() {
       }
       setAuthenticated(true);
       setPasscode("");
-      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshSchedules(), refreshLibrary()]);
+      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact()]);
     } catch {
       setMessage("تعذر تسجيل الدخول حاليًا. حاول مرة أخرى.");
     } finally {
@@ -234,10 +359,36 @@ function AdminPage() {
         upsert: false,
       });
       if (uploadError) throw uploadError;
+      let thumbnailPath: string | null = null;
       try {
-        await saveSignVideo({ data: { key: videoKey, label: label.trim(), page: page.trim(), video_path: path, file_name: file.name } });
+        const thumbnail = await captureVideoThumbnail(file);
+        thumbnailPath = `sign-video-thumbnails/${crypto.randomUUID()}.jpg`;
+        const { error: thumbnailError } = await supabase.storage.from("site-media").upload(thumbnailPath, thumbnail, {
+          contentType: "image/jpeg",
+          upsert: false,
+        });
+        if (thumbnailError) {
+          console.error("Sign video thumbnail upload failed", thumbnailError);
+          thumbnailPath = null;
+        }
+      } catch (thumbnailError) {
+        console.warn("Could not capture video thumbnail; the card will use its default image.", thumbnailError);
+      }
+
+      try {
+        await saveSignVideo({
+          data: {
+            key: videoKey,
+            label: label.trim(),
+            page: page.trim(),
+            video_path: path,
+            file_name: file.name,
+            thumbnail_path: thumbnailPath,
+          },
+        });
       } catch (error) {
         await supabase.storage.from("sign-videos").remove([path]);
+        if (thumbnailPath) await supabase.storage.from("site-media").remove([thumbnailPath]);
         throw error;
       }
       setMessage("تم حفظ الفيديو وربطه بالكلمة أو الجملة.");
@@ -253,49 +404,235 @@ function AdminPage() {
     }
   }
 
-  async function uploadScheduleFile(event: FormEvent<HTMLFormElement>) {
+  function resetLectureDraft() {
+    setEditingLectureId(null);
+    setLectureDraft({
+      dept_slug: "educational-technology",
+      year_index: "0",
+      day_of_week: "0",
+      start_time: "09:00",
+      end_time: "10:00",
+      subject_name: "",
+      lecture_type: "theoretical",
+      instructor_name: "",
+      room: "",
+      location: "",
+    });
+  }
+
+  function editLecture(item: AdminScheduleLecture) {
+    setEditingLectureId(item.id);
+    setLectureDraft({
+      dept_slug: item.dept_slug,
+      year_index: String(item.year_index),
+      day_of_week: String(item.day_of_week),
+      start_time: item.start_time.slice(0, 5),
+      end_time: item.end_time.slice(0, 5),
+      subject_name: item.subject_name,
+      lecture_type: item.lecture_type,
+      instructor_name: item.instructor_name,
+      room: item.room,
+      location: item.location,
+    });
+    document.getElementById("admin-lecture-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  async function saveLecture(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!scheduleFile) { setMessage("اختر ملف PDF للجدول."); return; }
-    if (scheduleFile.type !== "application/pdf" || scheduleFile.size > 50 * 1024 * 1024) {
-      setMessage("يسمح بملف PDF فقط، بحد أقصى 50 ميجابايت.");
+    if (!lectureDraft.subject_name.trim()) {
+      setMessage("أدخل اسم المادة أولًا.");
+      return;
+    }
+    if (lectureDraft.end_time <= lectureDraft.start_time) {
+      setMessage("وقت نهاية المحاضرة يجب أن يكون بعد وقت البداية.");
       return;
     }
     setBusy(true);
     setMessage("");
-    const extension = scheduleFile.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "pdf";
-    const path = `schedules/${crypto.randomUUID()}.${extension}`;
+    const payload = {
+      dept_slug: lectureDraft.dept_slug,
+      year_index: Number(lectureDraft.year_index),
+      day_of_week: Number(lectureDraft.day_of_week),
+      start_time: lectureDraft.start_time,
+      end_time: lectureDraft.end_time,
+      subject_name: lectureDraft.subject_name.trim(),
+      lecture_type: lectureDraft.lecture_type,
+      instructor_name: lectureDraft.instructor_name.trim(),
+      room: lectureDraft.room.trim(),
+      location: lectureDraft.location.trim(),
+      updated_at: new Date().toISOString(),
+    };
     try {
-      const existing = await supabase.from("schedule_files").select("file_path")
-        .eq("dept_slug", scheduleDept).eq("year_index", Number(scheduleYear)).eq("kind", scheduleKind).maybeSingle();
-      if (existing.error) throw existing.error;
-      const { error: uploadError } = await supabase.storage.from("documents").upload(path, scheduleFile, {
-        contentType: "application/pdf",
-        upsert: false,
-      });
-      if (uploadError) throw uploadError;
-      const { error } = await supabase.from("schedule_files").upsert({
-        dept_slug: scheduleDept,
-        year_index: Number(scheduleYear),
-        kind: scheduleKind,
-        file_path: path,
-        file_name: scheduleFile.name,
-        notes: scheduleNotes.trim(),
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "dept_slug,year_index,kind" });
-      if (error) {
-        await supabase.storage.from("documents").remove([path]);
-        throw error;
-      }
-      if (existing.data?.file_path && existing.data.file_path !== path) {
-        await supabase.storage.from("documents").remove([existing.data.file_path]);
-      }
-      setScheduleFile(null);
-      setScheduleNotes("");
-      await refreshSchedules();
-      setMessage("تم رفع الجدول وربطه بالقسم والفرقة.");
+      const query = editingLectureId
+        ? supabase.from("schedule_lectures").update(payload).eq("id", editingLectureId)
+        : supabase.from("schedule_lectures").insert(payload);
+      const { error } = await query;
+      if (error) throw error;
+      await refreshLectures();
+      resetLectureDraft();
+      setMessage(editingLectureId ? "تم تعديل المحاضرة." : "تمت إضافة المحاضرة إلى الجدول.");
     } catch (error) {
-      console.error("Schedule upload failed", error);
-      setMessage("تعذر رفع الجدول. تحقق من صلاحية التخزين والاتصال.");
+      console.error("Lecture save failed", error);
+      setMessage("تعذر حفظ المحاضرة. تحقق من صلاحية الإدارة والبيانات.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteLecture(id: string) {
+    if (!window.confirm("هل تريد حذف هذه المحاضرة من الجدول؟")) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.from("schedule_lectures").delete().eq("id", id);
+      if (error) throw error;
+      await refreshLectures();
+      if (editingLectureId === id) resetLectureDraft();
+      setMessage("تم حذف المحاضرة من الجدول.");
+    } catch (error) {
+      console.error("Lecture delete failed", error);
+      setMessage("تعذر حذف المحاضرة.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function resetNewsDraft() {
+    setEditingNewsId(null);
+    setNewsDraft({
+      title: "",
+      body: "",
+      tag: "عام",
+      published_on: new Date().toISOString().slice(0, 10),
+      urgent: false,
+      published: false,
+    });
+    setNewsImageFile(null);
+  }
+
+  function editNews(item: AdminNewsItem) {
+    setEditingNewsId(item.id);
+    setNewsDraft({
+      title: item.title,
+      body: item.body,
+      tag: item.tag,
+      published_on: item.published_on,
+      urgent: item.urgent,
+      published: item.published,
+    });
+    setNewsImageFile(null);
+    document.getElementById("admin-news-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  async function saveNews(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newsDraft.title.trim() || !newsDraft.body.trim()) {
+      setMessage("أدخل عنوان الخبر ومحتواه.");
+      return;
+    }
+    if (newsImageFile && (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(newsImageFile.type) || newsImageFile.size > 20 * 1024 * 1024)) {
+      setMessage("صورة الخبر يجب أن تكون JPG أو PNG أو WEBP أو AVIF وبحجم لا يتجاوز 20 ميجابايت.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    let uploadedImagePath: string | null = null;
+    try {
+      if (newsImageFile) {
+        const extension = newsImageFile.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "jpg";
+        uploadedImagePath = `news/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("site-media").upload(uploadedImagePath, newsImageFile, {
+          contentType: newsImageFile.type,
+          upsert: false,
+        });
+        if (uploadError) throw uploadError;
+      }
+
+      const payload = {
+        title: newsDraft.title.trim(),
+        body: newsDraft.body.trim(),
+        tag: newsDraft.tag.trim() || "عام",
+        published_on: newsDraft.published_on,
+        urgent: newsDraft.urgent,
+        published: newsDraft.published,
+        ...(uploadedImagePath ? { image_path: uploadedImagePath } : {}),
+      };
+      const query = editingNewsId
+        ? supabase.from("news_items").update(payload).eq("id", editingNewsId)
+        : supabase.from("news_items").insert({ ...payload, image_path: uploadedImagePath });
+      const { error } = await query;
+      if (error) throw error;
+      await refreshNews();
+      resetNewsDraft();
+      setMessage(editingNewsId ? "تم تعديل الخبر." : "تمت إضافة الخبر.");
+    } catch (error) {
+      if (uploadedImagePath) await supabase.storage.from("site-media").remove([uploadedImagePath]);
+      console.error("News save failed", error);
+      setMessage("تعذر حفظ الخبر أو الإعلان.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleNewsPublished(item: AdminNewsItem) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.from("news_items")
+        .update({ published: !item.published })
+        .eq("id", item.id);
+      if (error) throw error;
+      await refreshNews();
+      setMessage(item.published ? "تم إخفاء الخبر عن الزوار." : "تم نشر الخبر للزوار.");
+    } catch (error) {
+      console.error("News publication update failed", error);
+      setMessage("تعذر تغيير حالة نشر الخبر.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteNews(item: AdminNewsItem) {
+    if (!window.confirm("هل تريد حذف هذا الخبر نهائيًا؟")) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.from("news_items").delete().eq("id", item.id);
+      if (error) throw error;
+      await refreshNews();
+      if (editingNewsId === item.id) resetNewsDraft();
+      setMessage("تم حذف الخبر.");
+    } catch (error) {
+      console.error("News delete failed", error);
+      setMessage("تعذر حذف الخبر.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveContactInformation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!contactFields.address.trim() || !contactFields.phone.trim() || !contactFields.email.trim()) {
+      setMessage("أدخل العنوان والهاتف والبريد الإلكتروني على الأقل.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    const rows = [
+      { key: "contact.title", kind: "text", value: contactFields.title.trim() || "تواصل هنا" },
+      { key: "contact.address", kind: "text", value: contactFields.address.trim() },
+      { key: "contact.phone", kind: "text", value: contactFields.phone.trim() },
+      { key: "contact.fax", kind: "text", value: contactFields.fax.trim() },
+      { key: "contact.email", kind: "text", value: contactFields.email.trim() },
+    ];
+    try {
+      const { error } = await supabase.from("site_content").upsert(rows, { onConflict: "key" });
+      if (error) throw error;
+      await Promise.all([refreshContact(), refreshContent()]);
+      setMessage("تم حفظ بيانات التواصل. ستظهر البيانات الجديدة في تذييل الموقع بعد تحديث الصفحة.");
+    } catch (error) {
+      console.error("Contact information save failed", error);
+      setMessage("تعذر حفظ بيانات التواصل.");
     } finally {
       setBusy(false);
     }
@@ -345,6 +682,44 @@ function AdminPage() {
     }
   }
 
+  async function generateSavedVideoThumbnail(video: SignVideoRow) {
+    if (!video.video_path) return;
+    setBusy(true);
+    setMessage("");
+    let newThumbnailPath: string | null = null;
+    try {
+      const { data: signed, error: signedError } = await supabase.storage
+        .from("sign-videos")
+        .createSignedUrl(video.video_path, 300);
+      if (signedError || !signed.signedUrl) throw signedError ?? new Error("تعذر فتح الفيديو.");
+      const thumbnail = await captureVideoThumbnail(signed.signedUrl);
+      newThumbnailPath = `sign-video-thumbnails/${crypto.randomUUID()}.jpg`;
+      const { error: uploadError } = await supabase.storage.from("site-media").upload(newThumbnailPath, thumbnail, {
+        contentType: "image/jpeg",
+        upsert: false,
+      });
+      if (uploadError) throw uploadError;
+      await saveSignVideo({
+        data: {
+          key: video.key,
+          label: video.label,
+          page: video.page,
+          video_path: video.video_path,
+          file_name: video.file_name || "sign-language.mp4",
+          thumbnail_path: newThumbnailPath,
+        },
+      });
+      await refreshVideos();
+      setMessage("تم إنشاء الصورة المصغرة من الفيديو المحفوظ دون تغيير ملف MP4.");
+    } catch (error) {
+      if (newThumbnailPath) await supabase.storage.from("site-media").remove([newThumbnailPath]);
+      console.error("Saved sign video thumbnail generation failed", error);
+      setMessage("تعذر إنشاء الصورة المصغرة. تأكد من أن ملف الفيديو يعمل ثم أعد المحاولة.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveVideoDetails(videoKey: string, video: SignVideoRow) {
     const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
     const nextLabel = draft.label.trim();
@@ -363,6 +738,7 @@ function AdminPage() {
           page: nextPage,
           video_path: video.video_path,
           file_name: video.file_name || "sign-language.mp4",
+          thumbnail_path: video.thumbnail_path,
         },
       });
       setMessage("تم حفظ بيانات الفيديو دون تغيير ملفه.");
@@ -504,7 +880,6 @@ function AdminPage() {
     setComplaints([]);
     setGallery([]);
     setContentRows([]);
-    setScheduleRows([]);
     setLibraryItems([]);
     setSelectedLibraryId("");
     setReplyDrafts({});
@@ -548,37 +923,74 @@ function AdminPage() {
             <p className="text-sm text-muted-foreground md:col-span-2">سيظهر اسم الكلمة أو الجملة أسفل بطاقة الفيديو في صفحة «الطلاب الصم وضعاف السمع وطلاب الدمج» عندما تكون صفحة العرض /deaf-support.</p>
             <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الحفظ..." : "رفع وحفظ الفيديو"}</button>
           </form>
-          <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
-            <h2 className="text-xl font-bold text-foreground">إدارة الجداول الدراسية والامتحانات</h2>
-            <form onSubmit={uploadScheduleFile} className="grid gap-3 md:grid-cols-2">
+          <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
+            <div>
+              <p className="text-sm font-semibold text-gold">إدارة الجداول التفاعلية</p>
+              <h2 className="mt-1 text-xl font-bold text-foreground">{editingLectureId ? "تعديل محاضرة" : "إضافة محاضرة جديدة"}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">كل حفظ أو تعديل أو حذف يظهر مباشرة في جدول الطلاب.</p>
+            </div>
+            <form id="admin-lecture-form" onSubmit={saveLecture} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="space-y-2 text-sm text-foreground">القسم
-                <select value={scheduleDept} onChange={(event) => setScheduleDept(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
-                  {departments.filter((dept) => dept.slug !== "educational-psychological-sciences").map((dept) => <option key={dept.slug} value={dept.slug}>{dept.name}</option>)}
+                <select value={lectureDraft.dept_slug} onChange={(event) => setLectureDraft((current) => ({ ...current, dept_slug: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  {departments.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
                 </select>
               </label>
               <label className="space-y-2 text-sm text-foreground">الفرقة
-                <select value={scheduleYear} onChange={(event) => setScheduleYear(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
-                  {years.map((value, index) => <option key={value} value={index}>{value}</option>)}
+                <select value={lectureDraft.year_index} onChange={(event) => setLectureDraft((current) => ({ ...current, year_index: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  {years.map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
                 </select>
               </label>
-              <label className="space-y-2 text-sm text-foreground">نوع الجدول
-                <select value={scheduleKind} onChange={(event) => setScheduleKind(event.target.value as "lectures" | "exams")} className="h-11 w-full rounded-lg border border-input bg-background px-3">
-                  <option value="lectures">محاضرات</option><option value="exams">امتحانات</option>
+              <label className="space-y-2 text-sm text-foreground">اليوم
+                <select value={lectureDraft.day_of_week} onChange={(event) => setLectureDraft((current) => ({ ...current, day_of_week: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  {["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"].map((item,index) => <option key={item} value={String(index)}>{item}</option>)}
                 </select>
               </label>
-              <label className="space-y-2 text-sm text-foreground">ملف الجدول (PDF حتى 50MB)
-                <input type="file" accept="application/pdf,.pdf" onChange={(event) => setScheduleFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" required />
+              <label className="space-y-2 text-sm text-foreground">نوع المحاضرة
+                <select value={lectureDraft.lecture_type} onChange={(event) => setLectureDraft((current) => ({ ...current, lecture_type: event.target.value as "theoretical" | "practical" }))} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  <option value="theoretical">نظري</option><option value="practical">عملي</option>
+                </select>
               </label>
-              <label className="space-y-2 text-sm text-foreground md:col-span-2">ملاحظات
-                <input value={scheduleNotes} onChange={(event) => setScheduleNotes(event.target.value)} maxLength={300} className="h-10 w-full rounded-lg border border-input bg-background px-3" />
+              <label className="space-y-2 text-sm text-foreground">من الساعة
+                <input type="time" value={lectureDraft.start_time} onChange={(event) => setLectureDraft((current) => ({ ...current, start_time: event.target.value }))} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
               </label>
-              <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الرفع..." : "رفع أو استبدال الجدول"}</button>
+              <label className="space-y-2 text-sm text-foreground">إلى الساعة
+                <input type="time" value={lectureDraft.end_time} onChange={(event) => setLectureDraft((current) => ({ ...current, end_time: event.target.value }))} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">اسم المادة
+                <input value={lectureDraft.subject_name} onChange={(event) => setLectureDraft((current) => ({ ...current, subject_name: event.target.value }))} maxLength={200} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">اسم الدكتور
+                <input value={lectureDraft.instructor_name} onChange={(event) => setLectureDraft((current) => ({ ...current, instructor_name: event.target.value }))} maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">القاعة
+                <input value={lectureDraft.room} onChange={(event) => setLectureDraft((current) => ({ ...current, room: event.target.value }))} maxLength={120} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">المكان
+                <input value={lectureDraft.location} onChange={(event) => setLectureDraft((current) => ({ ...current, location: event.target.value }))} maxLength={160} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
+                <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الحفظ..." : editingLectureId ? "حفظ التعديل" : "إضافة المحاضرة"}</button>
+                {editingLectureId && <button type="button" onClick={resetLectureDraft} className="rounded-xl border border-border px-5 py-3 font-semibold text-foreground">إلغاء التعديل</button>}
+              </div>
             </form>
             <div className="space-y-2">
-              {scheduleRows.length === 0 ? <p className="text-sm text-muted-foreground">لم تُرفع ملفات جداول بعد.</p> : scheduleRows.map((item) => (
-                <article key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
-                  <div><p className="text-sm font-semibold text-foreground">{departments.find((dept) => dept.slug === item.dept_slug)?.name ?? item.dept_slug} · {years[item.year_index] ?? item.year_index}</p><p className="text-xs text-muted-foreground">{item.kind === "lectures" ? "محاضرات" : "امتحانات"} · {item.file_name}</p></div>
-                  <span className="text-xs text-muted-foreground">{new Date(item.updated_at).toLocaleDateString("ar-EG")}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-foreground">المحاضرات المسجلة ({lectures.length})</h3>
+                <button type="button" onClick={() => void refreshLectures()} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground">تحديث القائمة</button>
+              </div>
+              {lectures.length === 0 ? (
+                <p className="rounded-xl bg-muted p-5 text-sm text-muted-foreground">لم تتم إضافة محاضرات بعد.</p>
+              ) : lectures.map((item) => (
+                <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
+                  <div className="min-w-0">
+                    <p className="font-bold text-foreground">{item.subject_name} · {item.lecture_type === "theoretical" ? "نظري" : "عملي"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{departments.find((dept) => dept.slug === item.dept_slug)?.name ?? item.dept_slug} · {years[item.year_index] ?? item.year_index + 1} · {["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"][item.day_of_week]} · {item.start_time.slice(0,5)}–{item.end_time.slice(0,5)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{item.instructor_name || "بدون اسم دكتور"} · {item.room || "بدون قاعة"} · {item.location || "بدون مكان"}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" disabled={busy} onClick={() => editLecture(item)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50">تعديل</button>
+                    <button type="button" disabled={busy} onClick={() => void deleteLecture(item.id)} className="rounded-lg border border-destructive/50 px-3 py-2 text-xs font-semibold text-destructive disabled:opacity-50">حذف</button>
+                  </div>
                 </article>
               ))}
             </div>
@@ -602,6 +1014,79 @@ function AdminPage() {
               {libraryItems.map((item) => <article key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"><div><p className="text-sm font-semibold text-foreground">{item.title}</p><p className="text-xs text-muted-foreground">{item.dept} · {item.study_year} · {item.file_name || "لم يرفع ملف بعد"}</p></div><span className="text-xs text-muted-foreground">{item.format}</span></article>)}
             </div>
           </section>
+          <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
+            <div>
+              <p className="text-sm font-semibold text-gold">مركز الأخبار والإعلانات</p>
+              <h2 className="mt-1 text-xl font-bold text-foreground">{editingNewsId ? "تعديل خبر أو إعلان" : "إضافة خبر أو إعلان جديد"}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">إضافة وتعديل وحذف الخبر، مع إمكانية نشره أو إخفائه عن الزوار.</p>
+            </div>
+            <form id="admin-news-form" onSubmit={saveNews} className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">عنوان الخبر
+                <input value={newsDraft.title} onChange={(event) => setNewsDraft((current) => ({ ...current, title: event.target.value }))} maxLength={220} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">التفاصيل الكاملة
+                <textarea rows={5} value={newsDraft.body} onChange={(event) => setNewsDraft((current) => ({ ...current, body: event.target.value }))} required className="w-full rounded-lg border border-input bg-background p-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">التصنيف
+                <input value={newsDraft.tag} onChange={(event) => setNewsDraft((current) => ({ ...current, tag: event.target.value }))} maxLength={80} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">تاريخ النشر
+                <input type="date" value={newsDraft.published_on} onChange={(event) => setNewsDraft((current) => ({ ...current, published_on: event.target.value }))} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">صورة الخبر (اختياري)
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setNewsImageFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" />
+              </label>
+              <label className="flex items-center gap-3 text-sm text-foreground"><input type="checkbox" checked={newsDraft.urgent} onChange={(event) => setNewsDraft((current) => ({ ...current, urgent: event.target.checked }))} /> إعلان عاجل</label>
+              <label className="flex items-center gap-3 text-sm text-foreground"><input type="checkbox" checked={newsDraft.published} onChange={(event) => setNewsDraft((current) => ({ ...current, published: event.target.checked }))} /> نشر الخبر فور الحفظ</label>
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الحفظ..." : editingNewsId ? "حفظ تعديلات الخبر" : "إضافة الخبر"}</button>
+                {editingNewsId && <button type="button" onClick={resetNewsDraft} className="rounded-xl border border-border px-5 py-3 font-semibold text-foreground">إلغاء التعديل</button>}
+              </div>
+            </form>
+            <div className="space-y-2">
+              <h3 className="font-bold text-foreground">الأخبار والإعلانات الحالية ({newsItems.length})</h3>
+              {newsItems.map((item) => (
+                <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
+                  <div className="min-w-0">
+                    <p className="font-bold text-foreground">{item.title}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{item.tag} · {new Date(item.published_on).toLocaleDateString("ar-EG")} · {item.published ? "منشور" : "مخفي"}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={busy} onClick={() => editNews(item)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground">تعديل</button>
+                    <button type="button" disabled={busy} onClick={() => void toggleNewsPublished(item)} className="rounded-lg bg-gold px-3 py-2 text-xs font-semibold text-gold-foreground">{item.published ? "إخفاء" : "نشر"}</button>
+                    <button type="button" disabled={busy} onClick={() => void deleteNews(item)} className="rounded-lg border border-destructive/50 px-3 py-2 text-xs font-semibold text-destructive">حذف</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
+            <div>
+              <p className="text-sm font-semibold text-gold">Contact Information</p>
+              <h2 className="mt-1 text-xl font-bold text-foreground">إدارة بيانات التواصل</h2>
+              <p className="mt-1 text-sm text-muted-foreground">غيّر العنوان أو الهاتف أو الفاكس أو البريد، وستظهر البيانات في تذييل صفحات الموقع.</p>
+            </div>
+            <form onSubmit={saveContactInformation} className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">عنوان القسم في التذييل
+                <input value={contactFields.title} onChange={(event) => setContactFields((current) => ({ ...current, title: event.target.value }))} maxLength={100} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">عنوان الكلية
+                <input value={contactFields.address} onChange={(event) => setContactFields((current) => ({ ...current, address: event.target.value }))} maxLength={300} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">رقم الهاتف
+                <input value={contactFields.phone} onChange={(event) => setContactFields((current) => ({ ...current, phone: event.target.value }))} maxLength={80} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">رقم الفاكس
+                <input value={contactFields.fax} onChange={(event) => setContactFields((current) => ({ ...current, fax: event.target.value }))} maxLength={80} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">البريد الإلكتروني
+                <input type="email" value={contactFields.email} onChange={(event) => setContactFields((current) => ({ ...current, email: event.target.value }))} maxLength={200} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 sm:col-span-2">حفظ بيانات التواصل</button>
+            </form>
+          </section>
+
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
             <h2 className="text-xl font-bold text-foreground">تعديل نصوص الصفحات</h2>
             <p className="text-sm text-muted-foreground">استخدم مفتاح الربط الظاهر عند تمرير المؤشر فوق أيقونة لغة الإشارة بجانب النص. التعديل يُطبّق على النص المطابق لهذا المفتاح فقط.</p>
@@ -692,8 +1177,12 @@ function AdminPage() {
                       <p className="text-xs text-muted-foreground">{video.file_name || video.video_path || "ملف الفيديو غير محدد"}</p>
                       <code className="break-all text-xs text-muted-foreground">{videoKey}</code>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button type="button" disabled={busy || !video.video_path} onClick={() => saveVideoDetails(videoKey, video)} className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">حفظ البيانات</button>
+                      {!video.thumbnail_path && (
+                        <button type="button" disabled={busy || !video.video_path} onClick={() => void generateSavedVideoThumbnail(video)} className="rounded-lg border border-gold/60 bg-gold/10 px-3 py-2 text-sm font-semibold text-foreground disabled:opacity-50">توليد الصورة المصغرة</button>
+                      )}
+                      {video.thumbnail_path && <span className="self-center text-xs font-semibold text-success">الصورة المصغرة محفوظة</span>}
                       <button type="button" disabled={busy} onClick={() => removeVideo(videoKey)} className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive disabled:opacity-50">حذف الفيديو</button>
                     </div>
                   </div>

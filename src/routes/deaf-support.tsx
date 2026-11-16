@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BellRing, CheckCircle2, ClipboardList, Ear, Hand, Mic, MicOff, Play, ScrollText, Send, ShieldCheck } from "lucide-react";
+import { BellRing, CheckCircle2, ClipboardList, Ear, Mic, MicOff, Play, ScrollText, Send, ShieldCheck } from "lucide-react";
 import heroImg from "@/assets/deaf-support.jpg";
 import techImg from "@/assets/dept-tech.jpg";
 import artImg from "@/assets/dept-art.jpg";
@@ -107,10 +107,10 @@ function SignVideos() {
   const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
   const [active, setActive] = useState<SignVideoRow | null>(null);
   const slots = [
-    { t: "التعريف بالكلية", img: newImg, key: "deaf-support:sign-card:0" },
-    { t: "خطوات التسجيل", img: eduImg, key: "deaf-support:sign-card:1" },
-    { t: "كيف أقرأ الجدول؟", img: libraryImg, key: "deaf-support:sign-card:2" },
-    { t: "إعلانات الامتحانات", img: techImg, key: "deaf-support:sign-card:3" },
+    { img: newImg, key: "deaf-support:sign-card:0" },
+    { img: eduImg, key: "deaf-support:sign-card:1" },
+    { img: libraryImg, key: "deaf-support:sign-card:2" },
+    { img: techImg, key: "deaf-support:sign-card:3" },
   ];
 
   useEffect(() => {
@@ -134,14 +134,17 @@ function SignVideos() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [active]);
 
-  const pageVideos = Object.entries(videos).filter(([key, video]) =>
-    video.page === "/deaf-support" ||
-    video.page === "deaf-support" ||
-    key.startsWith("deaf-support:") ||
-    key.startsWith("/deaf-support:"),
-  );
-  const slotKeys = new Set(slots.map((slot) => slot.key));
-  const additionalVideos = pageVideos.filter(([key]) => !slotKeys.has(key));
+  // Only display completed uploads. Legacy uploads receive their original image as a fallback.
+  const savedVideos = Object.entries(videos)
+    .filter(([key, video]) =>
+      Boolean(video.video_path) && (
+        video.page === "/deaf-support" ||
+        video.page === "deaf-support" ||
+        key.startsWith("deaf-support:") ||
+        key.startsWith("/deaf-support:")
+      )
+    )
+    .sort((a, b) => a[1].label.localeCompare(b[1].label, "ar"));
 
   return (
     <>
@@ -149,82 +152,65 @@ function SignVideos() {
         <SectionTitle
           eyebrow="فيديوهات مترجمة"
           title="الطلاب الصم وضعاف السمع وطلاب الدمج"
-          subtitle="قسم خاص بفيديوهات لغة الإشارة لشرح الكلمات والجمل والإعلانات. تُضاف الفيديوهات وتحفظ من إدارة الموقع، بينما يقتصر دور الزوار والطلاب على المشاهدة."
+          subtitle="شاهد شروحات الكلمات والجمل بلغة الإشارة المصرية."
         />
         <h2 className="mt-10 text-2xl font-bold text-primary">فيديوهات لغة الإشارة</h2>
-        <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-          {slots.map((slot) => {
-            const video = videos[slot.key];
-            return (
-              <article
-                key={slot.key}
-                className="group relative aspect-video min-h-56 overflow-hidden rounded-3xl bg-ink shadow-lift"
-              >
-                <img
-                  src={slot.img}
-                  alt=""
-                  loading="lazy"
-                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-ink/95 via-ink/25 to-ink/10" />
-                {video?.video_path ? (
-                  <button
-                    type="button"
-                    onClick={() => setActive(video)}
-                    aria-label={`مشاهدة ${video.label || slot.t} بلغة الإشارة`}
-                    className="absolute inset-0 z-10 grid place-items-center focus-visible:outline focus-visible:outline-4 focus-visible:outline-gold"
-                  >
-                    <span className="grid size-20 place-items-center rounded-full border border-white/60 bg-gold/95 text-gold-foreground shadow-xl transition group-hover:scale-105">
-                      <Play className="size-8 fill-current" />
-                    </span>
-                  </button>
-                ) : (
-                  <span className="absolute right-4 top-4 rounded-full border border-white/20 bg-background/90 px-3 py-2 text-xs font-semibold text-primary">
-                    الفيديو لم يُرفع بعد
-                  </span>
-                )}
-                <h3 className="absolute bottom-0 z-20 w-full p-5 text-xl font-bold text-primary-foreground">
-                  {video?.label || slot.t}
-                </h3>
-              </article>
-            );
-          })}
 
-          {additionalVideos.map(([videoKey, video]) => (
-            <article
-              key={videoKey}
-              className="group relative flex aspect-video min-h-56 flex-col justify-between overflow-hidden rounded-3xl bg-gradient-sea p-6 text-primary-foreground shadow-lift"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className="rounded-full border border-primary-foreground/25 bg-primary-foreground/10 px-3 py-1 text-xs">
-                  لغة الإشارة المصرية
-                </span>
-                <Hand className="size-8 text-gold" aria-hidden="true" />
-              </div>
-              <h3 className="text-2xl font-bold leading-relaxed">
-                {video.label || "شرح بلغة الإشارة"}
-              </h3>
-              {video.video_path ? (
-                <button
-                  type="button"
-                  onClick={() => setActive(video)}
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-gold px-5 py-3 font-bold text-gold-foreground transition hover:brightness-105 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-gold"
-                  aria-label={`مشاهدة ${video.label} بلغة الإشارة`}
-                >
-                  <Play className="size-5 fill-current" />
-                  مشاهدة الفيديو
-                </button>
-              ) : (
-                <span className="rounded-xl bg-primary-foreground/10 px-4 py-3 text-center text-sm">
-                  الفيديو لم يُرفع بعد
-                </span>
-              )}
-            </article>
-          ))}
-        </div>
-        <p className="mt-5 text-center text-sm text-muted-foreground">
-          الفيديوهات متاحة للمشاهدة فقط، ولا تظهر للطلاب أو الزوار أدوات الإضافة أو التعديل أو الحذف.
-        </p>
+        {savedVideos.length > 0 ? (
+          <Stagger className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            {savedVideos.map(([videoKey, video]) => {
+              const slotIndex = slots.findIndex((slot) => slot.key === videoKey);
+              const thumbnail = video.thumbnail_path
+                ? mediaUrl("site-media", video.thumbnail_path)
+                : (slots[slotIndex >= 0 ? slotIndex : 0]?.img ?? newImg);
+              return (
+                <StaggerItem key={videoKey}>
+                  <article className="group h-full overflow-hidden rounded-3xl border border-border bg-white text-slate-900 shadow-soft transition-all duration-500 hover:-translate-y-1 hover:shadow-lift dark:bg-card dark:text-foreground">
+                    <div className="relative aspect-video overflow-hidden bg-muted">
+                      <img
+                        src={thumbnail}
+                        alt={video.label || "فيديو لغة الإشارة"}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 grid place-items-center bg-black/10 transition group-hover:bg-black/20">
+                        <span className="grid size-16 place-items-center rounded-full border border-white/80 bg-gold text-gold-foreground shadow-xl transition group-hover:scale-110">
+                          <Play className="size-7 fill-current" />
+                        </span>
+                      </div>
+                      <span className="absolute right-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800 shadow-sm">
+                        لغة الإشارة المصرية
+                      </span>
+                    </div>
+                    <div className="flex h-full flex-col p-5">
+                      <h3 className="line-clamp-2 text-xl font-bold leading-relaxed text-slate-900 dark:text-foreground">
+                        {video.label || "شرح بلغة الإشارة"}
+                      </h3>
+                      <p className="mt-2 text-sm text-slate-600 dark:text-muted-foreground">
+                        فيديو تعليمي محفوظ
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActive(video)}
+                        className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-gold px-5 py-3 font-bold text-gold-foreground shadow-sm transition hover:-translate-y-0.5 hover:brightness-105 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                        aria-label={`مشاهدة ${video.label || "فيديو لغة الإشارة"}`}
+                      >
+                        <Play className="size-5 fill-current" />
+                        مشاهدة الفيديو
+                      </button>
+                    </div>
+                  </article>
+                </StaggerItem>
+              );
+            })}
+          </Stagger>
+        ) : (
+          <div className="mt-6 rounded-3xl border border-dashed border-border bg-card p-10 text-center">
+            <Play className="mx-auto size-10 text-gold" />
+            <p className="mt-3 font-bold text-foreground">ستظهر فيديوهات لغة الإشارة هنا بعد حفظها من الإدارة</p>
+            <p className="mt-1 text-sm text-muted-foreground">المحتوى المنشور فقط هو الذي يظهر للطلاب والزوار.</p>
+          </div>
+        )}
       </section>
 
       {active?.video_path && (
@@ -241,9 +227,7 @@ function SignVideos() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-xl font-bold text-foreground">
-                {active.label || "فيديو لغة الإشارة"}
-              </h2>
+              <h2 className="text-xl font-bold text-foreground">{active.label || "فيديو لغة الإشارة"}</h2>
               <button
                 type="button"
                 onClick={() => setActive(null)}
@@ -256,9 +240,8 @@ function SignVideos() {
             <video
               key={active.video_path}
               src={mediaUrl("sign-videos", active.video_path)}
+              poster={active.thumbnail_path ? mediaUrl("site-media", active.thumbnail_path) : undefined}
               controls
-              controlsList="nodownload"
-              disablePictureInPicture
               autoPlay
               playsInline
               preload="metadata"
@@ -272,7 +255,6 @@ function SignVideos() {
     </>
   );
 }
-
 function Glossary() {
   const [flipped, setFlipped] = useState<string | null>(null);
   return (

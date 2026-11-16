@@ -51,7 +51,7 @@ export function SearchDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         </CommandGroup>
         <CommandGroup heading="الأخبار">
           {news.map((n) => (
-            <CommandItem key={n.id} value={n.title} onSelect={() => go(() => navigate({ to: "/news" }))}>
+            <CommandItem key={n.id} value={n.title} onSelect={() => go(() => navigate({ to: "/news", search: { newsId: undefined } }))}>
               <Megaphone /> {n.title}
             </CommandItem>
           ))}

@@ -28,12 +28,12 @@ export function A11yProvider({ children }: { children: ReactNode }) {
       const raw = localStorage.getItem("a11y");
       if (raw) {
         const saved = JSON.parse(raw) as Record<string, unknown>;
-        if (typeof saved.scale === "number" && Number.isFinite(saved.scale)) {
-          setScale(Math.min(1.4, Math.max(0.9, Math.round(saved.scale * 10) / 10)));
+        if (typeof saved["scale"] === "number" && Number.isFinite(saved["scale"])) {
+          setScale(Math.min(1.4, Math.max(0.9, Math.round(saved["scale"] * 10) / 10)));
         }
-        setContrast(saved.contrast === true);
-        setCalm(saved.calm === true);
-        setDark(saved.dark === true);
+        setContrast(saved["contrast"] === true);
+        setCalm(saved["calm"] === true);
+        setDark(saved["dark"] === true);
       }
     } catch {
       // Ignore unavailable or malformed browser storage.
@@ -74,7 +74,10 @@ export function A11yProvider({ children }: { children: ReactNode }) {
         toggleDark: () => setDark((v) => !v),
       }}
     >
-      <MotionConfig reducedMotion={calm ? "always" : "never"} transition={calm ? { duration: 0 } : undefined}>
+      <MotionConfig
+        reducedMotion={calm ? "always" : "never"}
+        {...(calm ? { transition: { duration: 0 } } : {})}
+      >
         {children}
       </MotionConfig>
     </Ctx.Provider>
