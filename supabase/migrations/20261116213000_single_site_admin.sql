@@ -14,6 +14,13 @@ $$;
 REVOKE ALL ON FUNCTION public.is_site_admin() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_site_admin() TO authenticated, service_role;
 
+-- Student profiles remain private; only the dedicated site administrator may
+-- browse profiles beyond their own account.
+DROP POLICY IF EXISTS "Read own profile or admin" ON public.profiles;
+CREATE POLICY "Read own profile or site admin" ON public.profiles
+  FOR SELECT TO authenticated
+  USING (id = auth.uid() OR public.is_site_admin());
+
 -- Roles: users can read their own role; the one site administrator may read all
 -- and revoke roles. No client-side role grants: the protected server login grants
 -- the administrator role using the service_role key for the dedicated account.
