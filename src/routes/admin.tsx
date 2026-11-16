@@ -680,6 +680,44 @@ function AdminPage() {
     }
   }
 
+  async function generateSavedVideoThumbnail(video: SignVideoRow) {
+    if (!video.video_path) return;
+    setBusy(true);
+    setMessage("");
+    let newThumbnailPath: string | null = null;
+    try {
+      const { data: signed, error: signedError } = await supabase.storage
+        .from("sign-videos")
+        .createSignedUrl(video.video_path, 300);
+      if (signedError || !signed.signedUrl) throw signedError ?? new Error("تعذر فتح الفيديو.");
+      const thumbnail = await captureVideoThumbnail(signed.signedUrl);
+      newThumbnailPath = `sign-video-thumbnails/${crypto.randomUUID()}.jpg`;
+      const { error: uploadError } = await supabase.storage.from("site-media").upload(newThumbnailPath, thumbnail, {
+        contentType: "image/jpeg",
+        upsert: false,
+      });
+      if (uploadError) throw uploadError;
+      await saveSignVideo({
+        data: {
+          key: video.key,
+          label: video.label,
+          page: video.page,
+          video_path: video.video_path,
+          file_name: video.file_name || "sign-language.mp4",
+          thumbnail_path: newThumbnailPath,
+        },
+      });
+      await refreshVideos();
+      setMessage("تم إنشاء الصورة المصغرة من الفيديو المحفوظ دون تغيير ملف MP4.");
+    } catch (error) {
+      if (newThumbnailPath) await supabase.storage.from("site-media").remove([newThumbnailPath]);
+      console.error("Saved sign video thumbnail generation failed", error);
+      setMessage("تعذر إنشاء الصورة المصغرة. تأكد من أن ملف الفيديو يعمل ثم أعد المحاولة.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveVideoDetails(videoKey: string, video: SignVideoRow) {
     const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
     const nextLabel = draft.label.trim();
@@ -1137,8 +1175,12 @@ function AdminPage() {
                       <p className="text-xs text-muted-foreground">{video.file_name || video.video_path || "ملف الفيديو غير محدد"}</p>
                       <code className="break-all text-xs text-muted-foreground">{videoKey}</code>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button type="button" disabled={busy || !video.video_path} onClick={() => saveVideoDetails(videoKey, video)} className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">حفظ البيانات</button>
+                      {!video.thumbnail_path && (
+                        <button type="button" disabled={busy || !video.video_path} onClick={() => void generateSavedVideoThumbnail(video)} className="rounded-lg border border-gold/60 bg-gold/10 px-3 py-2 text-sm font-semibold text-foreground disabled:opacity-50">توليد الصورة المصغرة</button>
+                      )}
+                      {video.thumbnail_path && <span className="self-center text-xs font-semibold text-success">الصورة المصغرة محفوظة</span>}
                       <button type="button" disabled={busy} onClick={() => removeVideo(videoKey)} className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive disabled:opacity-50">حذف الفيديو</button>
                     </div>
                   </div>
