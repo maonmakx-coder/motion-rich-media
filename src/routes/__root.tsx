@@ -136,13 +136,14 @@ function RootComponent() {
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:right-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-gold focus:px-4 focus:py-2">
           تخطَّ إلى المحتوى
         </a>
-        <Header />
-        <main id="main">
-          {/* Required: nested routes render here. Removing <Outlet />
-          <SignLanguageAssist /> breaks all child routes. */}
-          <Outlet />
-        </main>
-        <Footer />
+        <div data-site-content>
+          <Header />
+          <main id="main">
+            <Outlet />
+          </main>
+          <Footer />
+        </div>
+        <SignLanguageAssist />
         <Toaster position="top-center" />
       </A11yProvider>
     </QueryClientProvider>
