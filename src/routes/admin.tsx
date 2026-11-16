@@ -125,8 +125,13 @@ function AdminPage() {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
     if (!user || user.email?.toLowerCase() !== "admin@edusp-portal.app") return false;
-    const { data: isAdmin, error } = await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" });
-    return !error && Boolean(isAdmin);
+    const { data: role, error } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("role", "admin")
+      .maybeSingle();
+    return !error && Boolean(role);
   }
 
   useEffect(() => {
