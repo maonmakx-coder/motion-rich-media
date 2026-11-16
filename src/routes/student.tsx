@@ -118,6 +118,18 @@ function StudentPage() {
       department: savedProfile?.department ?? (typeof metadata?.department === "string" ? metadata.department : null),
       study_year: savedProfile?.study_year ?? (typeof metadata?.study_year === "string" ? metadata.study_year : null),
     };
+
+    // Persist provider metadata and first-signup fields into the existing profile row.
+    // The auth trigger creates this row; upsert also safely repairs it if the row is missing.
+    const { error: profileSaveError } = await supabase.from("profiles").upsert({
+      id: user.id,
+      full_name: profileData.full_name,
+      email: profileData.email,
+      department: profileData.department,
+      study_year: profileData.study_year,
+    }, { onConflict: "id" });
+    if (profileSaveError) throw profileSaveError;
+
     setProfile(profileData);
     setDepartment(profileData.department ?? "");
     setStudyYear(profileData.study_year ?? "");
