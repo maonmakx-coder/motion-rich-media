@@ -147,7 +147,7 @@ function StudentPage() {
       const params = new URLSearchParams(window.location.search);
       const error = params.get("error_description") ?? params.get("error");
       if (error) {
-        setMessage(friendlyAuthMessage(decodeURIComponent(error.replace(/\+/g, " "))));
+        setMessage(friendlyAuthMessage(error));
         window.history.replaceState({}, document.title, window.location.pathname);
       }
     };
