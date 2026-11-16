@@ -34,9 +34,9 @@ function DeafPage() {
   return (
     <>
       <PageHero image={heroImg} eyebrow="أولوية الكلية" title="الطلاب الصم وضعاف السمع وطلاب الدمج" subtitle="محتوى مرئي واضح، لغة الإشارة المصرية، تنبيهات مرئية، وتواصل كتابي مباشر مع الإدارة." />
+      <SignVideos />
       <WelcomingDepts />
       <AdmissionRights />
-      <SignVideos />
       <Glossary />
       <Tools />
       <WrittenContact />
