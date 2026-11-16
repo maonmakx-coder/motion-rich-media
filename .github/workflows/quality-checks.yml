@@ -35,7 +35,7 @@ jobs:
         run: pnpm exec tsc --noEmit
 
       - name: ESLint
-        run: pnpm exec eslint . --rule 'prettier/prettier: off'
+        run: "pnpm exec eslint . --rule 'prettier/prettier: off'"
 
       - name: Unit tests
         run: pnpm test --passWithNoTests
