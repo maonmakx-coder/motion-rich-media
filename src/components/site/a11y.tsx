@@ -19,16 +19,26 @@ export function A11yProvider({ children }: { children: ReactNode }) {
   const [contrast, setContrast] = useState(false);
   const [calm, setCalm] = useState(false);
   const [dark, setDark] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
+  // Read preferences after hydration. Do not write defaults back to storage before
+  // the saved values have been restored.
   useEffect(() => {
     try {
-      const s = JSON.parse(localStorage.getItem("a11y") || "{}");
-      if (s.scale) setScale(s.scale);
-      if (s.contrast) setContrast(true);
-      if (s.calm) setCalm(true);
-      if (s.dark) setDark(true);
+      const raw = localStorage.getItem("a11y");
+      if (raw) {
+        const saved = JSON.parse(raw) as Record<string, unknown>;
+        if (typeof saved.scale === "number" && Number.isFinite(saved.scale)) {
+          setScale(Math.min(1.4, Math.max(0.9, Math.round(saved.scale * 10) / 10)));
+        }
+        setContrast(saved.contrast === true);
+        setCalm(saved.calm === true);
+        setDark(saved.dark === true);
+      }
     } catch {
-      /* ignore */
+      // Ignore unavailable or malformed browser storage.
+    } finally {
+      setHydrated(true);
     }
   }, []);
 
@@ -38,13 +48,18 @@ export function A11yProvider({ children }: { children: ReactNode }) {
   }, [calm]);
 
   useEffect(() => {
+    if (!hydrated) return;
     const root = document.documentElement;
     root.style.setProperty("--font-scale", String(scale));
     root.classList.toggle("hc", contrast);
     root.classList.toggle("reduce-motion", calm);
     root.classList.toggle("dark", dark);
-    localStorage.setItem("a11y", JSON.stringify({ scale, contrast, calm, dark }));
-  }, [scale, contrast, calm, dark]);
+    try {
+      localStorage.setItem("a11y", JSON.stringify({ scale, contrast, calm, dark }));
+    } catch {
+      // The controls remain usable when browser storage is unavailable.
+    }
+  }, [hydrated, scale, contrast, calm, dark]);
 
   return (
     <Ctx.Provider
