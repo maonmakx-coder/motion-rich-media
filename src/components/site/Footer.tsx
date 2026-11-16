@@ -5,6 +5,7 @@ import { college, departments } from "@/lib/site-data";
 import { Logo } from "./Logo";
 import { navItems } from "./Header";
 import { getPublicSiteData } from "@/lib/site.functions";
+import { supabase } from "@/integrations/supabase/client";
 
 export function Footer() {
   const [contact, setContact] = useState({
@@ -17,7 +18,7 @@ export function Footer() {
 
   useEffect(() => {
     let live = true;
-    getPublicSiteData()
+    const loadContact = () => getPublicSiteData()
       .then((data) => {
         if (!live) return;
         setContact({
@@ -29,7 +30,20 @@ export function Footer() {
         });
       })
       .catch((error) => console.error("Footer contact settings load failed", error));
-    return () => { live = false; };
+
+    void loadContact();
+    const channel = supabase
+      .channel("footer-contact-information")
+      .on("postgres_changes", { event: "*", schema: "public", table: "site_content" }, (payload) => {
+        const row = (payload.new ?? payload.old) as { key?: string };
+        if (row.key?.startsWith("contact.")) void loadContact();
+      })
+      .subscribe();
+
+    return () => {
+      live = false;
+      void supabase.removeChannel(channel);
+    };
   }, []);
 
   return (
