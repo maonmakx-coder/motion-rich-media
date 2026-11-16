@@ -56,9 +56,10 @@ function AdminPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
+  const [videoDrafts, setVideoDrafts] = useState<Record<string, { label: string; page: string }>>({});
   const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
-  const [page, setPage] = useState("/");
+  const [page, setPage] = useState("/deaf-support");
   const [file, setFile] = useState<File | null>(null);
   const [complaints, setComplaints] = useState<AdminComplaint[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -210,8 +211,8 @@ function AdminPage() {
 
   async function uploadVideo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || !key.trim() || !label.trim() || !page.trim()) {
-      setMessage("أكمل مفتاح الفيديو والعنوان والصفحة واختر ملف MP4.");
+    if (!file || !label.trim() || !page.trim()) {
+      setMessage("أدخل اسم الكلمة أو الجملة والصفحة واختر ملف MP4.");
       return;
     }
     if (!file.name.toLowerCase().endsWith(".mp4") || file.type !== "video/mp4") {
@@ -225,6 +226,7 @@ function AdminPage() {
     setBusy(true);
     setMessage("");
     const path = `admin/${crypto.randomUUID()}.mp4`;
+    const videoKey = key.trim() || `${page.trim().replace(/^\\/+|\\/+$/g, "") || "site"}:term:${crypto.randomUUID()}`;
     try {
       const { error: uploadError } = await supabase.storage.from("sign-videos").upload(path, file, {
         contentType: "video/mp4",
@@ -232,12 +234,14 @@ function AdminPage() {
       });
       if (uploadError) throw uploadError;
       try {
-        await saveSignVideo({ data: { key: key.trim(), label: label.trim(), page: page.trim(), video_path: path, file_name: file.name } });
+        await saveSignVideo({ data: { key: videoKey, label: label.trim(), page: page.trim(), video_path: path, file_name: file.name } });
       } catch (error) {
         await supabase.storage.from("sign-videos").remove([path]);
         throw error;
       }
-      setMessage("تم حفظ الفيديو وربطه بالنص.");
+      setMessage("تم حفظ الفيديو وربطه بالكلمة أو الجملة.");
+      setKey("");
+      setLabel("");
       setFile(null);
       await refreshVideos();
     } catch (error) {
@@ -335,6 +339,36 @@ function AdminPage() {
     } catch (error) {
       console.error("Library file upload failed", error);
       setMessage("تعذر رفع ملف المكتبة. تحقق من صلاحية التخزين والاتصال.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveVideoDetails(videoKey: string, video: SignVideoRow) {
+    const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
+    const nextLabel = draft.label.trim();
+    const nextPage = draft.page.trim();
+    if (!nextLabel || !nextPage || !video.video_path) {
+      setMessage("أدخل اسم الكلمة أو الجملة وصفحة العرض وتأكد من وجود ملف الفيديو.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      await saveSignVideo({
+        data: {
+          key: videoKey,
+          label: nextLabel,
+          page: nextPage,
+          video_path: video.video_path,
+          file_name: video.file_name || "sign-language.mp4",
+        },
+      });
+      setMessage("تم حفظ بيانات الفيديو دون تغيير ملفه.");
+      await refreshVideos();
+    } catch (error) {
+      console.error("Sign video metadata update failed", error);
+      setMessage("تعذر حفظ بيانات الفيديو. تأكد من صلاحية المدير.");
     } finally {
       setBusy(false);
     }
@@ -497,19 +531,20 @@ function AdminPage() {
             <button type="button" onClick={signOut} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted">تسجيل الخروج</button>
           </div>
           <form onSubmit={uploadVideo} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft md:grid-cols-2">
-            <h2 className="text-xl font-bold text-foreground md:col-span-2">إضافة فيديو لغة إشارة أو استبداله</h2>
-            <label className="space-y-2 text-sm text-foreground">مفتاح الربط الفريد
-              <input value={key} onChange={(event) => setKey(event.target.value)} placeholder="مثال: /:p:0" className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
+            <h2 className="text-xl font-bold text-foreground md:col-span-2">إضافة فيديو لغة إشارة للكلمة أو الجملة</h2>
+            <label className="space-y-2 text-sm text-foreground">اسم الكلمة أو الجملة الظاهر للطلاب
+              <input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={200} placeholder="مثال: صباح الخير" className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
             </label>
-            <label className="space-y-2 text-sm text-foreground">عنوان الفيديو
-              <input value={label} onChange={(event) => setLabel(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
+            <label className="space-y-2 text-sm text-foreground">مفتاح داخلي فريد (اختياري)
+              <input value={key} onChange={(event) => setKey(event.target.value)} placeholder="يُنشأ تلقائيًا عند تركه فارغًا" className="h-11 w-full rounded-lg border border-input bg-background px-3" />
             </label>
-            <label className="space-y-2 text-sm text-foreground">مسار الصفحة
+            <label className="space-y-2 text-sm text-foreground">صفحة العرض
               <input value={page} onChange={(event) => setPage(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
             </label>
             <label className="space-y-2 text-sm text-foreground">ملف الفيديو (MP4 – حتى 50MB)
               <input type="file" accept="video/mp4,.mp4" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" required />
             </label>
+            <p className="text-sm text-muted-foreground md:col-span-2">سيظهر اسم الكلمة أو الجملة أسفل بطاقة الفيديو في صفحة «الطلاب الصم وضعاف السمع وطلاب الدمج» عندما تكون صفحة العرض /deaf-support.</p>
             <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الحفظ..." : "رفع وحفظ الفيديو"}</button>
           </form>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
@@ -622,18 +657,48 @@ function AdminPage() {
               </article>
             ))}
           </section>
-          <section className="space-y-4">
-            <h2 className="text-xl font-bold text-foreground">الفيديوهات المحفوظة</h2>
-            {Object.keys(videos).length === 0 ? <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد فيديوهات مرتبطة حتى الآن.</p> : Object.entries(videos).map(([videoKey, video]) => (
-              <article key={videoKey} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-                <div>
-                  <p className="font-bold text-foreground">{video.label || videoKey}</p>
-                  <p className="text-xs text-muted-foreground">{video.page} · {video.file_name || video.video_path || "بدون ملف"}</p>
-                  <code className="text-xs text-muted-foreground">{videoKey}</code>
-                </div>
-                <button type="button" disabled={busy} onClick={() => removeVideo(videoKey)} className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive disabled:opacity-50">حذف الفيديو</button>
-              </article>
-            ))}
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
+            <div>
+              <h2 className="text-xl font-bold text-foreground">إدارة فيديوهات لغة الإشارة المحفوظة</h2>
+              <p className="mt-1 text-sm text-muted-foreground">يمكنك تعديل اسم الكلمة أو الجملة وصفحة العرض، أو حذف الفيديو عند الضرورة. لا تظهر هذه الأدوات للزوار أو الطلاب.</p>
+            </div>
+            {Object.keys(videos).length === 0 ? (
+              <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد فيديوهات محفوظة حتى الآن.</p>
+            ) : Object.entries(videos).map(([videoKey, video]) => {
+              const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
+              return (
+                <article key={videoKey} className="grid gap-3 rounded-xl border border-border p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                  <label className="space-y-2 text-sm font-semibold text-foreground">
+                    اسم الكلمة أو الجملة
+                    <input
+                      value={draft.label}
+                      onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, label: event.target.value } }))}
+                      maxLength={200}
+                      className="h-11 w-full rounded-lg border border-input bg-background px-3"
+                    />
+                  </label>
+                  <label className="space-y-2 text-sm font-semibold text-foreground">
+                    صفحة العرض
+                    <input
+                      value={draft.page}
+                      onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, page: event.target.value } }))}
+                      maxLength={200}
+                      className="h-11 w-full rounded-lg border border-input bg-background px-3"
+                    />
+                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">{video.file_name || video.video_path || "ملف الفيديو غير محدد"}</p>
+                      <code className="break-all text-xs text-muted-foreground">{videoKey}</code>
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="button" disabled={busy || !video.video_path} onClick={() => saveVideoDetails(videoKey, video)} className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">حفظ البيانات</button>
+                      <button type="button" disabled={busy} onClick={() => removeVideo(videoKey)} className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive disabled:opacity-50">حذف الفيديو</button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </section>
         </div>
       )}
