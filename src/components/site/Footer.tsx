@@ -1,10 +1,50 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Mail, MapPin, Phone, Printer } from "lucide-react";
 import { college, departments } from "@/lib/site-data";
+import { supabase } from "@/integrations/supabase/client";
 import { Logo } from "./Logo";
 import { navItems } from "./Header";
 
+type ContactInfo = {
+  address: string;
+  phone: string;
+  fax: string;
+  email: string;
+  title: string;
+};
+
 export function Footer() {
+  const [contact, setContact] = useState<ContactInfo>({
+    address: college.address,
+    phone: college.phone,
+    fax: college.fax,
+    email: college.email,
+    title: "تواصل معنا",
+  });
+
+  useEffect(() => {
+    let live = true;
+    supabase
+      .from("site_content")
+      .select("key,value")
+      .in("key", ["contact_address", "contact_phone", "contact_fax", "contact_email", "contact_title"])
+      .then(({ data, error }) => {
+        if (!live || error) return;
+        const values = new Map((data ?? []).map((row) => [row.key, row.value]));
+        setContact({
+          address: values.get("contact_address") ?? college.address,
+          phone: values.get("contact_phone") ?? college.phone,
+          fax: values.get("contact_fax") ?? college.fax,
+          email: values.get("contact_email") ?? college.email,
+          title: values.get("contact_title") ?? "تواصل معنا",
+        });
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   return (
     <footer className="relative overflow-hidden bg-ink text-ink-foreground">
       <div className="pattern-arabesque absolute inset-0 opacity-40" />
@@ -42,12 +82,12 @@ export function Footer() {
           </ul>
         </div>
         <div>
-          <h3 className="mb-4 text-lg text-gold">تواصل معنا</h3>
+          <h3 className="mb-4 text-lg text-gold">{contact.title}</h3>
           <ul className="space-y-3 text-sm text-ink-foreground/80">
-            <li className="flex gap-2"><MapPin className="size-4 shrink-0 text-gold" /> {college.address}</li>
-            <li className="flex gap-2"><Phone className="size-4 text-gold" /> <span dir="ltr">{college.phone}</span></li>
-            <li className="flex gap-2"><Printer className="size-4 text-gold" /> <span dir="ltr">{college.fax}</span></li>
-            <li className="flex gap-2"><Mail className="size-4 text-gold" /> <a href={`mailto:${college.email}`} className="hover:text-gold">{college.email}</a></li>
+            <li className="flex gap-2"><MapPin className="size-4 shrink-0 text-gold" /> {contact.address}</li>
+            <li className="flex gap-2"><Phone className="size-4 shrink-0 text-gold" /> <span dir="ltr">{contact.phone}</span></li>
+            <li className="flex gap-2"><Printer className="size-4 shrink-0 text-gold" /> <span dir="ltr">{contact.fax}</span></li>
+            <li className="flex gap-2"><Mail className="size-4 shrink-0 text-gold" /> <a href={`mailto:${contact.email}`} className="hover:text-gold">{contact.email}</a></li>
           </ul>
         </div>
       </div>
