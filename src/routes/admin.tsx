@@ -19,10 +19,18 @@ function AdminPage() {
   const [label, setLabel] = useState("");
   const [page, setPage] = useState("/");
   const [file, setFile] = useState<File | null>(null);
+  const [complaints, setComplaints] = useState<AdminComplaint[]>([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
   async function refreshVideos() {
     const data = await getPublicSiteData();
     setVideos(data.videos);
+  }
+
+  async function refreshComplaints() {
+    const { data, error } = await supabase.from("complaints").select("id,user_id,kind,subject,details,attachments,status,admin_reply,created_at").order("created_at", { ascending: false });
+    if (error) throw error;
+    setComplaints((data ?? []) as AdminComplaint[]);
   }
 
   async function verifySession() {
@@ -38,7 +46,7 @@ function AdminPage() {
     verifySession().then(async (ok) => {
       if (!live || !ok) return;
       setAuthenticated(true);
-      try { await refreshVideos(); } catch (error) { console.error(error); }
+      try { await Promise.all([refreshVideos(), refreshComplaints()]); } catch (error) { console.error(error); }
     }).catch(() => undefined);
     return () => { live = false; };
   }, []);
@@ -64,7 +72,7 @@ function AdminPage() {
       }
       setAuthenticated(true);
       setPasscode("");
-      await refreshVideos();
+      await Promise.all([refreshVideos(), refreshComplaints()]);
     } catch {
       setMessage("تعذر تسجيل الدخول حاليًا. حاول مرة أخرى.");
     } finally {
@@ -128,6 +136,36 @@ function AdminPage() {
     }
   }
 
+  async function saveComplaintReply(item: AdminComplaint) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const reply = (replyDrafts[item.id] ?? item.admin_reply ?? "").trim();
+      const { error } = await supabase.from("complaints").update({
+        status: item.status,
+        admin_reply: reply || null,
+        replied_at: reply ? new Date().toISOString() : null,
+      }).eq("id", item.id);
+      if (error) throw error;
+      await refreshComplaints();
+      setMessage("تم حفظ حالة الرسالة والرد.");
+    } catch (error) {
+      console.error(error);
+      setMessage("تعذر حفظ الرد. تحقق من صلاحية الأدمن.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openAttachment(path: string) {
+    const { data, error } = await supabase.storage.from("complaint-attachments").createSignedUrl(path, 300);
+    if (error || !data.signedUrl) {
+      setMessage("تعذر فتح الصورة المرفقة.");
+      return;
+    }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  }
+
   async function signOut() {
     await supabase.auth.signOut();
     setAuthenticated(false);
@@ -170,6 +208,29 @@ function AdminPage() {
             </label>
             <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الحفظ..." : "رفع وحفظ الفيديو"}</button>
           </form>
+          <section className="space-y-4">
+            <h2 className="text-xl font-bold text-foreground">الشكاوى والاقتراحات</h2>
+            {complaints.length === 0 ? <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد رسائل واردة.</p> : complaints.map((item) => (
+              <article key={item.id} className="space-y-3 rounded-xl border border-border bg-card p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-bold text-foreground">{item.subject}</h3>
+                  <span className="rounded-full bg-muted px-3 py-1 text-xs text-foreground">{item.kind === "complaint" ? "شكوى" : "اقتراح"} · {new Date(item.created_at).toLocaleString("ar-EG")}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">معرّف الطالب: {item.user_id}</p>
+                <p className="whitespace-pre-wrap text-foreground">{item.details}</p>
+                {item.attachments.length > 0 && <div className="flex flex-wrap gap-2">{item.attachments.map((path) => <button key={path} type="button" onClick={() => openAttachment(path)} className="rounded-lg border border-border px-3 py-2 text-xs text-foreground hover:bg-muted">فتح صورة مرفقة</button>)}</div>}
+                <label className="block space-y-2 text-sm text-foreground">حالة الرسالة
+                  <select value={item.status} onChange={(event) => setComplaints((current) => current.map((row) => row.id === item.id ? { ...row, status: event.target.value } : row))} className="h-10 w-full rounded-lg border border-input bg-background px-3">
+                    <option value="new">جديدة</option><option value="in_review">قيد المراجعة</option><option value="resolved">تم الحل</option>
+                  </select>
+                </label>
+                <label className="block space-y-2 text-sm text-foreground">رد الإدارة
+                  <textarea rows={3} value={replyDrafts[item.id] ?? item.admin_reply ?? ""} onChange={(event) => setReplyDrafts((current) => ({ ...current, [item.id]: event.target.value }))} className="w-full rounded-lg border border-input bg-background p-3" />
+                </label>
+                <button type="button" disabled={busy} onClick={() => saveComplaintReply(item)} className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50">حفظ الحالة والرد</button>
+              </article>
+            ))}
+          </section>
           <section className="space-y-4">
             <h2 className="text-xl font-bold text-foreground">الفيديوهات المحفوظة</h2>
             {Object.keys(videos).length === 0 ? <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد فيديوهات مرتبطة حتى الآن.</p> : Object.entries(videos).map(([videoKey, video]) => (
