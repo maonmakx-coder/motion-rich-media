@@ -6,6 +6,8 @@ import { mediaUrl } from "@/lib/media";
 // Semantic text blocks plus inline text containers used by the current site.
 // Nested matches are collapsed to their outer readable block to avoid duplicate controls.
 const TEXT_BLOCKS =
+  "h1,h2,h3,h4,h5,h6,p,li,dt,dd,blockquote,figcaption,th,td,label,legend,summary,caption,a,span,strong,em,b,i,small,time,code,div,section,article,header,footer";
+const SEMANTIC_TEXT_BLOCKS =
   "h1,h2,h3,h4,h5,h6,p,li,dt,dd,blockquote,figcaption,th,td,label,legend,summary,caption,a,span,strong,em,b,i,small,time,code";
 
 function makeVideoKey(path: string, tag: string, index: number) {
@@ -49,7 +51,18 @@ export function SignLanguageAssist() {
         ) {
           return false;
         }
-        if (element.parentElement?.closest(TEXT_BLOCKS)) return false;
+        // Generic layout containers get a control only for their own direct text,
+        // not merely because they contain paragraphs or headings.
+        const isLayoutContainer = /^(DIV|SECTION|ARTICLE|HEADER|FOOTER)$/.test(element.tagName);
+        if (
+          isLayoutContainer &&
+          !Array.from(element.childNodes).some(
+            (node) => node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim()),
+          )
+        ) {
+          return false;
+        }
+        if (element.parentElement?.closest(SEMANTIC_TEXT_BLOCKS)) return false;
         return (element.textContent ?? "").replace(/\s+/g, " ").trim().length > 0;
       });
 
