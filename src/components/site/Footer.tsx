@@ -40,8 +40,33 @@ export function Footer() {
           title: values.get("contact_title") ?? "تواصل معنا",
         });
       });
+    const channel = supabase
+      .channel("footer-contact-information")
+      .on("postgres_changes", { event: "*", schema: "public", table: "site_content" }, (payload) => {
+        const key = String(payload.new && "key" in payload.new ? payload.new.key : "");
+        if (key.startsWith("contact_")) {
+          supabase
+            .from("site_content")
+            .select("key,value")
+            .in("key", ["contact_address", "contact_phone", "contact_fax", "contact_email", "contact_title"])
+            .then(({ data, error }) => {
+              if (!live || error) return;
+              const values = new Map((data ?? []).map((row) => [row.key, row.value]));
+              setContact({
+                address: values.get("contact_address") ?? college.address,
+                phone: values.get("contact_phone") ?? college.phone,
+                fax: values.get("contact_fax") ?? college.fax,
+                email: values.get("contact_email") ?? college.email,
+                title: values.get("contact_title") ?? "تواصل معنا",
+              });
+            });
+        }
+      })
+      .subscribe();
+
     return () => {
       live = false;
+      void supabase.removeChannel(channel);
     };
   }, []);
 
