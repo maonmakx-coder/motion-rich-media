@@ -12,6 +12,7 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_U_uM_Qof1W62FoHBYjI7QA_PdeJtGOd
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     storage: brokeredPreviewStorage(),
+    flowType: "pkce",
     persistSession: true,
     autoRefreshToken: true,
   }
