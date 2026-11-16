@@ -32,9 +32,9 @@ export const Route = createFileRoute("/student")({
 function GoogleMark() {
   return (
     <svg viewBox="0 0 48 48" aria-hidden="true" className="size-5">
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" transform="translate(0 5)" />
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
       <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.89c-.58 2.96-2.27 5.47-4.8 7.16l7.73 6C44.33 38.04 46.98 31.89 46.98 24.55Z" />
-      <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a24 24 0 0 0 0 21.56l7.98-6.19Z" transform="translate(0 0)" />
+      <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.14.78-4.59l-7.98-6.19a24 24 0 0 0 0 21.56l7.98-6.19Z" />
       <path fill="#34A853" d="M24 48c6.48 0 11.94-2.13 15.92-5.82l-7.73-6c-2.15 1.45-4.9 2.3-8.19 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
     </svg>
   );
@@ -128,9 +128,13 @@ function StudentPage() {
   useEffect(() => {
     let live = true;
 
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-    const oauthError = hashParams.get("error_description") || hashParams.get("error");
+    const oauthParams = new URLSearchParams(window.location.search);
+    new URLSearchParams(window.location.hash.replace(/^#/, "")).forEach((value, key) => {
+      if (!oauthParams.has(key)) oauthParams.set(key, value);
+    });
+    const oauthError = oauthParams.get("error_description") || oauthParams.get("error");
     if (oauthError) {
+      console.error("OAuth callback returned an error", oauthError);
       setMessage("لم يكتمل تسجيل الدخول عبر الحساب الخارجي. حاول مرة أخرى أو استخدم البريد الإلكتروني.");
       window.history.replaceState({}, document.title, window.location.pathname);
     }
