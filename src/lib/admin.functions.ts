@@ -119,6 +119,8 @@ export const saveSignVideo = createServerFn({ method: "POST" })
     video_path: z.string().trim().min(1).max(500),
     file_name: z.string().trim().min(1).max(255),
     thumbnail_path: z.string().trim().max(500).nullable().optional(),
+    description: z.string().trim().max(1000).default(""),
+    lesson: z.string().trim().min(1).max(120).default("عام"),
   }).parse(d))
   .handler(async ({ data, context }) => {
     const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
