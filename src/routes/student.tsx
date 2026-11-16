@@ -37,7 +37,13 @@ const emptyProfile: StudentProfile = {
 };
 
 function friendlyAuthMessage(message: string) {
-  const value = message.toLowerCase();
+  let safeMessage = message;
+  try {
+    safeMessage = decodeURIComponent(message.replace(/\\+/g, " "));
+  } catch {
+    // Use the original provider message if it contains an invalid encoded sequence.
+  }
+  const value = safeMessage.toLowerCase();
   if (value.includes("invalid login") || value.includes("invalid credentials")) return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
   if (value.includes("email not confirmed")) return "يجب تأكيد بريدك الإلكتروني من رسالة التأكيد قبل تسجيل الدخول.";
   if (value.includes("already registered") || value.includes("already exists")) return "هذا البريد مسجل بالفعل. اختر تسجيل الدخول بدل إنشاء حساب جديد.";
@@ -98,14 +104,14 @@ function StudentPage() {
     setItems((data ?? []) as Complaint[]);
   }, []);
 
-  const ensureStudentProfile = useCallback(async (signedInUser: AuthUser, overrides: Partial<StudentProfile> = {}) => {
+  const ensureStudentProfile = useCallback(async (signedInUser: AuthUser, overrides: Partial<StudentProfile> = {}): Promise<boolean> => {
     const signedInEmail = (signedInUser.email ?? "").trim().toLowerCase();
     if (signedInEmail === "admin@edusp-portal.app") {
       await supabase.auth.signOut({ scope: "local" });
       setUser(null);
       setItems([]);
       setMessage("هذا الحساب مخصص لإدارة الموقع ولا يمكن استخدامه كحساب طالب.");
-      return;
+      return false;
     }
 
     const { data: existing, error: readError } = await supabase
@@ -137,6 +143,7 @@ function StudentPage() {
       study_year: studyYear,
     });
     await loadComplaints();
+    return true;
   }, [loadComplaints]);
 
   useEffect(() => {
@@ -219,16 +226,20 @@ function StudentPage() {
           setMessage("تم إنشاء الحساب. افتح رسالة تأكيد البريد الإلكتروني ثم سجّل الدخول.");
           return;
         }
-        await ensureStudentProfile(data.user as AuthUser, {
+        const allowed = await ensureStudentProfile(data.user as AuthUser, {
           full_name: profile.full_name.trim(),
           department: profile.department,
           study_year: profile.study_year,
         });
+        if (!allowed) return;
         setMessage("تم إنشاء حساب الطالب وتسجيل الدخول.");
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
-        if (data.user) await ensureStudentProfile(data.user as AuthUser);
+        if (data.user) {
+          const allowed = await ensureStudentProfile(data.user as AuthUser);
+          if (!allowed) return;
+        }
         setMessage("تم تسجيل الدخول بنجاح.");
       }
     } catch (error) {
