@@ -50,23 +50,36 @@ function NewsPage() {
 
   useEffect(() => {
     let live = true;
-    supabase
-      .from("news_items")
-      .select("id,title,body,tag,published_on,urgent,image_path,published")
-      .eq("published", true)
-      .order("published_on", { ascending: false })
-      .order("created_at", { ascending: false })
-      .then(({ data, error }) => {
-        if (!live) return;
-        if (error) {
-          console.error("News load failed", error);
-          setLoadError("تعذر تحميل الأخبار والإعلانات حاليًا.");
-        } else {
-          setItems((data ?? []) as NewsItem[]);
-        }
-        setLoading(false);
-      });
-    return () => { live = false; };
+    const loadNews = async () => {
+      const { data, error } = await supabase
+        .from("news_items")
+        .select("id,title,body,tag,published_on,urgent,image_path,published")
+        .eq("published", true)
+        .order("published_on", { ascending: false })
+        .order("created_at", { ascending: false });
+      if (!live) return;
+      if (error) {
+        console.error("News load failed", error);
+        setLoadError("تعذر تحميل الأخبار والإعلانات حاليًا.");
+      } else {
+        setItems((data ?? []) as NewsItem[]);
+        setLoadError("");
+      }
+      setLoading(false);
+    };
+
+    void loadNews();
+    const channel = supabase
+      .channel("published-news-feed")
+      .on("postgres_changes", { event: "*", schema: "public", table: "news_items" }, () => {
+        void loadNews();
+      })
+      .subscribe();
+
+    return () => {
+      live = false;
+      void supabase.removeChannel(channel);
+    };
   }, []);
 
   const selected = newsId ? items.find((item) => item.id === newsId) : undefined;
