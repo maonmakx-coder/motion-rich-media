@@ -65,7 +65,7 @@ export function ContactInformationManager() {
     try {
       const { error } = await supabase.from("site_content").upsert(rows, { onConflict: "key" });
       if (error) throw error;
-      setMessage("تم حفظ بيانات التواصل. تم حفظ البيانات وسيتم تحديث التذييل تلقائيًا.");
+      setMessage("تم حفظ بيانات التواصل، وسيتم تحديث التذييل تلقائيًا.");
     } catch (error) {
       console.error("Contact information save failed", error);
       setMessage("تعذر حفظ بيانات التواصل. تحقق من اتصال قاعدة البيانات وصلاحية الإدارة.");
