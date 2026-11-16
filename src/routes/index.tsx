@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion, useScroll, useTransform } from "motion/react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, BookOpen, CalendarDays, ChevronDown, Ear, Eye, FileDown, GraduationCap, HandHelping,
   Lightbulb, MessageSquareText, Play, Sparkles, Target, Users, Video,
@@ -21,7 +21,9 @@ import { AlertTicker } from "@/components/site/AlertTicker";
 import { DeptCard } from "@/components/site/DeptCard";
 import { SectionTitle } from "@/components/site/PageHero";
 import { Counter, Reveal, SplitWords, Stagger, StaggerItem } from "@/components/site/Reveal";
-import { departments, news } from "@/lib/site-data";
+import { departments } from "@/lib/site-data";
+import { supabase } from "@/integrations/supabase/client";
+import { mediaUrl } from "@/lib/media";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -331,28 +333,68 @@ function DeafFeature() {
 }
 
 function NewsAndDates() {
+  const [items, setItems] = useState<Array<{
+    id: string;
+    title: string;
+    body: string;
+    tag: string;
+    published_on: string;
+    urgent: boolean;
+    image_path: string | null;
+  }>>([]);
+
+  useEffect(() => {
+    let live = true;
+    supabase
+      .from("news_items")
+      .select("id,title,body,tag,published_on,urgent,image_path")
+      .eq("published", true)
+      .order("published_on", { ascending: false })
+      .limit(4)
+      .then(({ data, error }) => {
+        if (!live) return;
+        if (error) console.error("Homepage news load failed", error);
+        setItems((data ?? []) as typeof items);
+      });
+    return () => { live = false; };
+  }, []);
+
   const dates = [
     { d: "قريباً", t: "امتحانات منتصف الفصل الأول", k: "امتحانات" },
     { d: "قريباً", t: "نهاية تسجيل الطلاب الجدد", k: "تسجيل" },
     { d: "قريباً", t: "معرض الفنون السنوي", k: "فعاليات" },
   ];
+
+  const cardImages = [newImg, artImg, techImg, eduImg];
+
   return (
     <section className="py-24">
       <div className="mx-auto max-w-7xl px-4">
         <SectionTitle eyebrow="آخر الأخبار" title="ما الجديد في الكلية؟" />
         <div className="mt-12 grid gap-8 lg:grid-cols-3">
           <Stagger className="grid gap-5 lg:col-span-2 md:grid-cols-2">
-            {news.slice(0, 4).map((n, i) => (
+            {items.map((n, i) => (
               <StaggerItem key={n.id}>
-                <Link to="/news" className="group block overflow-hidden rounded-3xl border border-border bg-card shadow-soft transition-all duration-500 hover:-translate-y-2 hover:shadow-lift">
+                <Link
+                  to="/news"
+                  search={{ newsId: n.id }}
+                  aria-label={`اقرأ تفاصيل ${n.title}`}
+                  className="group block overflow-hidden rounded-3xl border border-border bg-card shadow-soft transition-all duration-500 hover:-translate-y-2 hover:shadow-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
+                >
                   <div className="relative h-44 overflow-hidden">
-                    <img src={[newImg, artImg, techImg, eduImg][i]} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                    <img
+                      src={n.image_path ? mediaUrl("site-media", n.image_path) : cardImages[i % cardImages.length]}
+                      alt={n.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                    />
                     <span className="absolute right-3 top-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-primary">{n.tag}</span>
-                    {n.urgent && <span className="absolute left-3 top-3 rounded-full bg-alert px-3 py-1 text-xs font-bold text-alert-foreground animate-flash">عاجل</span>}
+                    {n.urgent && <span className="absolute left-3 top-3 rounded-full bg-alert px-3 py-1 text-xs font-bold text-alert-foreground">عاجل</span>}
                   </div>
                   <div className="p-5">
-                    <time className="text-xs text-muted-foreground">{new Date(n.date).toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" })}</time>
+                    <time className="text-xs text-muted-foreground">{new Date(n.published_on).toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" })}</time>
                     <h3 className="mt-2 text-lg font-bold text-primary group-hover:text-terracotta">{n.title}</h3>
+                    <span className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-terracotta">اقرأ المزيد <ArrowLeft className="size-4" /></span>
                   </div>
                 </Link>
               </StaggerItem>
@@ -374,11 +416,6 @@ function NewsAndDates() {
                   </motion.li>
                 ))}
               </ul>
-              <Button asChild variant="gold" className="mt-6 w-full rounded-full">
-                <Link to="/schedules">
-                  <FileDown /> تنزيل الجداول
-                </Link>
-              </Button>
             </div>
           </Reveal>
         </div>
