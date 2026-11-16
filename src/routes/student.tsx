@@ -37,13 +37,7 @@ const emptyProfile: StudentProfile = {
 };
 
 function friendlyAuthMessage(message: string) {
-  let safeMessage = message;
-  try {
-    safeMessage = decodeURIComponent(message.replace(/\\+/g, " "));
-  } catch {
-    // Use the original provider message if it contains an invalid encoded sequence.
-  }
-  const value = safeMessage.toLowerCase();
+  const value = message.toLowerCase();
   if (value.includes("invalid login") || value.includes("invalid credentials")) return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
   if (value.includes("email not confirmed")) return "يجب تأكيد بريدك الإلكتروني من رسالة التأكيد قبل تسجيل الدخول.";
   if (value.includes("already registered") || value.includes("already exists")) return "هذا البريد مسجل بالفعل. اختر تسجيل الدخول بدل إنشاء حساب جديد.";
