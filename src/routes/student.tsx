@@ -206,7 +206,13 @@ function StudentPage() {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: profile.full_name.trim() } },
+          options: {
+            data: {
+              full_name: profile.full_name.trim(),
+              department: profile.department,
+              study_year: profile.study_year,
+            },
+          },
         });
         if (error) throw error;
         if (!data.session) {
