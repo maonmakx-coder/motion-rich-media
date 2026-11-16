@@ -77,7 +77,14 @@ export const adminLogin = createServerFn({ method: "POST" })
       console.error("admin sign-in failed", signed.error?.message);
       return { ok: false, error: "server" };
     }
-    await supabaseAdmin.from("user_roles").upsert({ user_id: session.user.id, role: "admin" }, { onConflict: "user_id,role", ignoreDuplicates: true });
+    const { error: roleGrantError } = await supabaseAdmin.from("user_roles").upsert(
+      { user_id: session.user.id, role: "admin" },
+      { onConflict: "user_id,role", ignoreDuplicates: true },
+    );
+    if (roleGrantError) {
+      console.error("admin role provisioning failed", roleGrantError.message);
+      return { ok: false, error: "server" };
+    }
     return { ok: true, access_token: session.access_token, refresh_token: session.refresh_token };
   });
 
@@ -87,11 +94,13 @@ export const deleteUserAccount = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ userId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
-    const { data: isAdmin, error: roleError } = await context.supabase.rpc("has_role", {
-      _user_id: context.userId,
-      _role: "admin",
-    });
-    if (email !== ADMIN_EMAIL || roleError || !isAdmin) throw new Error("Forbidden");
+    const { data: role, error: roleError } = await context.supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
     if (data.userId === context.userId) throw new Error("لا يمكنك حذف حسابك الحالي");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
@@ -112,11 +121,13 @@ export const saveSignVideo = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ data, context }) => {
     const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
-    const { data: isAdmin, error: roleError } = await context.supabase.rpc("has_role", {
-      _user_id: context.userId,
-      _role: "admin",
-    });
-    if (email !== ADMIN_EMAIL || roleError || !isAdmin) throw new Error("Forbidden");
+    const { data: role, error: roleError } = await context.supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
     if (!data.file_name.toLowerCase().endsWith(".mp4")) throw new Error("يجب رفع فيديو بصيغة MP4");
     const { data: previous } = await context.supabase.from("sign_videos").select("video_path").eq("key", data.key).maybeSingle();
     const { error } = await context.supabase.from("sign_videos").upsert(data, { onConflict: "key" });
@@ -132,11 +143,13 @@ export const deleteSignVideo = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ key: z.string().trim().min(1).max(300) }).parse(d))
   .handler(async ({ data, context }) => {
     const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
-    const { data: isAdmin, error: roleError } = await context.supabase.rpc("has_role", {
-      _user_id: context.userId,
-      _role: "admin",
-    });
-    if (email !== ADMIN_EMAIL || roleError || !isAdmin) throw new Error("Forbidden");
+    const { data: role, error: roleError } = await context.supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
     const { data: row, error: readError } = await context.supabase
       .from("sign_videos").select("video_path").eq("key", data.key).maybeSingle();
     if (readError) throw new Error("تعذر قراءة بيانات الفيديو");
