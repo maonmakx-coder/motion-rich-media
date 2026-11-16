@@ -162,7 +162,7 @@ function SignVideos() {
               const slotIndex = slots.findIndex((slot) => slot.key === videoKey);
               const thumbnail = video.thumbnail_path
                 ? mediaUrl("site-media", video.thumbnail_path)
-                : slots[slotIndex >= 0 ? slotIndex : 0].img;
+                : (slots[slotIndex >= 0 ? slotIndex : 0]?.img ?? newImg);
               return (
                 <StaggerItem key={videoKey}>
                   <article className="group h-full overflow-hidden rounded-3xl border border-border bg-white text-slate-900 shadow-soft transition-all duration-500 hover:-translate-y-1 hover:shadow-lift dark:bg-card dark:text-foreground">
