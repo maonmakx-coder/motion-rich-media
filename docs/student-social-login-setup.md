@@ -6,6 +6,8 @@
 
 `https://qlmtzfazxtrayeukireu.supabase.co/auth/v1/callback`
 
+رسالة الخطأ `Unsupported provider: provider is not enabled` تعني أن خيار المزوّد نفسه غير مفعّل في إعدادات Supabase Auth. كود الموقع يستخدم اسمي المزودين الصحيحين: `google` و`azure` (Microsoft)، لكن التطبيق لا يستطيع تجاوز حالة التعطيل من جهة الموقع.
+
 بعد تفعيل المزودين، أضف عنوان الموقع المنشور مع المسار `/student` إلى قائمة Redirect URLs في:
 
 Supabase Dashboard → Authentication → URL Configuration
@@ -33,6 +35,14 @@ Supabase Dashboard → Authentication → URL Configuration
 6. فعّل Azure واحفظ الإعدادات. يمكن تحديد Tenant URL وفق نوع الحسابات المسموح بها.
 
 زر التطبيق يستخدم مزود Supabase `azure` ويطلب نطاق `email` حتى يستطيع Supabase Auth ربط الحساب بهوية بريدية.
+
+## التحقق من إعدادات OAuth
+
+- في Supabase افتح Authentication → Sign In / Providers، وافتح Google ثم Azure.
+- تأكد أن Enable provider مفعّل وأن Client ID وClient Secret محفوظان لكل مزوّد.
+- رابط callback لدى Supabase هو عنوان الخادم الذي تضيفه إلى Google وMicrosoft كـ Redirect URI، أما رابط `/student` فهو عنوان العودة إلى الموقع ويضاف إلى Supabase URL Configuration.
+- لا يمكن تفعيل مزوّد خارجي دون Client ID وClient Secret صادرين من تطبيق OAuth نفسه. لا تستخدم كلمة مرور الطالب ولا تضع هذه الأسرار في كود الواجهة.
+- في Microsoft، اختر أنواع الحسابات التي تسمح للطلاب بتسجيل الدخول، وتأكد من طلب نطاق `email`.
 
 ## بعد الإعداد
 
