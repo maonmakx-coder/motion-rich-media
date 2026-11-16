@@ -1,0 +1,42 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { PUBLIC_BUCKETS } from "@/lib/media";
+
+// Streams files from the private site buckets (videos, images, documents) with
+// range support so videos can seek. Complaint attachments are never served here.
+export const Route = createFileRoute("/api/public/media/$")({
+  server: {
+    handlers: {
+      GET: async ({ request, params }) => {
+        const splat = params._splat ?? "";
+        const [bucket, ...rest] = splat.split("/");
+        const path = rest.map((s) => decodeURIComponent(s)).join("/");
+        if (!bucket || !(PUBLIC_BUCKETS as readonly string[]).includes(bucket) || !path || path.includes("..")) {
+          return new Response("Not found", { status: 404 });
+        }
+        const base = process.env["SUPABASE_URL"];
+        const key = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+        if (!base || !key) return new Response("Storage unavailable", { status: 503 });
+        const headers: Record<string, string> = { apikey: key };
+        if (!key.startsWith("sb_")) headers["Authorization"] = `Bearer ${key}`;
+        const range = request.headers.get("range");
+        if (range) headers["Range"] = range;
+        const url = `${base}/storage/v1/object/authenticated/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`;
+        const res = await fetch(url, { headers });
+        if (!res.ok && res.status !== 206) return new Response("Not found", { status: res.status === 400 ? 404 : res.status });
+        const out = new Headers();
+        for (const h of ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"]) {
+          const v = res.headers.get(h);
+          if (v) out.set(h, v);
+        }
+        if (!out.has("accept-ranges")) out.set("accept-ranges", "bytes");
+        out.set("cache-control", "public, max-age=300");
+        const dl = new URL(request.url).searchParams.get("download");
+        if (dl !== null) {
+          const name = dl || path.split("/").pop() || "file";
+          out.set("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
+        }
+        return new Response(res.body, { status: res.status, headers: out });
+      },
+    },
+  },
+});
