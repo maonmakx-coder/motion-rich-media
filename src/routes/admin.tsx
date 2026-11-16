@@ -26,6 +26,9 @@ function AdminPage() {
   const [galleryCaption, setGalleryCaption] = useState("");
   const [galleryCategory, setGalleryCategory] = useState("مباني الكلية");
   const [captionDrafts, setCaptionDrafts] = useState<Record<string, string>>({});
+  const [contentRows, setContentRows] = useState<AdminContentRow[]>([]);
+  const [contentKey, setContentKey] = useState("");
+  const [contentValue, setContentValue] = useState("");
 
   async function refreshVideos() {
     const data = await getPublicSiteData();
@@ -44,6 +47,12 @@ function AdminPage() {
     setGallery((data ?? []) as AdminGalleryImage[]);
   }
 
+  async function refreshContent() {
+    const { data, error } = await supabase.from("site_content").select("key,kind,value").order("key", { ascending: true });
+    if (error) throw error;
+    setContentRows((data ?? []) as AdminContentRow[]);
+  }
+
   async function verifySession() {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
@@ -57,7 +66,7 @@ function AdminPage() {
     verifySession().then(async (ok) => {
       if (!live || !ok) return;
       setAuthenticated(true);
-      try { await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery()]); } catch (error) { console.error(error); }
+      try { await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent()]); } catch (error) { console.error(error); }
     }).catch(() => undefined);
     return () => { live = false; };
   }, []);
@@ -145,6 +154,29 @@ function AdminPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function saveTextOverride(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!contentKey.trim() || !contentValue.trim()) { setMessage("أدخل مفتاح النص والنص الجديد."); return; }
+    setBusy(true);
+    try {
+      const { error } = await supabase.from("site_content").upsert({ key: contentKey.trim(), kind: "text", value: contentValue.trim() }, { onConflict: "key" });
+      if (error) throw error;
+      await refreshContent();
+      setMessage("تم حفظ النص. افتح الصفحة المعنية أو حدّثها لرؤية التعديل.");
+    } catch (error) {
+      console.error(error);
+      setMessage("تعذر حفظ النص.");
+    } finally { setBusy(false); }
+  }
+
+  async function deleteTextOverride(key: string) {
+    if (!window.confirm("إزالة التعديل وإرجاع النص الأصلي؟")) return;
+    const { error } = await supabase.from("site_content").delete().eq("key", key);
+    if (error) { setMessage("تعذر إزالة تعديل النص."); return; }
+    await refreshContent();
+    setMessage("تمت إزالة التعديل.");
   }
 
   async function uploadGalleryImage(event: FormEvent<HTMLFormElement>) {
@@ -272,6 +304,18 @@ function AdminPage() {
             </label>
             <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الحفظ..." : "رفع وحفظ الفيديو"}</button>
           </form>
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
+            <h2 className="text-xl font-bold text-foreground">تعديل نصوص الصفحات</h2>
+            <p className="text-sm text-muted-foreground">استخدم مفتاح الربط الظاهر عند تمرير المؤشر فوق أيقونة لغة الإشارة بجانب النص. التعديل يُطبّق على النص المطابق لهذا المفتاح فقط.</p>
+            <form onSubmit={saveTextOverride} className="grid gap-3">
+              <label className="space-y-2 text-sm text-foreground">مفتاح النص<input value={contentKey} onChange={(event) => setContentKey(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3" required /></label>
+              <label className="space-y-2 text-sm text-foreground">النص الجديد<textarea rows={3} value={contentValue} onChange={(event) => setContentValue(event.target.value)} className="w-full rounded-lg border border-input bg-background p-3" required /></label>
+              <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">حفظ النص</button>
+            </form>
+            <div className="space-y-2">
+              {contentRows.map((row) => <article key={row.key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"><div className="min-w-0"><code className="block break-all text-xs text-muted-foreground">{row.key}</code><p className="mt-1 truncate text-sm text-foreground">{row.value}</p></div><button type="button" onClick={() => deleteTextOverride(row.key)} className="rounded-lg border border-destructive/50 px-3 py-2 text-xs text-destructive">إرجاع الأصلي</button></article>)}
+            </div>
+          </section>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
             <h2 className="text-xl font-bold text-foreground">معرض صور الكلية</h2>
             <form onSubmit={uploadGalleryImage} className="grid gap-3 md:grid-cols-2">
