@@ -22,7 +22,7 @@ type Lecture = {
 
 const days = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
-const inputClass = "h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
+const compactSelectClass = "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm text-foreground shadow-inner transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
 
 function formatTime(value: string) {
   return value.slice(0, 5);
@@ -114,7 +114,8 @@ function SchedulesPage() {
     (lectureType === "all" || item.lecture_type === lectureType)
   ), [lectures, department, year, day, lectureType]);
 
-  const selectClass = inputClass;
+  const selectedCardClass = "border-primary/35 bg-primary/5 shadow-soft ring-1 ring-primary/10";
+  const filterCardClass = "rounded-xl border border-border bg-secondary/35 p-3 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-soft";
 
   return (
     <>
@@ -141,37 +142,37 @@ function SchedulesPage() {
             </button>
           </div>
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="space-y-2 text-sm font-semibold text-foreground">
-              القسم
-              <select value={department} onChange={(event) => setDepartment(event.target.value)} className={selectClass}>
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+            <label className={filterCardClass + " " + (department !== "all" ? selectedCardClass : "")}>
+              <span className="mb-1.5 block text-xs font-bold text-muted-foreground">القسم</span>
+              <select value={department} onChange={(event) => setDepartment(event.target.value)} className={compactSelectClass}>
                 <option value="all">كل الأقسام</option>
                 {departments.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
               </select>
             </label>
-            <label className="space-y-2 text-sm font-semibold text-foreground">
-              الفرقة الدراسية
-              <select value={year} onChange={(event) => setYear(event.target.value)} className={selectClass}>
+            <label className={filterCardClass + " " + (year !== "all" ? selectedCardClass : "")}>
+              <span className="mb-1.5 block text-xs font-bold text-muted-foreground">الفرقة الدراسية</span>
+              <select value={year} onChange={(event) => setYear(event.target.value)} className={compactSelectClass}>
                 <option value="all">كل الفرق</option>
                 {years.map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
               </select>
             </label>
-            <label className="space-y-2 text-sm font-semibold text-foreground">
-              اليوم
-              <select value={day} onChange={(event) => setDay(event.target.value)} className={selectClass}>
+            <label className={filterCardClass + " " + (day !== "all" ? selectedCardClass : "")}>
+              <span className="mb-1.5 block text-xs font-bold text-muted-foreground">اليوم</span>
+              <select value={day} onChange={(event) => setDay(event.target.value)} className={compactSelectClass}>
                 <option value="all">كل الأيام</option>
                 {days.map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
               </select>
             </label>
-            <label className="space-y-2 text-sm font-semibold text-foreground">
-              نوع المحاضرة
-              <select value={lectureType} onChange={(event) => setLectureType(event.target.value as typeof lectureType)} className={selectClass}>
+            <label className={filterCardClass + " " + (lectureType !== "all" ? selectedCardClass : "")}>
+              <span className="mb-1.5 block text-xs font-bold text-muted-foreground">نوع المحاضرة</span>
+              <select value={lectureType} onChange={(event) => setLectureType(event.target.value as typeof lectureType)} className={compactSelectClass}>
                 <option value="all">النظري والعملي</option>
                 <option value="theoretical">نظري</option>
                 <option value="practical">عملي</option>
               </select>
             </label>
-          </div>
+          </div>          </div>
         </div>
 
         <div className="mt-7 flex flex-wrap items-center gap-3 text-sm">
