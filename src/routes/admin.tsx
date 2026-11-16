@@ -3,6 +3,47 @@ import { useEffect, useState, type FormEvent } from "react";
 import { adminLogin, deleteSignVideo, saveSignVideo } from "@/lib/admin.functions";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { departments, years } from "@/lib/site-data";
+
+type AdminComplaint = {
+  id: string;
+  user_id: string;
+  kind: string;
+  subject: string;
+  details: string;
+  attachments: string[];
+  status: string;
+  admin_reply: string | null;
+  created_at: string;
+};
+type AdminGalleryImage = {
+  id: string;
+  image_path: string;
+  caption: string;
+  category: string;
+  sort_order: number;
+};
+type AdminContentRow = { key: string; kind: string; value: string };
+type AdminLibraryItem = {
+  id: string;
+  title: string;
+  dept: string;
+  study_year: string;
+  item_type: string;
+  format: string;
+  file_path: string | null;
+  file_name: string | null;
+};
+type AdminScheduleFile = {
+  id: string;
+  dept_slug: string;
+  year_index: number;
+  kind: "lectures" | "exams";
+  file_path: string;
+  file_name: string;
+  notes: string;
+  updated_at: string;
+};
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "إدارة الموقع | كلية التربية النوعية – جامعة الإسكندرية" }] }),
@@ -29,6 +70,15 @@ function AdminPage() {
   const [contentRows, setContentRows] = useState<AdminContentRow[]>([]);
   const [contentKey, setContentKey] = useState("");
   const [contentValue, setContentValue] = useState("");
+  const [scheduleRows, setScheduleRows] = useState<AdminScheduleFile[]>([]);
+  const [scheduleFile, setScheduleFile] = useState<File | null>(null);
+  const [scheduleDept, setScheduleDept] = useState("educational-technology");
+  const [scheduleYear, setScheduleYear] = useState("0");
+  const [scheduleKind, setScheduleKind] = useState<"lectures" | "exams">("lectures");
+  const [scheduleNotes, setScheduleNotes] = useState("");
+  const [libraryItems, setLibraryItems] = useState<AdminLibraryItem[]>([]);
+  const [selectedLibraryId, setSelectedLibraryId] = useState("");
+  const [libraryFile, setLibraryFile] = useState<File | null>(null);
 
   async function refreshVideos() {
     const data = await getPublicSiteData();
@@ -53,6 +103,24 @@ function AdminPage() {
     setContentRows((data ?? []) as AdminContentRow[]);
   }
 
+  async function refreshSchedules() {
+    const { data, error } = await supabase.from("schedule_files")
+      .select("id,dept_slug,year_index,kind,file_path,file_name,notes,updated_at")
+      .order("updated_at", { ascending: false });
+    if (error) throw error;
+    setScheduleRows((data ?? []) as AdminScheduleFile[]);
+  }
+
+  async function refreshLibrary() {
+    const { data, error } = await supabase.from("library_items")
+      .select("id,title,dept,study_year,item_type,format,file_path,file_name")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    const rows = (data ?? []) as AdminLibraryItem[];
+    setLibraryItems(rows);
+    setSelectedLibraryId((current) => current || rows[0]?.id || "");
+  }
+
   async function verifySession() {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
@@ -67,7 +135,7 @@ function AdminPage() {
       if (!live || !ok) return;
       setAuthenticated(true);
       try {
-        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent()]);
+        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshSchedules(), refreshLibrary()]);
       } catch (error) {
         console.error(error);
       }
@@ -127,7 +195,7 @@ function AdminPage() {
       }
       setAuthenticated(true);
       setPasscode("");
-      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent()]);
+      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshSchedules(), refreshLibrary()]);
     } catch {
       setMessage("تعذر تسجيل الدخول حاليًا. حاول مرة أخرى.");
     } finally {
@@ -170,6 +238,98 @@ function AdminPage() {
     } catch (error) {
       console.error("Sign video upload failed", error);
       setMessage("فشل رفع الفيديو أو حفظ بياناته. تحقق من صلاحيات التخزين والاتصال.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadScheduleFile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!scheduleFile) { setMessage("اختر ملف PDF للجدول."); return; }
+    if (scheduleFile.type !== "application/pdf" || scheduleFile.size > 50 * 1024 * 1024) {
+      setMessage("يسمح بملف PDF فقط، بحد أقصى 50 ميجابايت.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    const extension = scheduleFile.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "pdf";
+    const path = `schedules/${crypto.randomUUID()}.${extension}`;
+    try {
+      const existing = await supabase.from("schedule_files").select("file_path")
+        .eq("dept_slug", scheduleDept).eq("year_index", Number(scheduleYear)).eq("kind", scheduleKind).maybeSingle();
+      if (existing.error) throw existing.error;
+      const { error: uploadError } = await supabase.storage.from("documents").upload(path, scheduleFile, {
+        contentType: "application/pdf",
+        upsert: false,
+      });
+      if (uploadError) throw uploadError;
+      const { error } = await supabase.from("schedule_files").upsert({
+        dept_slug: scheduleDept,
+        year_index: Number(scheduleYear),
+        kind: scheduleKind,
+        file_path: path,
+        file_name: scheduleFile.name,
+        notes: scheduleNotes.trim(),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "dept_slug,year_index,kind" });
+      if (error) {
+        await supabase.storage.from("documents").remove([path]);
+        throw error;
+      }
+      if (existing.data?.file_path && existing.data.file_path !== path) {
+        await supabase.storage.from("documents").remove([existing.data.file_path]);
+      }
+      setScheduleFile(null);
+      setScheduleNotes("");
+      await refreshSchedules();
+      setMessage("تم رفع الجدول وربطه بالقسم والفرقة.");
+    } catch (error) {
+      console.error("Schedule upload failed", error);
+      setMessage("تعذر رفع الجدول. تحقق من صلاحية التخزين والاتصال.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadLibraryFile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedLibraryId || !libraryFile) { setMessage("اختر مادة وملفًا أولًا."); return; }
+    const formats: Record<string, string> = {
+      "application/pdf": "PDF",
+      "application/msword": "Word",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
+    };
+    const format = formats[libraryFile.type];
+    if (!format || libraryFile.size > 50 * 1024 * 1024) {
+      setMessage("يسمح بملفات PDF أو Word فقط، بحد أقصى 50 ميجابايت.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    const path = `library/${crypto.randomUUID()}.${libraryFile.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "bin"}`;
+    try {
+      const current = libraryItems.find((item) => item.id === selectedLibraryId);
+      const { error: uploadError } = await supabase.storage.from("documents").upload(path, libraryFile, {
+        contentType: libraryFile.type,
+        upsert: false,
+      });
+      if (uploadError) throw uploadError;
+      const { error } = await supabase.from("library_items")
+        .update({ file_path: path, file_name: libraryFile.name, format })
+        .eq("id", selectedLibraryId);
+      if (error) {
+        await supabase.storage.from("documents").remove([path]);
+        throw error;
+      }
+      if (current?.file_path && current.file_path !== path) {
+        await supabase.storage.from("documents").remove([current.file_path]);
+      }
+      setLibraryFile(null);
+      await refreshLibrary();
+      setMessage("تم ربط الملف بالمادة الدراسية.");
+    } catch (error) {
+      console.error("Library file upload failed", error);
+      setMessage("تعذر رفع ملف المكتبة. تحقق من صلاحية التخزين والاتصال.");
     } finally {
       setBusy(false);
     }
@@ -304,6 +464,9 @@ function AdminPage() {
     setComplaints([]);
     setGallery([]);
     setContentRows([]);
+    setScheduleRows([]);
+    setLibraryItems([]);
+    setSelectedLibraryId("");
     setReplyDrafts({});
     setCaptionDrafts({});
   }
@@ -344,6 +507,60 @@ function AdminPage() {
             </label>
             <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الحفظ..." : "رفع وحفظ الفيديو"}</button>
           </form>
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
+            <h2 className="text-xl font-bold text-foreground">إدارة الجداول الدراسية والامتحانات</h2>
+            <form onSubmit={uploadScheduleFile} className="grid gap-3 md:grid-cols-2">
+              <label className="space-y-2 text-sm text-foreground">القسم
+                <select value={scheduleDept} onChange={(event) => setScheduleDept(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  {departments.filter((dept) => dept.slug !== "educational-psychological-sciences").map((dept) => <option key={dept.slug} value={dept.slug}>{dept.name}</option>)}
+                </select>
+              </label>
+              <label className="space-y-2 text-sm text-foreground">الفرقة
+                <select value={scheduleYear} onChange={(event) => setScheduleYear(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  {years.map((value, index) => <option key={value} value={index}>{value}</option>)}
+                </select>
+              </label>
+              <label className="space-y-2 text-sm text-foreground">نوع الجدول
+                <select value={scheduleKind} onChange={(event) => setScheduleKind(event.target.value as "lectures" | "exams")} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  <option value="lectures">محاضرات</option><option value="exams">امتحانات</option>
+                </select>
+              </label>
+              <label className="space-y-2 text-sm text-foreground">ملف الجدول (PDF حتى 50MB)
+                <input type="file" accept="application/pdf,.pdf" onChange={(event) => setScheduleFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" required />
+              </label>
+              <label className="space-y-2 text-sm text-foreground md:col-span-2">ملاحظات
+                <input value={scheduleNotes} onChange={(event) => setScheduleNotes(event.target.value)} maxLength={300} className="h-10 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الرفع..." : "رفع أو استبدال الجدول"}</button>
+            </form>
+            <div className="space-y-2">
+              {scheduleRows.length === 0 ? <p className="text-sm text-muted-foreground">لم تُرفع ملفات جداول بعد.</p> : scheduleRows.map((item) => (
+                <article key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+                  <div><p className="text-sm font-semibold text-foreground">{departments.find((dept) => dept.slug === item.dept_slug)?.name ?? item.dept_slug} · {years[item.year_index] ?? item.year_index}</p><p className="text-xs text-muted-foreground">{item.kind === "lectures" ? "محاضرات" : "امتحانات"} · {item.file_name}</p></div>
+                  <span className="text-xs text-muted-foreground">{new Date(item.updated_at).toLocaleDateString("ar-EG")}</span>
+                </article>
+              ))}
+            </div>
+          </section>
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
+            <h2 className="text-xl font-bold text-foreground">ملفات المكتبة التعليمية</h2>
+            <p className="text-sm text-muted-foreground">اختر مادة موجودة ثم ارفع ملف PDF أو Word لربطه بها أو استبدال ملفها الحالي.</p>
+            <form onSubmit={uploadLibraryFile} className="grid gap-3 md:grid-cols-2">
+              <label className="space-y-2 text-sm text-foreground md:col-span-2">المادة
+                <select value={selectedLibraryId} onChange={(event) => setSelectedLibraryId(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3" required>
+                  <option value="">اختر مادة</option>
+                  {libraryItems.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.dept} · {item.study_year}</option>)}
+                </select>
+              </label>
+              <label className="space-y-2 text-sm text-foreground">ملف PDF أو Word (حتى 50MB)
+                <input type="file" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,.doc,.docx" onChange={(event) => setLibraryFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" required />
+              </label>
+              <button disabled={busy || !selectedLibraryId} className="self-end rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الرفع..." : "رفع أو استبدال ملف المادة"}</button>
+            </form>
+            <div className="space-y-2">
+              {libraryItems.map((item) => <article key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"><div><p className="text-sm font-semibold text-foreground">{item.title}</p><p className="text-xs text-muted-foreground">{item.dept} · {item.study_year} · {item.file_name || "لم يرفع ملف بعد"}</p></div><span className="text-xs text-muted-foreground">{item.format}</span></article>)}
+            </div>
+          </section>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
             <h2 className="text-xl font-bold text-foreground">تعديل نصوص الصفحات</h2>
             <p className="text-sm text-muted-foreground">استخدم مفتاح الربط الظاهر عند تمرير المؤشر فوق أيقونة لغة الإشارة بجانب النص. التعديل يُطبّق على النص المطابق لهذا المفتاح فقط.</p>
