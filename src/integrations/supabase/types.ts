@@ -168,6 +168,7 @@ export type Database = {
           created_at?: string
           id?: string
           image_path?: string | null
+          published?: boolean
           published_on?: string
           tag?: string
           title?: string
@@ -332,6 +333,7 @@ export type Database = {
           label?: string
           page?: string
           updated_at?: string
+          thumbnail_path?: string | null
           video_path?: string | null
         }
         Relationships: []
