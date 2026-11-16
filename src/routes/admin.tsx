@@ -226,7 +226,8 @@ function AdminPage() {
     setBusy(true);
     setMessage("");
     const path = `admin/${crypto.randomUUID()}.mp4`;
-    const videoKey = key.trim() || `${page.trim().replace(/^\\/+|\\/+$/g, "") || "site"}:term:${crypto.randomUUID()}`;
+    const pageKey = page.trim().split("/").filter(Boolean).join("-") || "site";
+    const videoKey = key.trim() || `${pageKey}:term:${crypto.randomUUID()}`;
     try {
       const { error: uploadError } = await supabase.storage.from("sign-videos").upload(path, file, {
         contentType: "video/mp4",
