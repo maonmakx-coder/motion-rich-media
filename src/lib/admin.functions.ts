@@ -142,7 +142,7 @@ export const saveSignVideo = createServerFn({ method: "POST" })
     if (previous?.video_path && previous.video_path !== data.video_path) {
       await context.supabase.storage.from("sign-videos").remove([previous.video_path]);
     }
-    if (previous?.thumbnail_path && previous.thumbnail_path !== data.thumbnail_path) {
+    if (data.thumbnail_path !== undefined && previous?.thumbnail_path && previous.thumbnail_path !== data.thumbnail_path) {
       await context.supabase.storage.from("site-media").remove([previous.thumbnail_path]);
     }
     return { ok: true };
