@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminLogin, deleteSignVideo, saveSignVideo } from "@/lib/admin.functions";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { departments, years } from "@/lib/site-data";
+import { college, departments, years } from "@/lib/site-data";
+import type { Tables } from "@/integrations/supabase/types";
 
 type AdminComplaint = {
   id: string;
@@ -44,6 +45,60 @@ type AdminScheduleFile = {
   notes: string;
   updated_at: string;
 };
+type AdminLecture = Tables<"schedule_lectures">;
+type AdminNewsItem = Tables<"news_items">;
+type ContactInfoForm = {
+  address: string;
+  phone: string;
+  fax: string;
+  email: string;
+  heading: string;
+};
+
+async function createVideoThumbnail(file: File): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.muted = true;
+    video.playsInline = true;
+    let finished = false;
+    const finish = (blob: Blob | null) => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timeout);
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(objectUrl);
+      resolve(blob);
+    };
+    const timeout = window.setTimeout(() => finish(null), 8000);
+    video.onerror = () => finish(null);
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      const seekTo = duration > 0.4 ? Math.min(1, duration / 4) : 0;
+      video.onseeked = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = video.videoWidth || 640;
+          canvas.height = video.videoHeight || 360;
+          const context = canvas.getContext("2d");
+          if (!context || !video.videoWidth || !video.videoHeight) {
+            finish(null);
+            return;
+          }
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((blob) => finish(blob), "image/jpeg", 0.86);
+        } catch {
+          finish(null);
+        }
+      };
+      if (seekTo === 0) video.onseeked?.(new Event("seeked"));
+      else video.currentTime = seekTo;
+    };
+    video.src = objectUrl;
+  });
+}
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "إدارة الموقع | كلية التربية النوعية – جامعة الإسكندرية" }] }),
@@ -80,6 +135,42 @@ function AdminPage() {
   const [libraryItems, setLibraryItems] = useState<AdminLibraryItem[]>([]);
   const [selectedLibraryId, setSelectedLibraryId] = useState("");
   const [libraryFile, setLibraryFile] = useState<File | null>(null);
+
+  const [scheduleLectures, setScheduleLectures] = useState<AdminLecture[]>([]);
+  const [lectureEditId, setLectureEditId] = useState<string | null>(null);
+  const [lectureForm, setLectureForm] = useState({
+    dept_slug: "educational-technology",
+    year_index: "0",
+    day_of_week: "0",
+    start_time: "09:00",
+    end_time: "10:00",
+    subject_name: "",
+    lecture_type: "theoretical",
+    instructor_name: "",
+    room: "",
+    location: "",
+  });
+
+  const [newsItems, setNewsItems] = useState<AdminNewsItem[]>([]);
+  const [newsEditId, setNewsEditId] = useState<string | null>(null);
+  const [newsImageFile, setNewsImageFile] = useState<File | null>(null);
+  const [newsForm, setNewsForm] = useState({
+    title: "",
+    body: "",
+    tag: "عام",
+    published_on: new Date().toISOString().slice(0, 10),
+    urgent: false,
+    published: true,
+    image_path: "",
+  });
+
+  const [contactForm, setContactForm] = useState<ContactInfoForm>({
+    address: college.address,
+    phone: college.phone,
+    fax: college.fax,
+    email: college.email,
+    heading: "تواصل معنا",
+  });
 
   async function refreshVideos() {
     const data = await getPublicSiteData();
@@ -122,6 +213,34 @@ function AdminPage() {
     setSelectedLibraryId((current) => current || rows[0]?.id || "");
   }
 
+  async function refreshScheduleLectures() {
+    const { data, error } = await supabase.from("schedule_lectures").select("*")
+      .order("day_of_week", { ascending: true }).order("start_time", { ascending: true });
+    if (error) throw error;
+    setScheduleLectures((data ?? []) as AdminLecture[]);
+  }
+
+  async function refreshNews() {
+    const { data, error } = await supabase.from("news_items").select("*")
+      .order("published_on", { ascending: false }).order("created_at", { ascending: false });
+    if (error) throw error;
+    setNewsItems((data ?? []) as AdminNewsItem[]);
+  }
+
+  async function refreshContactInfo() {
+    const keys = ["contact.address", "contact.phone", "contact.fax", "contact.email", "contact.heading"];
+    const { data, error } = await supabase.from("site_content").select("key,value").in("key", keys);
+    if (error) throw error;
+    const values = Object.fromEntries((data ?? []).map((item) => [item.key, item.value]));
+    setContactForm({
+      address: values["contact.address"] || college.address,
+      phone: values["contact.phone"] || college.phone,
+      fax: values["contact.fax"] || college.fax,
+      email: values["contact.email"] || college.email,
+      heading: values["contact.heading"] || "تواصل معنا",
+    });
+  }
+
   async function verifySession() {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
@@ -141,7 +260,7 @@ function AdminPage() {
       if (!live || !ok) return;
       setAuthenticated(true);
       try {
-        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshSchedules(), refreshLibrary()]);
+        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshSchedules(), refreshLibrary(), refreshScheduleLectures(), refreshNews(), refreshContactInfo()]);
       } catch (error) {
         console.error(error);
       }
@@ -180,6 +299,17 @@ function AdminPage() {
     };
   }, [authenticated, refreshComplaints]);
 
+  useEffect(() => {
+    if (!authenticated) return;
+    const channel = supabase
+      .channel("admin-news-management")
+      .on("postgres_changes", { event: "*", schema: "public", table: "news_items" }, () => {
+        void refreshNews().catch((error) => console.error("Admin news refresh failed", error));
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [authenticated]);
+
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -201,7 +331,7 @@ function AdminPage() {
       }
       setAuthenticated(true);
       setPasscode("");
-      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshSchedules(), refreshLibrary()]);
+      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshSchedules(), refreshLibrary(), refreshScheduleLectures(), refreshNews(), refreshContactInfo()]);
     } catch {
       setMessage("تعذر تسجيل الدخول حاليًا. حاول مرة أخرى.");
     } finally {
@@ -211,47 +341,60 @@ function AdminPage() {
 
   async function uploadVideo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || !label.trim() || !page.trim()) {
-      setMessage("أدخل اسم الكلمة أو الجملة والصفحة واختر ملف MP4.");
-      return;
-    }
-    if (!file.name.toLowerCase().endsWith(".mp4") || file.type !== "video/mp4") {
-      setMessage("يسمح برفع فيديو MP4 فقط.");
-      return;
-    }
-    if (file.size > 50 * 1024 * 1024) {
-      setMessage("الحد الأقصى لحجم الفيديو 50 ميجابايت.");
-      return;
-    }
+    if (!file || !label.trim() || !page.trim()) { setMessage("أدخل اسم الكلمة أو الجملة والصفحة واختر ملف MP4."); return; }
+    if (!file.name.toLowerCase().endsWith(".mp4") || file.type !== "video/mp4") { setMessage("يسمح برفع فيديو MP4 فقط."); return; }
+    if (file.size > 50 * 1024 * 1024) { setMessage("الحد الأقصى لحجم الفيديو 50 ميجابايت."); return; }
     setBusy(true);
     setMessage("");
-    const path = `admin/${crypto.randomUUID()}.mp4`;
+    const videoPath = `admin/${crypto.randomUUID()}.mp4`;
     const pageKey = page.trim().split("/").filter(Boolean).join("-") || "site";
     const videoKey = key.trim() || `${pageKey}:term:${crypto.randomUUID()}`;
+    let thumbnailPath: string | null = null;
+    let uploadedVideo = false;
+    let uploadedThumbnail = false;
     try {
-      const { error: uploadError } = await supabase.storage.from("sign-videos").upload(path, file, {
-        contentType: "video/mp4",
-        upsert: false,
-      });
+      const { data: previous } = await supabase.from("sign_videos").select("thumbnail_path").eq("key", videoKey).maybeSingle();
+      const { error: uploadError } = await supabase.storage.from("sign-videos").upload(videoPath, file, { contentType: "video/mp4", upsert: false });
       if (uploadError) throw uploadError;
+      uploadedVideo = true;
+
+      const thumbnailBlob = await createVideoThumbnail(file);
+      if (thumbnailBlob) {
+        const proposedThumbnail = `sign-thumbnails/${crypto.randomUUID()}.jpg`;
+        const { error: thumbnailError } = await supabase.storage.from("site-media").upload(proposedThumbnail, thumbnailBlob, { contentType: "image/jpeg", upsert: false });
+        if (!thumbnailError) {
+          thumbnailPath = proposedThumbnail;
+          uploadedThumbnail = true;
+        } else {
+          console.warn("Video thumbnail upload failed", thumbnailError);
+          thumbnailPath = previous?.thumbnail_path ?? null;
+        }
+      } else {
+        thumbnailPath = previous?.thumbnail_path ?? null;
+      }
+
       try {
-        await saveSignVideo({ data: { key: videoKey, label: label.trim(), page: page.trim(), video_path: path, file_name: file.name } });
+        await saveSignVideo({ data: {
+          key: videoKey, label: label.trim(), page: page.trim(),
+          video_path: videoPath, file_name: file.name, thumbnail_path: thumbnailPath,
+        } });
       } catch (error) {
-        await supabase.storage.from("sign-videos").remove([path]);
+        await supabase.storage.from("sign-videos").remove([videoPath]);
+        if (uploadedThumbnail && thumbnailPath) await supabase.storage.from("site-media").remove([thumbnailPath]);
         throw error;
       }
-      setMessage("تم حفظ الفيديو وربطه بالكلمة أو الجملة.");
+
+      setMessage("تم حفظ الفيديو وربطه بالكلمة أو الجملة مع الصورة المصغرة.");
       setKey("");
       setLabel("");
       setFile(null);
       await refreshVideos();
     } catch (error) {
       console.error("Sign video upload failed", error);
-      setMessage("فشل رفع الفيديو أو حفظ بياناته. تحقق من صلاحيات التخزين والاتصال.");
-    } finally {
-      setBusy(false);
-    }
+      setMessage("فشل رفع الفيديو أو حفظ بياناته. لم يتم حذف الفيديو السابق.");
+    } finally { setBusy(false); }
   }
+
 
   async function uploadScheduleFile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -548,6 +691,74 @@ function AdminPage() {
             <p className="text-sm text-muted-foreground md:col-span-2">سيظهر اسم الكلمة أو الجملة أسفل بطاقة الفيديو في صفحة «الطلاب الصم وضعاف السمع وطلاب الدمج» عندما تكون صفحة العرض /deaf-support.</p>
             <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الحفظ..." : "رفع وحفظ الفيديو"}</button>
           </form>
+          <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
+            <div>
+              <h2 className="text-xl font-bold text-foreground">إدارة جدول المحاضرات التفاعلي</h2>
+              <p className="mt-1 text-sm text-muted-foreground">أضف محاضرات النظري والعملي أو عدّلها واحذفها. تظهر التغييرات مباشرة في جدول الطلاب.</p>
+            </div>
+            <form onSubmit={saveLecture} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">القسم
+                <select value={lectureForm.dept_slug} onChange={(event) => setLectureForm((current) => ({ ...current, dept_slug: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  {departments.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className="space-y-2 text-sm text-foreground">الفرقة
+                <select value={lectureForm.year_index} onChange={(event) => setLectureForm((current) => ({ ...current, year_index: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  {years.map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
+                </select>
+              </label>
+              <label className="space-y-2 text-sm text-foreground">اليوم
+                <select value={lectureForm.day_of_week} onChange={(event) => setLectureForm((current) => ({ ...current, day_of_week: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  {["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"].map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
+                </select>
+              </label>
+              <label className="space-y-2 text-sm text-foreground">من الساعة
+                <input type="time" value={lectureForm.start_time} onChange={(event) => setLectureForm((current) => ({ ...current, start_time: event.target.value }))} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">إلى الساعة
+                <input type="time" value={lectureForm.end_time} onChange={(event) => setLectureForm((current) => ({ ...current, end_time: event.target.value }))} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">اسم المادة
+                <input value={lectureForm.subject_name} onChange={(event) => setLectureForm((current) => ({ ...current, subject_name: event.target.value }))} maxLength={200} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">نوع المحاضرة
+                <select value={lectureForm.lecture_type} onChange={(event) => setLectureForm((current) => ({ ...current, lecture_type: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+                  <option value="theoretical">نظري</option><option value="practical">عملي</option>
+                </select>
+              </label>
+              <label className="space-y-2 text-sm text-foreground">اسم الدكتور
+                <input value={lectureForm.instructor_name} onChange={(event) => setLectureForm((current) => ({ ...current, instructor_name: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">القاعة
+                <input value={lectureForm.room} onChange={(event) => setLectureForm((current) => ({ ...current, room: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">المكان
+                <input value={lectureForm.location} onChange={(event) => setLectureForm((current) => ({ ...current, location: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
+                <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الحفظ..." : lectureEditId ? "حفظ التعديل" : "إضافة المحاضرة"}</button>
+                {lectureEditId && <button type="button" onClick={resetLectureForm} className="rounded-xl border border-border px-5 py-3 text-sm font-semibold text-foreground hover:bg-muted">إلغاء التعديل</button>}
+              </div>
+            </form>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2"><h3 className="font-bold text-foreground">المحاضرات المحفوظة</h3><span className="text-xs text-muted-foreground">{scheduleLectures.length} محاضرة</span></div>
+              {scheduleLectures.length === 0 ? <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">لا توجد محاضرات محفوظة بعد.</p> : scheduleLectures.map((item) => (
+                <article key={item.id} className={`grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-[minmax(0,1fr)_auto] ${item.lecture_type === "practical" ? "bg-rose-50" : "bg-emerald-50"}`}>
+                  <div>
+                    <p className="font-bold text-foreground">{item.subject_name} · {item.lecture_type === "practical" ? "عملي" : "نظري"}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{departments.find((dept) => dept.slug === item.dept_slug)?.name ?? item.dept_slug} · {years[item.year_index] ?? item.year_index} · {["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"][item.day_of_week]}</p>
+                    <p className="text-xs text-muted-foreground" dir="ltr">{item.start_time.slice(0,5)} – {item.end_time.slice(0,5)}</p>
+                    <p className="text-xs text-muted-foreground">{item.instructor_name || "بدون اسم دكتور"} · {item.room || "بدون قاعة"} · {item.location || "بدون مكان"}</p>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <button type="button" disabled={busy} onClick={() => editLecture(item)} className="rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50">تعديل</button>
+                    <button type="button" disabled={busy} onClick={() => void deleteLecture(item.id)} className="rounded-lg border border-destructive/40 bg-white px-3 py-2 text-xs font-semibold text-destructive disabled:opacity-50">حذف</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
             <h2 className="text-xl font-bold text-foreground">إدارة الجداول الدراسية والامتحانات</h2>
             <form onSubmit={uploadScheduleFile} className="grid gap-3 md:grid-cols-2">
@@ -615,6 +826,28 @@ function AdminPage() {
             </div>
           </section>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
+            <div><h2 className="text-xl font-bold text-foreground">إدارة بيانات التواصل</h2><p className="mt-1 text-sm text-muted-foreground">تعديل بيانات قسم «تواصل معنا» أسفل الموقع وحفظها في قاعدة البيانات.</p></div>
+            <form onSubmit={saveContactInfo} className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">عنوان الكلية
+                <input value={contactForm.address} onChange={(event) => setContactForm((current) => ({ ...current, address: event.target.value }))} required maxLength={300} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">رقم الهاتف
+                <input value={contactForm.phone} onChange={(event) => setContactForm((current) => ({ ...current, phone: event.target.value }))} required maxLength={80} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">رقم الفاكس
+                <input value={contactForm.fax} onChange={(event) => setContactForm((current) => ({ ...current, fax: event.target.value }))} maxLength={80} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">البريد الإلكتروني
+                <input type="email" value={contactForm.email} onChange={(event) => setContactForm((current) => ({ ...current, email: event.target.value }))} required maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">عنوان قسم التواصل
+                <input value={contactForm.heading} onChange={(event) => setContactForm((current) => ({ ...current, heading: event.target.value }))} required maxLength={100} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground sm:col-span-2 disabled:opacity-50">{busy ? "جارٍ الحفظ..." : "حفظ بيانات التواصل"}</button>
+            </form>
+          </section>
+
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
             <h2 className="text-xl font-bold text-foreground">معرض صور الكلية</h2>
             <form onSubmit={uploadGalleryImage} className="grid gap-3 md:grid-cols-2">
               <label className="space-y-2 text-sm text-foreground">الصورة الأصلية<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setGalleryFile(event.target.files?.[0] ?? null)} required className="block w-full text-sm" /></label>
@@ -635,6 +868,51 @@ function AdminPage() {
               ))}
             </div>
           </section>
+          <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
+            <div><h2 className="text-xl font-bold text-foreground">إدارة الأخبار والإعلانات</h2><p className="mt-1 text-sm text-muted-foreground">إضافة وتعديل ونشر أو إخفاء الأخبار والإعلانات. تبقى الأخبار الموجودة محفوظة.</p></div>
+            <form onSubmit={saveNews} className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">عنوان الخبر أو الإعلان
+                <input value={newsForm.title} onChange={(event) => setNewsForm((current) => ({ ...current, title: event.target.value }))} required maxLength={300} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">التصنيف
+                <input value={newsForm.tag} onChange={(event) => setNewsForm((current) => ({ ...current, tag: event.target.value }))} maxLength={100} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">تاريخ النشر
+                <input type="date" value={newsForm.published_on} onChange={(event) => setNewsForm((current) => ({ ...current, published_on: event.target.value }))} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">نص الخبر أو الإعلان
+                <textarea value={newsForm.body} onChange={(event) => setNewsForm((current) => ({ ...current, body: event.target.value }))} rows={5} maxLength={20000} required className="w-full rounded-lg border border-input bg-background p-3" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground sm:col-span-2">صورة الخبر (اختياري)
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setNewsImageFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" />
+                {newsForm.image_path && !newsImageFile && <span className="block text-xs text-muted-foreground">ستظل الصورة الحالية كما هي إن لم تختر صورة جديدة.</span>}
+              </label>
+              <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={newsForm.urgent} onChange={(event) => setNewsForm((current) => ({ ...current, urgent: event.target.checked }))} /> إعلان عاجل</label>
+              <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={newsForm.published} onChange={(event) => setNewsForm((current) => ({ ...current, published: event.target.checked }))} /> نشر الخبر فور الحفظ</label>
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الحفظ..." : newsEditId ? "حفظ تعديلات الخبر" : "إضافة الخبر أو الإعلان"}</button>
+                {newsEditId && <button type="button" onClick={resetNewsForm} className="rounded-xl border border-border px-5 py-3 text-sm font-semibold text-foreground hover:bg-muted">إلغاء التعديل</button>}
+              </div>
+            </form>
+            <div className="space-y-3">
+              <h3 className="font-bold text-foreground">الأخبار المسجلة ({newsItems.length})</h3>
+              {newsItems.map((item) => (
+                <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
+                  <div className="min-w-0">
+                    <p className="font-bold text-foreground">{item.title}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{item.tag} · {new Date(item.published_on).toLocaleDateString("ar-EG")}</p>
+                    <span className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${item.published ? "bg-emerald-100 text-emerald-900" : "bg-muted text-muted-foreground"}`}>{item.published ? "منشور" : "مخفي"}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={busy} onClick={() => editNews(item)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50">تعديل</button>
+                    <button type="button" disabled={busy} onClick={() => void toggleNewsPublished(item)} className="rounded-lg bg-secondary px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50">{item.published ? "إخفاء" : "نشر"}</button>
+                    <button type="button" disabled={busy} onClick={() => void deleteNewsItem(item.id)} className="rounded-lg border border-destructive/40 px-3 py-2 text-xs font-semibold text-destructive disabled:opacity-50">حذف</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
           <section className="space-y-4">
             <h2 className="text-xl font-bold text-foreground">الشكاوى والاقتراحات</h2>
             {complaints.length === 0 ? <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد رسائل واردة.</p> : complaints.map((item) => (
