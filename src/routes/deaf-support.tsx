@@ -15,6 +15,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHero, SectionTitle } from "@/components/site/PageHero";
 import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { college, signTerms } from "@/lib/site-data";
+import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
+import { mediaUrl } from "@/lib/media";
 
 export const Route = createFileRoute("/deaf-support")({
   head: () => ({
@@ -104,34 +106,59 @@ function AdmissionRights() {
 }
 
 function SignVideos() {
+  const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
+  const [active, setActive] = useState<SignVideoRow | null>(null);
   const vids = [
-    { t: "التعريف بالكلية", img: newImg },
-    { t: "خطوات التسجيل", img: eduImg },
-    { t: "كيف أقرأ الجدول؟", img: libraryImg },
-    { t: "إعلانات الامتحانات", img: techImg },
+    { t: "التعريف بالكلية", img: newImg, key: "deaf-support:sign-card:0" },
+    { t: "خطوات التسجيل", img: eduImg, key: "deaf-support:sign-card:1" },
+    { t: "كيف أقرأ الجدول؟", img: libraryImg, key: "deaf-support:sign-card:2" },
+    { t: "إعلانات الامتحانات", img: techImg, key: "deaf-support:sign-card:3" },
   ];
+  useEffect(() => {
+    let cancelled = false;
+    getPublicSiteData().then((data) => { if (!cancelled) setVideos(data.videos); })
+      .catch((error) => console.error("تعذر تحميل فيديوهات لغة الإشارة", error));
+    return () => { cancelled = true; };
+  }, []);
   return (
-    <section className="mx-auto max-w-7xl px-4 py-20">
-      <SectionTitle eyebrow="لغة الإشارة المصرية" title="فيديوهات تعليمية وإعلانات مترجمة" subtitle="تُضاف الفيديوهات المعتمدة المسجلة بواسطة مترجمي لغة الإشارة من لوحة الإدارة." />
-      <Stagger className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {vids.map((v) => (
-          <StaggerItem key={v.t}>
-            <button
-              onClick={() => toast("سيتوفر هذا الفيديو بلغة الإشارة فور اعتماده من الكلية")}
-              className="group relative block aspect-[3/4] w-full overflow-hidden rounded-3xl text-right shadow-soft"
-            >
-              <img src={v.img} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
-              <div className="absolute inset-0 bg-card-overlay" />
-              <span className="absolute inset-0 m-auto grid size-16 place-items-center rounded-full bg-gold/90 text-gold-foreground transition-transform duration-500 group-hover:scale-125">
-                <Play className="size-7 fill-current" />
-              </span>
-              <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-primary"><Video className="size-3.5" /> قريباً</span>
-              <span className="absolute bottom-0 p-5 text-lg font-bold text-primary-foreground">{v.t}</span>
-            </button>
-          </StaggerItem>
-        ))}
-      </Stagger>
-    </section>
+    <>
+      <section className="mx-auto max-w-7xl px-4 py-20">
+        <SectionTitle eyebrow="لغة الإشارة المصرية" title="فيديوهات تعليمية وإعلانات مترجمة" subtitle="تُعرض الفيديوهات المعتمدة فقط، ويمكن إضافة فيديو مستقل لكل موضوع من لوحة الإدارة." />
+        <Stagger className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {vids.map((v) => {
+            const video = videos[v.key];
+            return (
+              <StaggerItem key={v.key}>
+                <article className="group relative block aspect-[3/4] w-full overflow-hidden rounded-3xl text-right shadow-soft">
+                  <img src={v.img} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                  <div className="absolute inset-0 bg-card-overlay" />
+                  {video?.video_path ? (
+                    <button type="button" onClick={() => setActive(video)} aria-label={`تشغيل فيديو ${v.t} بلغة الإشارة`} className="absolute inset-0 z-10 grid place-items-center">
+                      <span className="grid size-16 place-items-center rounded-full bg-gold/90 text-gold-foreground"><Play className="size-7 fill-current" /></span>
+                    </button>
+                  ) : (
+                    <span className="absolute right-3 top-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold text-primary">فيديو لغة الإشارة غير متوفر حاليًا</span>
+                  )}
+                  <h3 className="absolute bottom-0 z-20 p-5 text-lg font-bold text-primary-foreground">{v.t}</h3>
+                </article>
+              </StaggerItem>
+            );
+          })}
+        </Stagger>
+      </section>
+      {active?.video_path && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 sm:p-6" onClick={() => setActive(null)}>
+          <section role="dialog" aria-modal="true" aria-label={`فيديو ${active.label}`} className="w-full max-w-3xl rounded-2xl bg-background p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="font-bold text-foreground">{active.label}</h2>
+              <button type="button" onClick={() => setActive(null)} aria-label="إغلاق" className="rounded-lg px-3 py-2 hover:bg-muted">✕</button>
+            </div>
+            <video src={mediaUrl("sign-videos", active.video_path)} controls autoPlay playsInline preload="metadata" className="max-h-[70vh] w-full rounded-xl bg-black" />
+            <a href={mediaUrl("sign-videos", active.video_path, { download: active.file_name || "sign-language.mp4" })} className="mt-3 inline-flex rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">تنزيل الفيديو</a>
+          </section>
+        </div>
+      )}
+    </>
   );
 }
 
