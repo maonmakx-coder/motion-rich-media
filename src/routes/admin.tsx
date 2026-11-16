@@ -56,7 +56,7 @@ function AdminPage() {
   async function verifySession() {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
-    if (!user) return false;
+    if (!user || user.email?.toLowerCase() !== "admin@edusp-portal.app") return false;
     const { data: isAdmin, error } = await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" });
     return !error && Boolean(isAdmin);
   }
