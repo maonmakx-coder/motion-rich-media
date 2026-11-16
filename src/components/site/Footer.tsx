@@ -35,7 +35,8 @@ export function Footer() {
     const channel = supabase
       .channel("footer-contact-information")
       .on("postgres_changes", { event: "*", schema: "public", table: "site_content" }, (payload) => {
-        const row = (payload.new ?? payload.old) as { key?: string };
+        const source = payload.eventType === "DELETE" ? payload.old : payload.new;
+        const row = source as { key?: string };
         if (row.key?.startsWith("contact.")) void loadContact();
       })
       .subscribe();
