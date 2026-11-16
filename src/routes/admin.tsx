@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminLogin, deleteSignVideo, saveSignVideo } from "@/lib/admin.functions";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -85,11 +85,11 @@ function AdminPage() {
     setVideos(data.videos);
   }
 
-  async function refreshComplaints() {
+  const refreshComplaints = useCallback(async () => {
     const { data, error } = await supabase.from("complaints").select("id,user_id,kind,subject,details,attachments,status,admin_reply,created_at").order("created_at", { ascending: false });
     if (error) throw error;
     setComplaints((data ?? []) as AdminComplaint[]);
-  }
+  }, []);
 
   async function refreshGallery() {
     const { data, error } = await supabase.from("gallery_images").select("id,image_path,caption,category,sort_order").order("sort_order", { ascending: true });
@@ -172,7 +172,7 @@ function AdminPage() {
       window.clearInterval(pollId);
       void supabase.removeChannel(channel);
     };
-  }, [authenticated]);
+  }, [authenticated, refreshComplaints]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -203,7 +203,7 @@ function AdminPage() {
     }
   }
 
-  async function uploadVideo(event: React.FormEvent<HTMLFormElement>) {
+  async function uploadVideo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file || !key.trim() || !label.trim() || !page.trim()) {
       setMessage("أكمل مفتاح الفيديو والعنوان والصفحة واختر ملف MP4.");
