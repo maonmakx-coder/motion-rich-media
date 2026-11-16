@@ -153,9 +153,13 @@ function StudentPage() {
       }
     };
 
-    const query = new URLSearchParams(window.location.search);
-    const oauthError = query.get("error_description") || query.get("error");
+    const oauthParams = new URLSearchParams(window.location.search);
+    new URLSearchParams(window.location.hash.replace(/^#/, "")).forEach((value, key) => {
+      if (!oauthParams.has(key)) oauthParams.set(key, value);
+    });
+    const oauthError = oauthParams.get("error_description") || oauthParams.get("error");
     if (oauthError) {
+      console.error("Student OAuth callback returned an error", oauthError);
       setMessage("لم يكتمل تسجيل الدخول عبر مزود الحساب. تأكد من إعداد المزود وعنوان إعادة التوجيه ثم حاول مجددًا.");
       window.history.replaceState({}, document.title, window.location.pathname);
     }
@@ -257,6 +261,7 @@ function StudentPage() {
         options: {
           redirectTo: `${window.location.origin}/student`,
           scopes: provider === "azure" ? "email" : "openid email profile",
+          queryParams: { prompt: "select_account" },
         },
       });
       if (error) throw error;
