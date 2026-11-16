@@ -834,7 +834,7 @@ function AdminPage() {
     }
   }
 
-  async function saveTextOverride(event: FormEvent<HTMLFormElement>) {  async function saveTextOverride(event: FormEvent<HTMLFormElement>) {
+  async function saveTextOverride(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!contentKey.trim() || !contentValue.trim()) { setMessage("أدخل مفتاح النص والنص الجديد."); return; }
     setBusy(true);
