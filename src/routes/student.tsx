@@ -98,7 +98,7 @@ function StudentPage() {
     setItems((data ?? []) as Complaint[]);
   }, []);
 
-  const ensureStudentProfile = useCallback(async (signedInUser: AuthUser) => {
+  const ensureStudentProfile = useCallback(async (signedInUser: AuthUser, overrides: Partial<StudentProfile> = {}) => {
     const signedInEmail = (signedInUser.email ?? "").trim().toLowerCase();
     if (signedInEmail === "admin@edusp-portal.app") {
       await supabase.auth.signOut({ scope: "local" });
@@ -117,13 +117,15 @@ function StudentPage() {
 
     const metadata = signedInUser.user_metadata ?? {};
     const metadataName = String(metadata["full_name"] ?? metadata["name"] ?? "").trim();
-    const fullName = existing?.full_name || metadataName || signedInEmail.split("@")[0] || "طالب";
+    const fullName = overrides.full_name?.trim() || existing?.full_name || metadataName || signedInEmail.split("@")[0] || "طالب";
+    const department = overrides.department || existing?.department || "";
+    const studyYear = overrides.study_year || existing?.study_year || "";
     const { error: saveError } = await supabase.from("profiles").upsert({
       id: signedInUser.id,
       full_name: fullName,
       email: signedInEmail,
-      department: existing?.department ?? null,
-      study_year: existing?.study_year ?? null,
+      department: department || null,
+      study_year: studyYear || null,
     }, { onConflict: "id" });
     if (saveError) throw saveError;
 
@@ -131,8 +133,8 @@ function StudentPage() {
     setProfile({
       full_name: fullName,
       email: signedInEmail,
-      department: existing?.department ?? "",
-      study_year: existing?.study_year ?? "",
+      department,
+      study_year: studyYear,
     });
     await loadComplaints();
   }, [loadComplaints]);
@@ -211,8 +213,11 @@ function StudentPage() {
           setMessage("تم إنشاء الحساب. افتح رسالة تأكيد البريد الإلكتروني ثم سجّل الدخول.");
           return;
         }
-        await ensureStudentProfile(data.user as AuthUser);
-        if (profile.department || profile.study_year) await saveStudentProfile();
+        await ensureStudentProfile(data.user as AuthUser, {
+          full_name: profile.full_name.trim(),
+          department: profile.department,
+          study_year: profile.study_year,
+        });
         setMessage("تم إنشاء حساب الطالب وتسجيل الدخول.");
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
