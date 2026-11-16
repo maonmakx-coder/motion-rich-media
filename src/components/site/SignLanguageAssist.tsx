@@ -69,7 +69,7 @@ export function SignLanguageAssist() {
         }
 
         if (element.parentElement?.closest(SEMANTIC_TEXT_BLOCKS)) return false;
-        return (element.textContent ?? "").replace(/\\s+/g, " ").trim().length > 0;
+        return (element.textContent ?? "").replace(/\s+/g, " ").trim().length > 0;
       });
 
       blocks.forEach((element, index) => {
