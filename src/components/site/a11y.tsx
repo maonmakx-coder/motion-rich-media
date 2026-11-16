@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { MotionConfig } from "motion/react";
 
 type A11y = {
   scale: number;
@@ -28,6 +29,11 @@ export function A11yProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!calm) return;
+    document.querySelectorAll("video").forEach((video) => video.pause());
+  }, [calm]);
+
+  useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--font-scale", String(scale));
     root.classList.toggle("hc", contrast);
@@ -46,7 +52,9 @@ export function A11yProvider({ children }: { children: ReactNode }) {
         toggleCalm: () => setCalm((v) => !v),
       }}
     >
-      {children}
+      <MotionConfig reducedMotion={calm ? "always" : "never"} transition={calm ? { duration: 0 } : undefined}>
+        {children}
+      </MotionConfig>
     </Ctx.Provider>
   );
 }
