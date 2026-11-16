@@ -17,6 +17,7 @@ import { Route as DeafSupportRouteImport } from './routes/deaf-support'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as NewsRouteImport } from './routes/news'
+import { Route as NewsNewsIdRouteImport } from './routes/news.$newsId'
 import { Route as SchedulesRouteImport } from './routes/schedules'
 import { Route as DepartmentsIndexRouteImport } from './routes/departments.index'
 import { Route as DepartmentsSlugRouteImport } from './routes/departments.$slug'
@@ -62,6 +63,11 @@ const NewsRoute = NewsRouteImport.update({
   path: '/news',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NewsNewsIdRoute = NewsNewsIdRouteImport.update({
+  id: '/news/$newsId',
+  path: '/news/$newsId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SchedulesRoute = SchedulesRouteImport.update({
   id: '/schedules',
   path: '/schedules',
@@ -92,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/guide': typeof GuideRoute
   '/library': typeof LibraryRoute
   '/news': typeof NewsRoute
+  '/news/$newsId': typeof NewsNewsIdRoute
   '/schedules': typeof SchedulesRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
@@ -106,6 +113,7 @@ export interface FileRoutesByTo {
   '/guide': typeof GuideRoute
   '/library': typeof LibraryRoute
   '/news': typeof NewsRoute
+  '/news/$newsId': typeof NewsNewsIdRoute
   '/schedules': typeof SchedulesRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments': typeof DepartmentsIndexRoute
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/guide': typeof GuideRoute
   '/library': typeof LibraryRoute
   '/news': typeof NewsRoute
+  '/news/$newsId': typeof NewsNewsIdRoute
   '/schedules': typeof SchedulesRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
@@ -137,6 +146,7 @@ export interface FileRouteTypes {
     | '/guide'
     | '/library'
     | '/news'
+    | '/news/$newsId'
     | '/schedules'
     | '/departments/$slug'
     | '/departments/'
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
     | '/guide'
     | '/library'
     | '/news'
+    | '/news/$newsId'
     | '/schedules'
     | '/departments/$slug'
     | '/departments'
@@ -165,6 +176,7 @@ export interface FileRouteTypes {
     | '/guide'
     | '/library'
     | '/news'
+    | '/news/$newsId'
     | '/schedules'
     | '/departments/$slug'
     | '/departments/'
@@ -180,6 +192,7 @@ export interface RootRouteChildren {
   GuideRoute: typeof GuideRoute
   LibraryRoute: typeof LibraryRoute
   NewsRoute: typeof NewsRoute
+  NewsNewsIdRoute: typeof NewsNewsIdRoute
   SchedulesRoute: typeof SchedulesRoute
   DepartmentsSlugRoute: typeof DepartmentsSlugRoute
   DepartmentsIndexRoute: typeof DepartmentsIndexRoute
@@ -244,6 +257,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NewsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/news/$newsId': {
+      id: '/news/$newsId'
+      path: '/news/$newsId'
+      fullPath: '/news/$newsId'
+      preLoaderRoute: typeof NewsNewsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/schedules': {
       id: '/schedules'
       path: '/schedules'
@@ -284,6 +304,7 @@ const rootRouteChildren: RootRouteChildren = {
   GuideRoute: GuideRoute,
   LibraryRoute: LibraryRoute,
   NewsRoute: NewsRoute,
+  NewsNewsIdRoute: NewsNewsIdRoute,
   SchedulesRoute: SchedulesRoute,
   DepartmentsSlugRoute: DepartmentsSlugRoute,
   DepartmentsIndexRoute: DepartmentsIndexRoute,
