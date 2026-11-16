@@ -147,11 +147,12 @@ function SignVideos() {
     <>
       <section className="mx-auto max-w-7xl px-4 py-20">
         <SectionTitle
-          eyebrow="الطلاب الصم وضعاف السمع وطلاب الدمج"
-          title="فيديوهات لغة الإشارة"
-          subtitle="شاهد شرح الكلمات والجمل والإعلانات بلغة الإشارة. تُضاف الفيديوهات وتحفظ من إدارة الموقع، بينما يقتصر دور الزوار والطلاب على المشاهدة."
+          eyebrow="فيديوهات مترجمة"
+          title="الطلاب الصم وضعاف السمع وطلاب الدمج"
+          subtitle="قسم خاص بفيديوهات لغة الإشارة لشرح الكلمات والجمل والإعلانات. تُضاف الفيديوهات وتحفظ من إدارة الموقع، بينما يقتصر دور الزوار والطلاب على المشاهدة."
         />
-        <div className="mt-10 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+        <h2 className="mt-10 text-2xl font-bold text-primary">فيديوهات لغة الإشارة</h2>
+        <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
           {slots.map((slot) => {
             const video = videos[slot.key];
             return (
