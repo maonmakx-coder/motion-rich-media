@@ -24,7 +24,7 @@ export function ContactInformationManager() {
     phone: college.phone,
     fax: college.fax,
     email: college.email,
-    title: "تواصل معنا",
+    title: "تواصل هنا",
   });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -43,7 +43,7 @@ export function ContactInformationManager() {
           phone: values.get(contactKeys.phone) ?? college.phone,
           fax: values.get(contactKeys.fax) ?? college.fax,
           email: values.get(contactKeys.email) ?? college.email,
-          title: values.get(contactKeys.title) ?? "تواصل معنا",
+          title: values.get(contactKeys.title) ?? "تواصل هنا",
         });
       });
     return () => {
