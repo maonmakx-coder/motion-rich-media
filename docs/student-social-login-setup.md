@@ -6,11 +6,16 @@
 
 `https://qlmtzfazxtrayeukireu.supabase.co/auth/v1/callback`
 
-بعد تفعيل المزودين، أضف عنوان الموقع المنشور مع المسار `/student` إلى قائمة Redirect URLs في:
+بعد تفعيل المزودين، أضف عناوين العودة الفعلية إلى قائمة Redirect URLs في:
 
 Supabase Dashboard → Authentication → URL Configuration
 
-ويجب أن يكون عنوان الموقع الأساسي مضبوطًا في Site URL. لا تضف أسرار OAuth إلى ملفات المشروع أو متغيرات الواجهة العامة.
+أضف على الأقل:
+- `https://YOUR-PRODUCTION-DOMAIN/student`
+- `http://localhost:3000/student` عند التطوير المحلي على المنفذ 3000.
+- كل عنوان Preview فعلي ينتهي بـ `/student` تستخدمه بيئة النشر.
+
+اجعل Site URL هو عنوان الموقع الإنتاجي الأساسي. يجب أن يطابق كل عنوان يمرر إلى `redirectTo` أحد العناوين المسموح بها. لا تضف أسرار OAuth إلى ملفات المشروع أو متغيرات الواجهة العامة.
 
 ## Google
 
