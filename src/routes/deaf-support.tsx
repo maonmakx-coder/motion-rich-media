@@ -171,12 +171,31 @@ function SignVideos() {
                     aria-label={`مشاهدة ${video.label || "فيديو لغة الإشارة"}`}
                     className="relative block aspect-video w-full overflow-hidden bg-muted focus-visible:outline focus-visible:outline-4 focus-visible:outline-gold"
                   >
-                    <img
-                      src={thumbnail}
-                      alt={video.label || "صورة مصغرة لفيديو لغة الإشارة"}
-                      loading="lazy"
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                    />
+                    {video.thumbnail_path ? (
+                      <img
+                        src={thumbnail}
+                        alt={video.label || "صورة مصغرة لفيديو لغة الإشارة"}
+                        loading="lazy"
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <video
+                        src={mediaUrl("sign-videos", video.video_path!)}
+                        poster={fallbackImage}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        aria-label={`لقطة من فيديو ${video.label || "لغة الإشارة"}`}
+                        onLoadedMetadata={(event) => {
+                          const duration = event.currentTarget.duration;
+                          if (Number.isFinite(duration) && duration > 0.4) {
+                            event.currentTarget.currentTime = Math.min(1, duration / 4);
+                          }
+                        }}
+                        onSeeked={(event) => event.currentTarget.pause()}
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                    )}
                     <span className="absolute inset-0 bg-black/10 transition-colors group-hover:bg-black/20" />
                     <span className="absolute inset-0 grid place-items-center">
                       <span className="grid size-16 place-items-center rounded-full border-2 border-white bg-gold text-gold-foreground shadow-xl transition-transform group-hover:scale-110">
