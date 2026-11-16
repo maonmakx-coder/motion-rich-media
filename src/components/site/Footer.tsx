@@ -20,7 +20,7 @@ export function Footer() {
     phone: college.phone,
     fax: college.fax,
     email: college.email,
-    title: "تواصل معنا",
+    title: "تواصل هنا",
   });
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function Footer() {
           phone: values.get("contact_phone") ?? college.phone,
           fax: values.get("contact_fax") ?? college.fax,
           email: values.get("contact_email") ?? college.email,
-          title: values.get("contact_title") ?? "تواصل معنا",
+          title: values.get("contact_title") ?? "تواصل هنا",
         });
       });
     const channel = supabase
@@ -57,7 +57,7 @@ export function Footer() {
                 phone: values.get("contact_phone") ?? college.phone,
                 fax: values.get("contact_fax") ?? college.fax,
                 email: values.get("contact_email") ?? college.email,
-                title: values.get("contact_title") ?? "تواصل معنا",
+                title: values.get("contact_title") ?? "تواصل هنا",
               });
             });
         }
