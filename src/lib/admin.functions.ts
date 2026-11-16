@@ -90,8 +90,12 @@ export const deleteUserAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ userId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
-    if (!isAdmin) throw new Error("Forbidden");
+    const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
+    const { data: isAdmin, error: roleError } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId,
+      _role: "admin",
+    });
+    if (email !== ADMIN_EMAIL || roleError || !isAdmin) throw new Error("Forbidden");
     if (data.userId === context.userId) throw new Error("لا يمكنك حذف حسابك الحالي");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
@@ -111,11 +115,12 @@ export const saveSignVideo = createServerFn({ method: "POST" })
     file_name: z.string().trim().min(1).max(255),
   }).parse(d))
   .handler(async ({ data, context }) => {
+    const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
     const { data: isAdmin, error: roleError } = await context.supabase.rpc("has_role", {
       _user_id: context.userId,
       _role: "admin",
     });
-    if (roleError || !isAdmin) throw new Error("Forbidden");
+    if (email !== ADMIN_EMAIL || roleError || !isAdmin) throw new Error("Forbidden");
     if (!data.file_name.toLowerCase().endsWith(".mp4")) throw new Error("يجب رفع فيديو بصيغة MP4");
     const { data: previous } = await context.supabase.from("sign_videos").select("video_path").eq("key", data.key).maybeSingle();
     const { error } = await context.supabase.from("sign_videos").upsert(data, { onConflict: "key" });
@@ -130,11 +135,12 @@ export const deleteSignVideo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ key: z.string().trim().min(1).max(300) }).parse(d))
   .handler(async ({ data, context }) => {
+    const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
     const { data: isAdmin, error: roleError } = await context.supabase.rpc("has_role", {
       _user_id: context.userId,
       _role: "admin",
     });
-    if (roleError || !isAdmin) throw new Error("Forbidden");
+    if (email !== ADMIN_EMAIL || roleError || !isAdmin) throw new Error("Forbidden");
     const { data: row, error: readError } = await context.supabase
       .from("sign_videos").select("video_path").eq("key", data.key).maybeSingle();
     if (readError) throw new Error("تعذر قراءة بيانات الفيديو");
