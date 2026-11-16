@@ -3,7 +3,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
 
-const TEXT_BLOCKS = "h1,h2,h3,h4,h5,h6,p,li,dt,dd,blockquote,figcaption,th,td,label";
+const TEXT_BLOCKS = "h1,h2,h3,h4,h5,h6,p,li,dt,dd,blockquote,figcaption,th,td";
 
 function makeVideoKey(path: string, tag: string, index: number) {
   return `${path}:${tag.toLowerCase()}:${index}`;
@@ -62,7 +62,7 @@ export function SignLanguageAssist() {
     return () => {
       root.querySelectorAll("[data-sign-language-action]").forEach((button) => button.remove());
     };
-  }, [pathname]);
+  }, [pathname, content]);
 
   const activeVideo = activeKey ? videos[activeKey] : undefined;
   const videoUrl = activeVideo?.video_path ? mediaUrl("sign-videos", activeVideo.video_path) : null;
