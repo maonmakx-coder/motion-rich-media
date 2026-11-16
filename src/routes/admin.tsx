@@ -39,7 +39,7 @@ type NewsDraft = {
 
 async function captureVideoThumbnail(source: File | string): Promise<Blob> {
   const isObjectUrl = typeof source !== "string";
-  const objectUrl = isObjectUrl ? URL.createObjectURL(source) : source;
+  const objectUrl = typeof source === "string" ? source : URL.createObjectURL(source);
   const video = document.createElement("video");
   video.preload = "auto";
   video.muted = true;
