@@ -672,12 +672,12 @@ function StudentPage() {
                     ) : (
                       <button
                         type="button"
-                        disabled={busy || providerMode(provider) !== "supabase"}
+                        disabled={busy || !providerAvailable(provider)}
                         onClick={() => linkProvider(provider)}
                         className="rounded-lg border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted disabled:opacity-50"
-                        title={providerMode(provider) === "lovable" ? "يُربط تلقائيًا عند الدخول بنفس البريد" : undefined}
+                        title={!providerAvailable(provider) ? `يتطلب تفعيل ${PROVIDER_LABEL[provider]} في Supabase Auth` : undefined}
                       >
-                        {providerMode(provider) === "supabase" ? "ربط بحسابي" : providerMode(provider) === "lovable" ? "يُربط عند الدخول بنفس البريد" : "غير مفعّل"}
+                        {providerAvailable(provider) ? "ربط بحسابي" : providerSettingsError ? "تعذر التحقق" : "غير مفعّل"}
                       </button>
                     )}
                   </li>
