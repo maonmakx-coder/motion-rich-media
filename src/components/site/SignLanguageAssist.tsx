@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Hand, X } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
@@ -19,6 +20,26 @@ export function SignLanguageAssist() {
   const [content, setContent] = useState<Record<string, { kind: string; value: string }>>({});
   const [open, setOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // The panel is rendered inside the page (end of <main>), never over it.
+  const [host, setHost] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const main = document.getElementById("main");
+    if (!main) return;
+    const container = document.createElement("div");
+    container.dataset["signLanguagePanel"] = "";
+    main.appendChild(container);
+    setHost(container);
+    return () => {
+      container.remove();
+      setHost(null);
+    };
+  }, [open, pathname]);
+
+  useEffect(() => {
+    if (host && typeof host.scrollIntoView === "function") host.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [host]);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,31 +161,22 @@ export function SignLanguageAssist() {
         type="button"
         onClick={() => {
           setSelectedKey(null);
-          setOpen(true);
+          setOpen((value) => !value);
         }}
-        aria-haspopup="dialog"
         aria-expanded={open}
+        aria-controls={open ? "sign-language-panel" : undefined}
         className="fixed bottom-5 left-5 z-[70] inline-flex items-center gap-2 rounded-full border border-gold/70 bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-xl ring-1 ring-gold/20 transition hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
       >
         <Hand className="size-5" aria-hidden="true" />
         <span>لغة الإشارة</span>
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 sm:p-6"
-          role="presentation"
-          onClick={() => {
-            setOpen(false);
-            setSelectedKey(null);
-          }}
-        >
+      {open && host && createPortal(
+        <div className="mx-auto w-full max-w-5xl px-4 pb-24 pt-8" dir="rtl">
           <section
-            role="dialog"
-            aria-modal="true"
+            id="sign-language-panel"
             aria-labelledby="sign-language-title"
-            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-background p-4 shadow-2xl sm:p-6"
-            onClick={(event) => event.stopPropagation()}
+            className="w-full rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-6"
           >
             <div className="mb-5 flex items-center justify-between gap-3">
               <div>
@@ -182,7 +194,7 @@ export function SignLanguageAssist() {
                   setSelectedKey(null);
                 }}
                 className="grid size-10 shrink-0 place-items-center rounded-full text-foreground transition hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                aria-label="إغلاق نافذة لغة الإشارة"
+                aria-label="إغلاق فيديوهات لغة الإشارة"
               >
                 <X className="size-5" />
               </button>
@@ -209,7 +221,7 @@ export function SignLanguageAssist() {
                   autoPlay
                   playsInline
                   preload="metadata"
-                  className="max-h-[60vh] w-full rounded-xl bg-black"
+                  className="aspect-video max-h-[60vh] w-full rounded-xl bg-black"
                 >
                   عذرًا، متصفحك لا يدعم تشغيل الفيديو.
                 </video>
@@ -245,18 +257,14 @@ export function SignLanguageAssist() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-xl border border-dashed border-border bg-muted/50 p-8 text-center">
-                <Hand className="mx-auto size-9 text-primary" aria-hidden="true" />
-                <p className="mt-3 font-semibold text-foreground">
-                  لا توجد فيديوهات لغة إشارة مضافة لهذه الصفحة حتى الآن
-                </p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  ستظهر الفيديوهات هنا بعد أن تضيف الإدارة ملفات الشرح الخاصة بالصفحة.
-                </p>
-              </div>
+              <p role="status" className="flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
+                <Hand className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                لا توجد فيديوهات لغة إشارة مضافة لهذه الصفحة حتى الآن.
+              </p>
             )}
           </section>
-        </div>
+        </div>,
+        host,
       )}
     </>
   );
