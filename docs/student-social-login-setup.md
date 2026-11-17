@@ -1,57 +1,85 @@
 # إعداد تسجيل دخول الطلاب باستخدام Google وMicrosoft
 
-## رابط الرجوع الخاص بـ Supabase
+هذا المستند يوضح رابطين مختلفين يجب عدم الخلط بينهما:
 
-استخدم رابط callback التالي كما هو في كل من Google Cloud Console وMicrosoft Entra ID:
+1. **Google OAuth Callback:** يستقبل رد Google داخل Supabase.
+2. **Student Redirect URL:** يعيد الطالب من Supabase إلى صفحة حساب الطالب في الموقع.
+
+## 1. Google Cloud Console
+
+أنشئ OAuth Client من نوع **Web application** في Google Cloud Console.
+
+**Authorized JavaScript origins** (من دون مسار):
+`https://motion-rich-media.lovable.app`
+
+أضف أي نطاق إنتاج إضافي تستخدمه الكلية كـ Origin مستقل. وللتطوير المحلي فقط يمكن إضافة:
+`http://localhost:3000`
+
+**Authorized redirect URIs** (انسخ الرابط التالي كما هو، ولا تستبدله بمسار `/student`):
 
 `https://qlmtzfazxtrayeukireu.supabase.co/auth/v1/callback`
 
-بعد تفعيل المزودين، أضف عنوان الموقع المنشور مع المسار `/student` إلى قائمة Redirect URLs في:
+تأكد من أن Google OAuth Consent Screen يحتوي على نطاقات الملف الشخصي الأساسية التي يحتاجها تسجيل الدخول: `openid` و`email` و`profile`.
 
-Supabase Dashboard → Authentication → URL Configuration
+## 2. Supabase Dashboard — تفعيل Google
 
-ويجب أن يكون عنوان الموقع الأساسي مضبوطًا في Site URL. لا تضف أسرار OAuth إلى ملفات المشروع أو متغيرات الواجهة العامة.
+افتح المشروع `qlmtzfazxtrayeukireu` ثم:
 
-## Google
+**Authentication → Sign In / Providers → Google**
 
-1. أنشئ OAuth Client من نوع Web application في Google Cloud Console.
-2. أضف رابط Supabase Callback أعلاه ضمن Authorized redirect URIs.
-3. انسخ Client ID وClient Secret إلى:
-   Supabase Dashboard → Authentication → Sign In / Providers → Google.
-4. فعّل Google واحفظ الإعدادات.
+- فعّل Google.
+- أدخل **Client ID** و**Client Secret** الصادرين من Google Cloud Console.
+- احفظ الإعدادات.
 
-زر التطبيق يستخدم مزود Supabase الرسمي `google` ويطلب نطاقات `openid email profile`. تتم المصادقة على موقع Google؛ لا يدخل الطالب كلمة مرور Gmail داخل بوابة الكلية.
+لا تضع Client Secret في GitHub أو في ملفات الواجهة أو في أي متغير يبدأ بـ `VITE_`. يجب أن يبقى داخل إعدادات مزود المصادقة في Supabase.
 
-## Microsoft
+## 3. Supabase Dashboard — عناوين الرجوع للموقع
 
-1. افتح Microsoft Entra ID → App registrations → New registration.
-2. اختر أنواع الحسابات المناسبة لطلاب الكلية (حسابات شخصية و/أو مؤسسية حسب سياسة الكلية).
-3. أضف رابط Supabase Callback أعلاه كـ Web Redirect URI.
-4. من Certificates & secrets أنشئ Client Secret جديدًا. انسخ **قيمة السر** نفسها، وليس Secret ID.
-5. أدخل Client ID وقيمة Client Secret في:
-   Supabase Dashboard → Authentication → Sign In / Providers → Azure (Microsoft).
-6. فعّل Azure واحفظ الإعدادات. يمكن تحديد Tenant URL وفق نوع الحسابات المسموح بها.
+افتح:
 
-زر التطبيق يستخدم مزود Supabase `azure` ويطلب نطاق `email` حتى يستطيع Supabase Auth ربط الحساب بهوية بريدية.
+**Authentication → URL Configuration**
 
-## بعد الإعداد
+اضبط:
 
-- اختبر الدخول بحساب Google تجريبي.
-- اختبر الدخول بحساب Microsoft تجريبي.
-- اختبر إنشاء حساب جديد بالبريد وكلمة المرور، ثم الدخول والخروج.
-- تأكد من عودة كل تدفق إلى `/student` ومن إنشاء سجل `profiles` تلقائيًا عبر trigger الخاص بالمشروع.
-- لا تضع Client Secret أو أي رمز OAuth في المستودع أو في واجهة المتصفح.
+**Site URL**
+`https://motion-rich-media.lovable.app`
 
-## سلوك صفحة الطالب (`/student`)
+**Redirect URLs**
+أضف عنوان العودة الدقيق:
 
-- تقرأ الصفحة المزودات المفعّلة فعليًا من `https://qlmtzfazxtrayeukireu.supabase.co/auth/v1/settings` (بالمفتاح العام فقط).
-  - لا يظهر زر Google إلا إذا كان `external.google = true`، ولا يظهر زر Microsoft إلا إذا كان `external.azure = true`.
-  - عند الضغط يُعاد التحقق قبل التحويل، فلا تظهر رسالة Supabase الخام `Unsupported provider: provider is not enabled`.
-- بمجرد تفعيل المزود في Supabase يظهر الزر تلقائيًا دون أي تعديل في الكود.
-- يعود كل من Google وMicrosoft ورابط تأكيد البريد إلى `<عنوان الموقع>/student`، فيجب إضافة هذا الرابط لكل نطاق مستخدم إلى Redirect URLs، مثل:
-  - `https://<النطاق المنشور>/student`
-  - `https://*.lovable.app/**` لمعاينات Lovable إن لزم
-  - `http://localhost:8080/**` للتطوير المحلي
-- ربط الطالب ببياناته: الملف في `public.profiles` مرتبط بمعرّف المستخدم.
-  - يربط Supabase دخول Google أو Microsoft بنفس البريد المؤكد بالمستخدم نفسه (Automatic identity linking)، فيظهر للطالب القسم والفرقة المحفوظان.
-  - القسم والفرقة المدخلان عند التسجيل يُحفظان في بيانات المستخدم ويُنقلان إلى الملف عند أول دخول بعد تأكيد البريد، دون استبدال أي بيانات موجودة.
+`https://motion-rich-media.lovable.app/student`
+
+إن كنت تستخدم معاينات Lovable، أضف فقط عناوين المعاينة التي تعتمدها، مثل:
+- `https://*.lovable.app/**`
+- `https://*.lovableproject.com/**`
+
+وللتطوير المحلي:
+- `http://localhost:3000/student`
+
+الكود يرسل عنوان العودة بحسب النطاق الذي فتح منه الطالب:
+`window.location.origin + "/student"`
+ولذلك يجب أن يكون هذا العنوان مسموحًا في Supabase URL Configuration لكل بيئة مستخدمة.
+
+## 4. Microsoft
+
+لا يتطلب هذا الإصلاح تغيير تدفق Microsoft. يظل زر Microsoft يستخدم مزود Supabase باسم `azure`، مع نفس Supabase Callback:
+
+`https://qlmtzfazxtrayeukireu.supabase.co/auth/v1/callback`
+
+احتفظ بإعدادات Microsoft Entra ID وClient ID وClient Secret الحالية كما هي.
+
+## 5. سلوك بوابة الطالب والاختبار
+
+- Google يستخدم مزود Supabase الرسمي `google`، ويعود إلى `/student`.
+- Microsoft يظل يستخدم `azure` ويعود إلى `/student`.
+- تسجيل الدخول بالبريد الإلكتروني وكلمة المرور وإنشاء الحساب لا يتغيران.
+- بعد عودة OAuth، تتحقق صفحة الطالب من الجلسة وبريد الحساب وملف الطالب قبل عرض بياناته.
+
+بعد حفظ الإعدادات، اختبر من متصفح كمبيوتر ومن هاتف:
+1. افتح `https://motion-rich-media.lovable.app/student`.
+2. اضغط تسجيل الدخول باستخدام Google واختر حساب اختبار مصرحًا له.
+3. وافق على شاشة Google، ثم تحقق من العودة إلى `/student` وظهور منطقة حساب الطالب.
+4. كرر الاختبار باستخدام Microsoft.
+5. سجّل الخروج ثم اختبر البريد الإلكتروني وكلمة المرور.
+
+نجاح فحوصات الكود وحده لا يثبت نجاح OAuth الخارجي؛ يجب أن تكون بيانات Google صحيحة والمزود مفعّلًا في Supabase، ثم إكمال تجربة Google فعلية.
