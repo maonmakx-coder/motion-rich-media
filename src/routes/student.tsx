@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session, UserIdentity } from "@supabase/supabase-js";
-import { createLovableAuth } from "@lovable.dev/cloud-auth-js";
 import { supabase } from "@/integrations/supabase/client";
 import { departments, years } from "@/lib/site-data";
 import {
@@ -9,8 +8,7 @@ import {
   emailAuthErrorMessage,
   getAuthProviderSettings,
   NO_AUTH_PROVIDERS,
-  LOVABLE_PROVIDER,
-  lovableBrokerAvailable,
+  oauthAuthErrorMessage,
   readAuthRedirectError,
   readHashSessionTokens,
   type AuthProviderSettings,
@@ -109,20 +107,15 @@ function StudentPage() {
   const [items, setItems] = useState<Complaint[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  // null while the enabled providers are being checked: no social buttons are
-  // rendered until Supabase confirms the provider is really enabled.
+  // The social buttons are enabled only after Supabase confirms that provider is active.
   const [providers, setProviders] = useState<AuthProviderSettings | null>(null);
+  const [providerSettingsError, setProviderSettingsError] = useState(false);
   const [identities, setIdentities] = useState<UserIdentity[]>([]);
   const verifiedUserRef = useRef<string | null>(null);
   const pendingUserRef = useRef<string | null>(null);
 
-  // Until the settings arrive the buttons stay usable; the click re-checks.
-  // "supabase": provider enabled in Supabase Auth. "lovable": Lovable Cloud's
-  // managed OAuth broker on the published site. "none": not usable here.
-  const [brokerAvailable] = useState(() => lovableBrokerAvailable());
-  const providerMode = (provider: OAuthProvider, settings = providers) =>
-    settings === null || settings[provider] ? "supabase" : brokerAvailable ? "lovable" : "none";
-  const providerAvailable = (provider: OAuthProvider) => providerMode(provider) !== "none";
+  // A disabled or unknown provider is never sent to Supabase's /authorize endpoint.
+  const providerAvailable = (provider: OAuthProvider) => providers?.[provider] === true;
   const signupAllowed = !providers?.signupDisabled;
 
   async function loadComplaints() {
@@ -284,7 +277,7 @@ function StudentPage() {
   useEffect(() => {
     let live = true;
 
-    // Tokens left in the URL by a redirect-based sign-in (e.g. Lovable's broker).
+    // Restore a session returned by a redirect-based identity provider, if present.
     const hashTokens = readHashSessionTokens(window.location.hash);
     if (hashTokens) {
       window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
@@ -305,11 +298,17 @@ function StudentPage() {
 
     getAuthProviderSettings({ refresh: true })
       .then((settings) => {
-        if (live) setProviders(settings);
+        if (live) {
+          setProviders(settings);
+          setProviderSettingsError(false);
+        }
       })
       .catch((error) => {
         console.error("Could not read enabled sign-in providers", error);
-        if (live) setProviders(NO_AUTH_PROVIDERS);
+        if (live) {
+          setProviders(NO_AUTH_PROVIDERS);
+          setProviderSettingsError(true);
+        }
       });
 
     // onAuthStateChange emits INITIAL_SESSION right away (including a session
@@ -389,71 +388,38 @@ function StudentPage() {
   async function signInWithProvider(provider: OAuthProvider) {
     setBusy(true);
     setMessage("");
-    const label = PROVIDER_LABEL[provider];
     try {
-      // Lovable's broker opens a popup inside the editor preview. Browsers only
-      // allow popups opened directly in the click, so call it before any await.
-      if (providerMode(provider) === "lovable") {
-        await signInWithLovableBroker(provider);
-        return;
-      }
-      // Re-check right before leaving the site so a provider that was turned off
-      // never sends the student to Supabase's raw "provider is not enabled" page.
+      // Refresh the authoritative Supabase setting immediately before OAuth.
+      // This avoids redirecting students to a provider that Supabase has disabled.
       const settings = await getAuthProviderSettings({ refresh: true });
       setProviders(settings);
-      const mode = providerMode(provider, settings);
-      if (mode === "none") {
-        setMessage(`تسجيل الدخول باستخدام ${label} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`);
+      setProviderSettingsError(false);
+      if (!settings[provider]) {
+        setMessage(
+          provider === "google"
+            ? "تسجيل الدخول باستخدام Google غير مفعّل في Supabase Auth بعد. يجب تفعيل Google وإضافة بيانات OAuth الخاصة به من لوحة الإدارة."
+            : "تسجيل الدخول باستخدام Microsoft غير مفعّل في Supabase Auth بعد. استخدم البريد الإلكتروني وكلمة المرور أو تواصل مع الإدارة.",
+        );
         setBusy(false);
         return;
       }
-      if (mode === "lovable") {
-        await signInWithLovableBroker(provider);
-        return;
-      }
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
+          // This is the app return URL; it must be allowed in Supabase URL Configuration.
           redirectTo: `${window.location.origin}/student`,
           scopes: provider === "azure" ? "email openid profile" : "openid email profile",
           ...(provider === "google" ? { queryParams: { prompt: "select_account" } } : {}),
         },
       });
       if (error) throw error;
-      // The browser is now navigating to the provider; keep the buttons disabled.
+      // Supabase now redirects the browser to the selected identity provider.
     } catch (error) {
       console.error(`Student ${provider} OAuth failed`, error);
-      const text = error instanceof Error ? error.message.toLowerCase() : "";
-      setMessage(
-        text.includes("preview mode")
-          ? "تسجيل الدخول لا يعمل داخل معاينة المحرر. افتح الموقع في تبويب جديد ثم حاول مرة أخرى."
-          : text.includes("popup was blocked")
-            ? "المتصفح منع نافذة تسجيل الدخول. افتح الموقع المنشور في تبويب جديد (وليس داخل معاينة المحرر)، أو اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى."
-            : text.includes("timed out")
-              ? "انتهت مهلة نافذة تسجيل الدخول. افتح الموقع في تبويب جديد وحاول مرة أخرى."
-            : text.includes("cancelled")
-              ? `تم إلغاء تسجيل الدخول باستخدام ${label}.`
-              : `تعذر تسجيل الدخول باستخدام ${label}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`,
-      );
+      setMessage(oauthAuthErrorMessage(error, provider));
       setBusy(false);
     }
-  }
-
-  /**
-   * Google/Microsoft through Lovable Cloud's managed OAuth. The result is a
-   * normal Supabase session, so the same account rules apply: Supabase links
-   * the login to the existing user with the same verified email, and the
-   * server-side check in syncSession runs before the student area opens.
-   */
-  async function signInWithLovableBroker(provider: OAuthProvider) {
-    const result = await createLovableAuth().signInWithOAuth(LOVABLE_PROVIDER[provider], {
-      redirect_uri: `${window.location.origin}/student`,
-    });
-    if (result.redirected) return; // The browser is navigating to the provider.
-    if (result.error) throw result.error;
-    const { error } = await supabase.auth.setSession(result.tokens);
-    if (error) throw error;
-    setBusy(false);
   }
 
   /** Attach Google/Microsoft to the signed-in student's existing account. */
@@ -465,7 +431,7 @@ function StudentPage() {
       const settings = await getAuthProviderSettings({ refresh: true });
       setProviders(settings);
       if (!settings[provider]) {
-        setMessage(`ربط ${label} غير متاح حتى تفعّل إدارة الموقع هذه الطريقة.`);
+        setMessage(`ربط ${label} غير متاح حتى يتم تفعيل هذا المزود في Supabase Auth.`);
         setBusy(false);
         return;
       }
@@ -606,7 +572,12 @@ function StudentPage() {
                 >
                   {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
                   <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
-                  {!available && <span className="w-full text-center text-xs font-normal text-muted-foreground">لم تُفعَّل بعد من إدارة الموقع</span>}
+                  {providers === null && <span className="w-full text-center text-xs font-normal text-muted-foreground">جارٍ التحقق من إعدادات تسجيل الدخول...</span>}
+                  {providers !== null && !available && (
+                    <span className="w-full text-center text-xs font-normal text-muted-foreground">
+                      {providerSettingsError ? "تعذر التحقق من إعدادات Supabase" : `يتطلب تفعيل ${PROVIDER_LABEL[provider]} في Supabase Auth`}
+                    </span>
+                  )}
                 </button>
               );
             })}
