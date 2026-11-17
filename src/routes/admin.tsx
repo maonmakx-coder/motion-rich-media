@@ -134,11 +134,15 @@ function AdminPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
-  const [videoDrafts, setVideoDrafts] = useState<Record<string, { label: string; page: string }>>({});
-  const [key, setKey] = useState("");
+  const [videoDrafts, setVideoDrafts] = useState<Record<string, { label: string; description: string; lesson: string; page: string }>>({});
+  const [videoReplacementFiles, setVideoReplacementFiles] = useState<Record<string, File | null>>({});
+  const [videoThumbnailFiles, setVideoThumbnailFiles] = useState<Record<string, File | null>>({});
   const [label, setLabel] = useState("");
-  const [page, setPage] = useState("/deaf-support");
+  const [description, setDescription] = useState("");
+  const [lesson, setLesson] = useState("عام");
+  const page = "/deaf-support";
   const [file, setFile] = useState<File | null>(null);
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [complaints, setComplaints] = useState<AdminComplaint[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [gallery, setGallery] = useState<AdminGalleryImage[]>([]);
@@ -403,69 +407,78 @@ function AdminPage() {
 
   async function uploadVideo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || !label.trim() || !page.trim()) {
-      setMessage("أدخل اسم الكلمة أو الجملة والصفحة واختر ملف MP4.");
+    if (!file || !label.trim() || !lesson.trim()) {
+      setMessage("أدخل عنوان الفيديو والدرس واختر ملف MP4.");
       return;
     }
-    if (!file.name.toLowerCase().endsWith(".mp4") || file.type !== "video/mp4") {
-      setMessage("يسمح برفع فيديو MP4 فقط.");
+    if (file.type !== "video/mp4" || !file.name.toLowerCase().endsWith(".mp4") || file.size > 50 * 1024 * 1024) {
+      setMessage("يسمح بفيديو MP4 فقط، وبحجم لا يتجاوز 50 ميجابايت.");
       return;
     }
-    if (file.size > 50 * 1024 * 1024) {
-      setMessage("الحد الأقصى لحجم الفيديو 50 ميجابايت.");
+    if (thumbnailFile && (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(thumbnailFile.type) || thumbnailFile.size > 20 * 1024 * 1024)) {
+      setMessage("صورة الغلاف يجب أن تكون JPG أو PNG أو WEBP أو AVIF وبحجم لا يتجاوز 20 ميجابايت.");
       return;
     }
+
     setBusy(true);
     setMessage("");
-    const path = `admin/${crypto.randomUUID()}.mp4`;
-    const pageKey = page.trim().split("/").filter(Boolean).join("-") || "site";
-    const videoKey = key.trim() || `${pageKey}:term:${crypto.randomUUID()}`;
+    const videoPath = `admin/${crypto.randomUUID()}.mp4`;
+    const videoKey = `deaf-support:lesson:${crypto.randomUUID()}`;
+    let uploadedVideoPath: string | null = null;
+    let uploadedThumbnailPath: string | null = null;
     try {
-      const { error: uploadError } = await supabase.storage.from("sign-videos").upload(path, file, {
-        contentType: "video/mp4",
-        upsert: false,
-      });
+      const { error: uploadError } = await supabase.storage.from("sign-videos").upload(videoPath, file, { contentType: "video/mp4", upsert: false });
       if (uploadError) throw uploadError;
+      uploadedVideoPath = videoPath;
+
       let thumbnailPath: string | null = null;
-      try {
-        const thumbnail = await captureVideoThumbnail(file);
-        thumbnailPath = `sign-video-thumbnails/${crypto.randomUUID()}.jpg`;
-        const { error: thumbnailError } = await supabase.storage.from("site-media").upload(thumbnailPath, thumbnail, {
-          contentType: "image/jpeg",
-          upsert: false,
-        });
-        if (thumbnailError) {
-          console.error("Sign video thumbnail upload failed", thumbnailError);
-          thumbnailPath = null;
+      if (thumbnailFile) {
+        const extension = thumbnailFile.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        const coverPath = `sign-video-thumbnails/${crypto.randomUUID()}.${extension}`;
+        const { error: coverError } = await supabase.storage.from("site-media").upload(coverPath, thumbnailFile, { contentType: thumbnailFile.type, upsert: false });
+        if (coverError) throw coverError;
+        thumbnailPath = coverPath;
+        uploadedThumbnailPath = coverPath;
+      } else {
+        try {
+          const thumbnail = await captureVideoThumbnail(file);
+          const coverPath = `sign-video-thumbnails/${crypto.randomUUID()}.jpg`;
+          const { error: coverError } = await supabase.storage.from("site-media").upload(coverPath, thumbnail, { contentType: "image/jpeg", upsert: false });
+          if (coverError) throw coverError;
+          thumbnailPath = coverPath;
+          uploadedThumbnailPath = coverPath;
+        } catch (thumbnailError) {
+          console.warn("تعذر إنشاء غلاف تلقائي للفيديو؛ سيظهر الغلاف الافتراضي.", thumbnailError);
         }
-      } catch (thumbnailError) {
-        console.warn("Could not capture video thumbnail; the card will use its default image.", thumbnailError);
       }
 
-      try {
-        await saveSignVideo({
-          data: {
-            key: videoKey,
-            label: label.trim(),
-            page: page.trim(),
-            video_path: path,
-            file_name: file.name,
-            thumbnail_path: thumbnailPath,
-          },
-        });
-      } catch (error) {
-        await supabase.storage.from("sign-videos").remove([path]);
-        if (thumbnailPath) await supabase.storage.from("site-media").remove([thumbnailPath]);
-        throw error;
-      }
-      setMessage("تم حفظ الفيديو وربطه بالكلمة أو الجملة.");
-      setKey("");
+      await saveSignVideo({
+        data: {
+          key: videoKey,
+          label: label.trim(),
+          description: description.trim(),
+          lesson: lesson.trim(),
+          page: page.trim() || "/deaf-support",
+          video_path: videoPath,
+          file_name: file.name,
+          thumbnail_path: thumbnailPath,
+        },
+      });
+
+      uploadedVideoPath = null;
+      uploadedThumbnailPath = null;
+      setMessage("تم رفع الفيديو وحفظه في التخزين الدائم ونشره في مكتبة لغة الإشارة.");
       setLabel("");
+      setDescription("");
+      setLesson("عام");
       setFile(null);
+      setThumbnailFile(null);
       await refreshVideos();
     } catch (error) {
+      if (uploadedVideoPath) await supabase.storage.from("sign-videos").remove([uploadedVideoPath]);
+      if (uploadedThumbnailPath) await supabase.storage.from("site-media").remove([uploadedThumbnailPath]);
       console.error("Sign video upload failed", error);
-      setMessage("فشل رفع الفيديو أو حفظ بياناته. تحقق من صلاحيات التخزين والاتصال.");
+      setMessage("فشل رفع الفيديو أو حفظ بياناته. تحقق من صيغة الملفات وصلاحية الإدارة والاتصال.");
     } finally {
       setBusy(false);
     }
@@ -788,31 +801,83 @@ function AdminPage() {
   }
 
   async function saveVideoDetails(videoKey: string, video: SignVideoRow) {
-    const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
+    const draft = videoDrafts[videoKey] ?? { label: video.label, description: video.description, lesson: video.lesson, page: video.page };
     const nextLabel = draft.label.trim();
     const nextPage = draft.page.trim();
-    if (!nextLabel || !nextPage || !video.video_path) {
-      setMessage("أدخل اسم الكلمة أو الجملة وصفحة العرض وتأكد من وجود ملف الفيديو.");
+    const replacementVideo = videoReplacementFiles[videoKey] ?? null;
+    const replacementCover = videoThumbnailFiles[videoKey] ?? null;
+    if (!nextLabel || !nextPage || (!video.video_path && !replacementVideo)) {
+      setMessage("أدخل عنوان الفيديو ومسار الصفحة، وتأكد من اختيار ملف فيديو.");
       return;
     }
+    if (replacementVideo && (replacementVideo.type !== "video/mp4" || !replacementVideo.name.toLowerCase().endsWith(".mp4") || replacementVideo.size > 50 * 1024 * 1024)) {
+      setMessage("الفيديو البديل يجب أن يكون MP4 وبحجم لا يتجاوز 50 ميجابايت.");
+      return;
+    }
+    if (replacementCover && (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(replacementCover.type) || replacementCover.size > 20 * 1024 * 1024)) {
+      setMessage("صورة الغلاف يجب أن تكون JPG أو PNG أو WEBP أو AVIF وبحجم لا يتجاوز 20 ميجابايت.");
+      return;
+    }
+
     setBusy(true);
     setMessage("");
+    let uploadedVideoPath: string | null = null;
+    let uploadedThumbnailPath: string | null = null;
     try {
+      let nextVideoPath = video.video_path;
+      let nextFileName = video.file_name || "sign-language.mp4";
+      if (replacementVideo) {
+        nextVideoPath = `admin/${crypto.randomUUID()}.mp4`;
+        const { error } = await supabase.storage.from("sign-videos").upload(nextVideoPath, replacementVideo, { contentType: "video/mp4", upsert: false });
+        if (error) throw error;
+        uploadedVideoPath = nextVideoPath;
+        nextFileName = replacementVideo.name;
+      }
+
+      let nextThumbnailPath = video.thumbnail_path;
+      if (replacementCover) {
+        const extension = replacementCover.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        const coverPath = `sign-video-thumbnails/${crypto.randomUUID()}.${extension}`;
+        const { error } = await supabase.storage.from("site-media").upload(coverPath, replacementCover, { contentType: replacementCover.type, upsert: false });
+        if (error) throw error;
+        nextThumbnailPath = coverPath;
+        uploadedThumbnailPath = coverPath;
+      } else if (replacementVideo && !video.thumbnail_path) {
+        try {
+          const thumbnail = await captureVideoThumbnail(replacementVideo);
+          const coverPath = `sign-video-thumbnails/${crypto.randomUUID()}.jpg`;
+          const { error } = await supabase.storage.from("site-media").upload(coverPath, thumbnail, { contentType: "image/jpeg", upsert: false });
+          if (error) throw error;
+          nextThumbnailPath = coverPath;
+          uploadedThumbnailPath = coverPath;
+        } catch (thumbnailError) {
+          console.warn("تعذر إنشاء غلاف تلقائي للفيديو البديل.", thumbnailError);
+        }
+      }
+
       await saveSignVideo({
         data: {
           key: videoKey,
           label: nextLabel,
+          description: draft.description.trim(),
+          lesson: draft.lesson.trim() || "عام",
           page: nextPage,
-          video_path: video.video_path,
-          file_name: video.file_name || "sign-language.mp4",
-          thumbnail_path: video.thumbnail_path,
+          video_path: nextVideoPath || "",
+          file_name: nextFileName,
+          thumbnail_path: nextThumbnailPath,
         },
       });
-      setMessage("تم حفظ بيانات الفيديو دون تغيير ملفه.");
+      uploadedVideoPath = null;
+      uploadedThumbnailPath = null;
+      setVideoReplacementFiles((current) => ({ ...current, [videoKey]: null }));
+      setVideoThumbnailFiles((current) => ({ ...current, [videoKey]: null }));
+      setMessage("تم حفظ تعديلات الفيديو والصورة والوصف.");
       await refreshVideos();
     } catch (error) {
-      console.error("Sign video metadata update failed", error);
-      setMessage("تعذر حفظ بيانات الفيديو. تأكد من صلاحية المدير.");
+      if (uploadedVideoPath) await supabase.storage.from("sign-videos").remove([uploadedVideoPath]);
+      if (uploadedThumbnailPath) await supabase.storage.from("site-media").remove([uploadedThumbnailPath]);
+      console.error("Sign video update failed", error);
+      setMessage("تعذر حفظ التعديلات. تأكد من صلاحية الإدارة وصحة الملفات.");
     } finally {
       setBusy(false);
     }
@@ -1081,23 +1146,33 @@ function AdminPage() {
               </div>
             )}
           </section>}
-          <form onSubmit={uploadVideo} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft md:grid-cols-2">
-            <h2 className="text-xl font-bold text-foreground md:col-span-2">إضافة فيديو لغة إشارة للكلمة أو الجملة</h2>
-            <label className="space-y-2 text-sm text-foreground">اسم الكلمة أو الجملة الظاهر للطلاب
-              <input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={200} placeholder="مثال: صباح الخير" className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
-            </label>
-            <label className="space-y-2 text-sm text-foreground">مفتاح داخلي فريد (اختياري)
-              <input value={key} onChange={(event) => setKey(event.target.value)} placeholder="يُنشأ تلقائيًا عند تركه فارغًا" className="h-11 w-full rounded-lg border border-input bg-background px-3" />
-            </label>
-            <label className="space-y-2 text-sm text-foreground">صفحة العرض
-              <input value={page} onChange={(event) => setPage(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
-            </label>
-            <label className="space-y-2 text-sm text-foreground">ملف الفيديو (MP4 – حتى 50MB)
-              <input type="file" accept="video/mp4,.mp4" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" required />
-            </label>
-            <p className="text-sm text-muted-foreground md:col-span-2">سيظهر اسم الكلمة أو الجملة أسفل بطاقة الفيديو في صفحة «الطلاب الصم وضعاف السمع وطلاب الدمج» عندما تكون صفحة العرض /deaf-support.</p>
-            <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الحفظ..." : "رفع وحفظ الفيديو"}</button>
-          </form>
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
+            <div>
+              <p className="text-sm font-semibold text-gold">مكتبة لغة الإشارة المصرية</p>
+              <h2 className="mt-1 text-xl font-bold text-foreground">إدارة شروحات لغة الإشارة</h2>
+              <p className="mt-1 text-sm text-muted-foreground">أضيفي الفيديو والغلاف والوصف والدرس من جهازك مباشرة. تُحفظ الملفات في مساحة التخزين الدائمة للموقع.</p>
+            </div>
+            <form onSubmit={uploadVideo} className="grid gap-4 md:grid-cols-2">
+              <label className="space-y-2 text-sm font-semibold text-foreground">عنوان الفيديو
+                <input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={200} placeholder="مثال: التحية والتعارف" className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
+              </label>
+              <label className="space-y-2 text-sm font-semibold text-foreground">القسم أو الدرس
+                <input value={lesson} onChange={(event) => setLesson(event.target.value)} maxLength={200} placeholder="مثال: أساسيات لغة الإشارة" className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
+              </label>
+              <label className="space-y-2 text-sm font-semibold text-foreground md:col-span-2">وصف مختصر للفيديو
+                <textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} placeholder="اكتبي ما سيتعلمه الطالب من هذا الفيديو..." className="w-full rounded-lg border border-input bg-background p-3" />
+              </label>
+              <label className="space-y-2 text-sm font-semibold text-foreground">ملف الفيديو (MP4 – حتى 50MB)
+                <input type="file" accept="video/mp4,.mp4" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" required />
+              </label>
+              <label className="space-y-2 text-sm font-semibold text-foreground">صورة غلاف الفيديو (اختياري – حتى 20MB)
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setThumbnailFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" />
+                <span className="block text-xs font-normal text-muted-foreground">إذا لم تختاري صورة، سيحاول الموقع إنشاء غلاف تلقائي من الفيديو.</span>
+              </label>
+              <p className="text-xs text-muted-foreground md:col-span-2">بعد الحفظ يظهر الفيديو في صفحة «الصم وضعاف السمع» ويمكن للطلاب تشغيله مباشرة داخل الموقع.</p>
+              <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الرفع والحفظ..." : "رفع الفيديو ونشره"}</button>
+            </form>
+          </section>
           <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
             <div>
               <p className="text-sm font-semibold text-gold">إدارة الجداول التفاعلية</p>
@@ -1376,45 +1451,44 @@ function AdminPage() {
           </section>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
             <div>
-              <h2 className="text-xl font-bold text-foreground">إدارة فيديوهات لغة الإشارة المحفوظة</h2>
-              <p className="mt-1 text-sm text-muted-foreground">يمكنك تعديل اسم الكلمة أو الجملة وصفحة العرض، أو حذف الفيديو عند الضرورة. لا تظهر هذه الأدوات للزوار أو الطلاب.</p>
+              <h2 className="text-xl font-bold text-foreground">الفيديوهات المحفوظة</h2>
+              <p className="mt-1 text-sm text-muted-foreground">يمكنك تعديل العنوان والوصف والدرس، أو استبدال الفيديو والغلاف، أو حذف المحتوى. هذه الأدوات خاصة بالإدارة.</p>
             </div>
             {Object.keys(videos).length === 0 ? (
               <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد فيديوهات محفوظة حتى الآن.</p>
             ) : Object.entries(videos).map(([videoKey, video]) => {
-              const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
+              const draft = videoDrafts[videoKey] ?? { label: video.label, description: video.description, lesson: video.lesson, page: video.page };
+              const replacement = videoReplacementFiles[videoKey] ?? null;
+              const cover = videoThumbnailFiles[videoKey] ?? null;
               return (
-                <article key={videoKey} className="grid gap-3 rounded-xl border border-border p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                  <label className="space-y-2 text-sm font-semibold text-foreground">
-                    اسم الكلمة أو الجملة
-                    <input
-                      value={draft.label}
-                      onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, label: event.target.value } }))}
-                      maxLength={200}
-                      className="h-11 w-full rounded-lg border border-input bg-background px-3"
-                    />
+                <article key={videoKey} className="grid gap-3 rounded-xl border border-border p-4 md:grid-cols-2">
+                  <label className="space-y-2 text-sm font-semibold text-foreground">عنوان الفيديو
+                    <input value={draft.label} onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, label: event.target.value } }))} maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
                   </label>
-                  <label className="space-y-2 text-sm font-semibold text-foreground">
-                    صفحة العرض
-                    <input
-                      value={draft.page}
-                      onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, page: event.target.value } }))}
-                      maxLength={200}
-                      className="h-11 w-full rounded-lg border border-input bg-background px-3"
-                    />
+                  <label className="space-y-2 text-sm font-semibold text-foreground">القسم أو الدرس
+                    <input value={draft.lesson} onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, lesson: event.target.value } }))} maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+                  </label>
+                  <label className="space-y-2 text-sm font-semibold text-foreground md:col-span-2">الوصف
+                    <textarea rows={2} value={draft.description} onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, description: event.target.value } }))} maxLength={500} className="w-full rounded-lg border border-input bg-background p-3" />
+                  </label>
+                  <label className="space-y-2 text-sm font-semibold text-foreground">استبدال ملف الفيديو (اختياري)
+                    <input type="file" accept="video/mp4,.mp4" onChange={(event) => setVideoReplacementFiles((current) => ({ ...current, [videoKey]: event.target.files?.[0] ?? null }))} className="block w-full text-sm" />
+                    <span className="block text-xs font-normal text-muted-foreground">{replacement?.name || video.file_name || "لم يتم اختيار ملف بديل"}</span>
+                  </label>
+                  <label className="space-y-2 text-sm font-semibold text-foreground">تغيير صورة الغلاف (اختياري)
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setVideoThumbnailFiles((current) => ({ ...current, [videoKey]: event.target.files?.[0] ?? null }))} className="block w-full text-sm" />
+                    <span className="block text-xs font-normal text-muted-foreground">{cover?.name || (video.thumbnail_path ? "توجد صورة غلاف محفوظة" : "سيتم استخدام صورة افتراضية")}</span>
+                  </label>
+                  <label className="space-y-2 text-sm font-semibold text-foreground md:col-span-2">صفحة العرض
+                    <input value={draft.page} onChange={(event) => setVideoDrafts((current) => ({ ...current, [videoKey]: { ...draft, page: event.target.value } }))} maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
                   </label>
                   <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">{video.file_name || video.video_path || "ملف الفيديو غير محدد"}</p>
-                      <code className="break-all text-xs text-muted-foreground">{videoKey}</code>
-                    </div>
+                    <div className="min-w-0"><p className="text-xs text-muted-foreground">{video.file_name || video.video_path || "ملف الفيديو غير محدد"}</p><code className="break-all text-xs text-muted-foreground">{videoKey}</code></div>
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" disabled={busy || !video.video_path} onClick={() => saveVideoDetails(videoKey, video)} className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">حفظ البيانات</button>
-                      {!video.thumbnail_path && (
-                        <button type="button" disabled={busy || !video.video_path} onClick={() => void generateSavedVideoThumbnail(video)} className="rounded-lg border border-gold/60 bg-gold/10 px-3 py-2 text-sm font-semibold text-foreground disabled:opacity-50">توليد الصورة المصغرة</button>
-                      )}
-                      {video.thumbnail_path && <span className="self-center text-xs font-semibold text-success">الصورة المصغرة محفوظة</span>}
-                      <button type="button" disabled={busy} onClick={() => removeVideo(videoKey)} className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive disabled:opacity-50">حذف الفيديو</button>
+                      <button type="button" disabled={busy || (!video.video_path && !replacement)} onClick={() => void saveVideoDetails(videoKey, video)} className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">حفظ التعديلات</button>
+                      {!video.thumbnail_path && <button type="button" disabled={busy || !video.video_path} onClick={() => void generateSavedVideoThumbnail(video)} className="rounded-lg border border-gold/60 bg-gold/10 px-3 py-2 text-sm font-semibold text-foreground disabled:opacity-50">توليد غلاف تلقائي</button>}
+                      {video.thumbnail_path && <span className="self-center text-xs font-semibold text-success">صورة الغلاف محفوظة</span>}
+                      <button type="button" disabled={busy} onClick={() => void removeVideo(videoKey)} className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive disabled:opacity-50">حذف الفيديو</button>
                     </div>
                   </div>
                 </article>
