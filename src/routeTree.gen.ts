@@ -18,6 +18,7 @@ import { Route as LibraryRouteImport } from './routes/library'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as SchedulesRouteImport } from './routes/schedules'
 import { Route as StudentRouteImport } from './routes/student'
+import { Route as SignLanguageRouteImport } from './routes/sign-language'
 import { Route as DepartmentsIndexRouteImport } from './routes/departments.index'
 import { Route as DepartmentsSlugRouteImport } from './routes/departments.$slug'
 import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
@@ -62,6 +63,11 @@ const SchedulesRoute = SchedulesRouteImport.update({
   path: '/schedules',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignLanguageRoute = SignLanguageRouteImport.update({
+  id: '/sign-language',
+  path: '/sign-language',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StudentRoute = StudentRouteImport.update({
   id: '/student',
   path: '/student',
@@ -93,6 +99,8 @@ export interface FileRoutesByFullPath {
   '/news': typeof NewsRoute
   '/schedules': typeof SchedulesRoute
   '/student': typeof StudentRoute
+  '/sign-language': typeof SignLanguageRoute
+  '/sign-language': typeof SignLanguageRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
@@ -138,6 +146,7 @@ export interface FileRouteTypes {
     | '/news'
     | '/schedules'
     | '/student'
+    | '/sign-language'
     | '/departments/$slug'
     | '/departments/'
     | '/api/public/media/$'
@@ -181,6 +190,7 @@ export interface RootRouteChildren {
   NewsRoute: typeof NewsRoute
   SchedulesRoute: typeof SchedulesRoute
   StudentRoute: typeof StudentRoute
+  SignLanguageRoute: typeof SignLanguageRoute
   DepartmentsSlugRoute: typeof DepartmentsSlugRoute
   DepartmentsIndexRoute: typeof DepartmentsIndexRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
@@ -244,6 +254,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SchedulesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sign-language': {
+      id: '/sign-language'
+      path: '/sign-language'
+      fullPath: '/sign-language'
+      preLoaderRoute: typeof SignLanguageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/student': {
       id: '/student'
       path: '/student'
@@ -285,6 +302,7 @@ const rootRouteChildren: RootRouteChildren = {
   NewsRoute: NewsRoute,
   SchedulesRoute: SchedulesRoute,
   StudentRoute: StudentRoute,
+  SignLanguageRoute: SignLanguageRoute,
   DepartmentsSlugRoute: DepartmentsSlugRoute,
   DepartmentsIndexRoute: DepartmentsIndexRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
