@@ -189,6 +189,9 @@ export function IconTutorialManager({ videos, onRefresh }: IconTutorialManagerPr
             if (thumbnailError) throw thumbnailError;
             nextThumbnailPath = uploadedThumbnailPath;
           } catch (thumbnailError) {
+            // A failed thumbnail upload must never leave a path pointing to a missing object.
+            uploadedThumbnailPath = null;
+            nextThumbnailPath = null;
             console.warn("Icon tutorial thumbnail could not be generated", thumbnailError);
           }
         }
@@ -324,7 +327,7 @@ export function IconTutorialManager({ videos, onRefresh }: IconTutorialManagerPr
 
           <label className="block space-y-2 text-sm font-semibold text-foreground">
             صورة غلاف للفيديو (اختياري، حتى 20 ميجابايت)
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setCoverFile(event.target.files?.[0] ?? null)} className="block w-full text-sm text-foreground" />
+            <input key={fileInputVersion} type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setCoverFile(event.target.files?.[0] ?? null)} className="block w-full text-sm text-foreground" />
           </label>
           <p className="text-xs leading-5 text-muted-foreground">عند عدم اختيار صورة غلاف، يحاول النظام استخراج صورة تلقائيًا من الفيديو الجديد.</p>
 
