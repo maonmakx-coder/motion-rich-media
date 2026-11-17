@@ -1,7 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { departments, years } from "@/lib/site-data";
+import {
+  authRedirectErrorMessage,
+  emailAuthErrorMessage,
+  getAuthProviderSettings,
+  NO_AUTH_PROVIDERS,
+  readAuthRedirectError,
+  type AuthProviderSettings,
+  type OAuthProvider,
+} from "@/lib/student-auth";
 
 type Complaint = {
   id: string;
@@ -49,6 +59,13 @@ function MicrosoftMark() {
   );
 }
 
+type AuthUser = { id: string; email?: string | undefined; user_metadata?: Record<string, unknown> };
+
+function metadataString(user: AuthUser, key: string) {
+  const value = user.user_metadata?.[key];
+  return typeof value === "string" ? value.trim() : "";
+}
+
 function StudentPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState("");
@@ -67,6 +84,14 @@ function StudentPage() {
   const [items, setItems] = useState<Complaint[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  // null while the enabled providers are being checked: no social buttons are
+  // rendered until Supabase confirms the provider is really enabled.
+  const [providers, setProviders] = useState<AuthProviderSettings | null>(null);
+  const verifiedUserRef = useRef<string | null>(null);
+  const pendingUserRef = useRef<string | null>(null);
+
+  const socialEnabled = Boolean(providers?.google || providers?.azure);
+  const signupAllowed = !providers?.signupDisabled;
 
   async function loadComplaints() {
     const { data, error } = await supabase
@@ -77,161 +102,140 @@ function StudentPage() {
     setItems((data ?? []) as Complaint[]);
   }
 
-  async function ensureStudentProfile(
-    user: { id: string; email?: string; user_metadata?: Record<string, unknown> },
-    allowCreate = false,
-  ) {
+  /**
+   * Loads the student's profile row (public.profiles, keyed by auth user id).
+   * The database trigger `on_auth_user_created` creates that row for every new
+   * account — email or OAuth. Google/Microsoft logins that use an email already
+   * registered are linked by Supabase to the same auth user, so they land on
+   * the same profile with the same department/year data.
+   */
+  async function ensureStudentProfile(user: AuthUser) {
     const { data, error } = await supabase
       .from("profiles")
       .select("full_name,email,department,study_year")
       .eq("id", user.id)
       .maybeSingle();
-
     if (error) throw error;
 
-    const normalizedAuthEmail = user.email?.trim().toLowerCase();
-    const normalizedProfileEmail = data?.email?.trim().toLowerCase();
-    if (data && normalizedProfileEmail && normalizedAuthEmail && normalizedProfileEmail !== normalizedAuthEmail) {
-      throw new Error("STUDENT_PROFILE_EMAIL_MISMATCH");
-    }
+    const metadataName = metadataString(user, "full_name") || metadataString(user, "name");
+    const metadataDepartment = metadataString(user, "department");
+    const metadataYear = metadataString(user, "study_year");
+    const validDepartment = departments.some((item) => item.slug === metadataDepartment) ? metadataDepartment : "";
+    const validYear = years.some((_item, index) => String(index) === metadataYear) ? metadataYear : "";
 
-    const metadataName =
-      (typeof user.user_metadata?.["full_name"] === "string" && user.user_metadata["full_name"]) ||
-      (typeof user.user_metadata?.["name"] === "string" && user.user_metadata["name"]) ||
-      "";
-
-    if (data) {
-      setFullName(data.full_name || metadataName);
-      setDepartment(data.department ?? "");
-      setStudyYear(data.study_year ?? "");
-      if ((!data.full_name && metadataName) || (!data.email && user.email)) {
-        const { error: profileUpdateError } = await supabase
-          .from("profiles")
-          .update({
-            ...(!data.full_name && metadataName ? { full_name: metadataName } : {}),
-            ...(!data.email && user.email ? { email: user.email } : {}),
-          })
-          .eq("id", user.id);
-        if (profileUpdateError) throw profileUpdateError;
+    if (!data) {
+      // Safety net in case the trigger did not run (RLS allows inserting own row).
+      const { error: insertError } = await supabase.from("profiles").insert({
+        id: user.id,
+        full_name: metadataName,
+        email: user.email ?? null,
+        department: validDepartment || null,
+        study_year: validYear || null,
+      });
+      if (insertError) {
+        // A concurrent insert by the trigger is fine; anything else is not.
+        if (insertError.code !== "23505") throw insertError;
+        return ensureStudentProfile(user);
       }
+      setFullName(metadataName);
+      setDepartment(validDepartment);
+      setStudyYear(validYear);
       return;
     }
 
-    // OAuth sign-in must never provision a student profile. Only the explicit
-    // email registration flow may create a new student record.
-    if (!allowCreate) throw new Error("STUDENT_PROFILE_NOT_FOUND");
+    // Fill gaps from data the student entered at registration (kept in auth
+    // metadata so it survives the email-confirmation round trip) without ever
+    // overwriting values already saved in the profile.
+    const patch: { full_name?: string; email?: string; department?: string; study_year?: string } = {};
+    if (!data.full_name && metadataName) patch.full_name = metadataName;
+    if (user.email && data.email?.trim().toLowerCase() !== user.email.trim().toLowerCase()) patch.email = user.email;
+    if (!data.department && validDepartment) patch.department = validDepartment;
+    if (!data.study_year && validYear) patch.study_year = validYear;
 
-    const { error: insertError } = await supabase.from("profiles").insert({
-      id: user.id,
-      full_name: metadataName,
-      email: user.email ?? null,
-    });
-    if (insertError) throw insertError;
-    setFullName(metadataName);
-    setDepartment("");
-    setStudyYear("");
+    setFullName(patch.full_name ?? data.full_name ?? "");
+    setDepartment(patch.department ?? data.department ?? "");
+    setStudyYear(patch.study_year ?? data.study_year ?? "");
+
+    if (Object.keys(patch).length > 0) {
+      const { error: profileUpdateError } = await supabase.from("profiles").update(patch).eq("id", user.id);
+      if (profileUpdateError) console.error("Student profile sync failed", profileUpdateError);
+    }
   }
 
-  async function applySession(session: NonNullable<Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"]>) {
-    await ensureStudentProfile(session.user);
-    setUserId(session.user.id);
-    setUserEmail(session.user.email ?? "");
-    setProviderName(
-      typeof session.user.app_metadata?.provider === "string"
-        ? session.user.app_metadata.provider
-        : "email",
-    );
-    setSessionExpiresAt(session.expires_at ?? null);
-    await loadComplaints();
+  function clearStudentState() {
+    verifiedUserRef.current = null;
+    setUserId(null);
+    setUserEmail("");
+    setProviderName("");
+    setSessionExpiresAt(null);
+    setItems([]);
+  }
+
+  async function syncSession(session: Session | null) {
+    if (!session?.user) {
+      clearStudentState();
+      return;
+    }
+    const user = session.user;
+    // Token refreshes and duplicate events for an already verified student must
+    // not hide the student area (that used to discard what the student typed).
+    if (verifiedUserRef.current === user.id) {
+      setUserEmail(user.email ?? "");
+      setSessionExpiresAt(session.expires_at ?? null);
+      return;
+    }
+    if (pendingUserRef.current === user.id) return;
+    pendingUserRef.current = user.id;
+    try {
+      await ensureStudentProfile(user);
+      verifiedUserRef.current = user.id;
+      setUserId(user.id);
+      setUserEmail(user.email ?? "");
+      setProviderName(typeof user.app_metadata?.provider === "string" ? user.app_metadata.provider : "email");
+      setSessionExpiresAt(session.expires_at ?? null);
+      setPassword("");
+      try {
+        await loadComplaints();
+      } catch (complaintsError) {
+        console.error("Loading student messages failed", complaintsError);
+        setMessage("تم تسجيل الدخول، لكن تعذر تحميل رسائلك السابقة حاليًا.");
+      }
+    } catch (profileError) {
+      console.error("Student session setup failed", profileError);
+      await supabase.auth.signOut({ scope: "local" });
+      clearStudentState();
+      setMessage("تعذر التحقق من ملف الطالب. تم إنهاء الجلسة لحماية بيانات الحساب، حاول تسجيل الدخول مرة أخرى.");
+    } finally {
+      pendingUserRef.current = null;
+    }
   }
 
   useEffect(() => {
     let live = true;
 
-    const loadInitialSession = async () => {
-      const { data, error } = await supabase.auth.getSession();
-      if (!live) return;
-      if (error) {
-        setMessage("تعذر استعادة جلسة الدخول. حاول تسجيل الدخول مرة أخرى.");
-        return;
-      }
-      if (data.session) {
-        try {
-          await applySession(data.session);
-        } catch (profileError) {
-          console.error("Student session setup failed", profileError);
-          await supabase.auth.signOut({ scope: "local" });
-          setUserId(null);
-          setUserEmail("");
-          setProviderName("");
-          setSessionExpiresAt(null);
-          setItems([]);
-          setMessage(
-            profileError instanceof Error && profileError.message === "STUDENT_PROFILE_NOT_FOUND"
-              ? "هذا البريد غير مرتبط بحساب طالب مسجل. استخدم البريد المسجل لدى الكلية أو تواصل مع شؤون الطلاب."
-              : profileError instanceof Error && profileError.message === "STUDENT_PROFILE_EMAIL_MISMATCH"
-                ? "تعذر مطابقة البريد مع ملف الطالب. استخدم البريد المسجل في حسابك لدى الكلية."
-                : "تعذر التحقق من ملف الطالب. تم إنهاء الجلسة لحماية بيانات الحساب.",
-          );
-        }
-      }
-    };
-
-    const query = new URLSearchParams(window.location.search);
-    const oauthError = query.get("error_description") || query.get("error");
-    if (oauthError) {
-      setMessage("لم يكتمل تسجيل الدخول عبر مزود الحساب. تأكد من إعداد المزود وعنوان إعادة التوجيه ثم حاول مجددًا.");
+    const redirectError = readAuthRedirectError(window.location);
+    if (redirectError) {
+      console.error("Auth redirect returned an error", redirectError);
+      setMessage(authRedirectErrorMessage(redirectError));
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
-    void loadInitialSession();
+    getAuthProviderSettings({ refresh: true })
+      .then((settings) => {
+        if (live) setProviders(settings);
+      })
+      .catch((error) => {
+        console.error("Could not read enabled sign-in providers", error);
+        if (live) setProviders(NO_AUTH_PROVIDERS);
+      });
 
+    // onAuthStateChange emits INITIAL_SESSION right away (including a session
+    // returned from Google/Microsoft or an email confirmation link), so it is
+    // the single place the page reacts to sign-in and sign-out.
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!live) return;
-      if (!session?.user) {
-        setUserId(null);
-        setUserEmail("");
-        setProviderName("");
-        setSessionExpiresAt(null);
-        setItems([]);
-        return;
-      }
-
-      // Do not expose the authenticated student area until the existing
-      // profile and its email have both been matched successfully.
-      setUserId(null);
+      // Defer: Supabase calls must not run inside this callback.
       window.setTimeout(() => {
-        if (!live) return;
-        void ensureStudentProfile(session.user)
-          .then(async () => {
-            if (!live) return;
-            setUserId(session.user.id);
-            setUserEmail(session.user.email ?? "");
-            setProviderName(
-              typeof session.user.app_metadata?.provider === "string"
-                ? session.user.app_metadata.provider
-                : "email",
-            );
-            setSessionExpiresAt(session.expires_at ?? null);
-            await loadComplaints();
-          })
-          .catch(async (error) => {
-            console.error("Student auth state sync failed", error);
-            await supabase.auth.signOut({ scope: "local" });
-            if (!live) return;
-            setUserId(null);
-            setUserEmail("");
-            setProviderName("");
-            setSessionExpiresAt(null);
-            setItems([]);
-            setMessage(
-              error instanceof Error && error.message === "STUDENT_PROFILE_NOT_FOUND"
-                ? "هذا البريد غير مرتبط بحساب طالب مسجل. استخدم البريد المسجل لدى الكلية أو تواصل مع شؤون الطلاب."
-                : error instanceof Error && error.message === "STUDENT_PROFILE_EMAIL_MISMATCH"
-                  ? "تعذر مطابقة البريد مع ملف الطالب. استخدم البريد المسجل في حسابك لدى الكلية."
-                  : "تعذر التحقق من ملف الطالب. تم إنهاء الجلسة لحماية بيانات الحساب.",
-            );
-          });
+        if (live) void syncSession(session);
       }, 0);
     });
 
@@ -239,6 +243,8 @@ function StudentPage() {
       live = false;
       listener.subscription.unsubscribe();
     };
+    // Subscribe once per mount; syncSession only uses refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function authenticate(event: FormEvent<HTMLFormElement>) {
@@ -246,74 +252,84 @@ function StudentPage() {
     setBusy(true);
     setMessage("");
     try {
+      const normalizedEmail = email.trim();
       if (register) {
-        if (email.trim().toLowerCase() === "admin@edusp-portal.app") {
+        if (normalizedEmail.toLowerCase() === "admin@edusp-portal.app") {
           setMessage("هذا البريد مخصص لإدارة الموقع ولا يمكن استخدامه لحساب طالب.");
           return;
         }
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { data: { full_name: fullName.trim() } },
-        });
-        if (error) throw error;
-        if (!data.session || !data.user) {
-          setMessage("تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.");
+        if (!signupAllowed) {
+          setMessage("إنشاء الحسابات الجديدة متوقف حاليًا. تواصل مع شؤون الطلاب.");
           return;
         }
-        await ensureStudentProfile(data.user, true);
-        if (department || studyYear) {
-          await supabase.from("profiles").update({
-            full_name: fullName.trim(),
-            department: department || null,
-            study_year: studyYear || null,
-          }).eq("id", data.user.id);
-        }
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+        const { data, error } = await supabase.auth.signUp({
+          email: normalizedEmail,
           password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/student`,
+            data: {
+              full_name: fullName.trim(),
+              ...(department ? { department } : {}),
+              ...(studyYear ? { study_year: studyYear } : {}),
+            },
+          },
         });
+        if (error) throw error;
+        // With email confirmation on, Supabase hides existing accounts by
+        // returning a user without identities instead of an error.
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setRegister(false);
+          setMessage("هذا البريد مسجل بالفعل. اختر تسجيل الدخول بدل إنشاء حساب جديد.");
+          return;
+        }
+        if (!data.session) {
+          setRegister(false);
+          setPassword("");
+          setMessage("تم إنشاء الحساب. راجع بريدك الإلكتروني واضغط رابط التأكيد، وستعود مباشرة إلى صفحة الطالب.");
+          return;
+        }
+        // The new session is picked up by onAuthStateChange → syncSession.
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
         if (error) throw error;
       }
       setPassword("");
-      setMessage("تم تسجيل الدخول بنجاح.");
+      setMessage(register ? "تم إنشاء الحساب وتسجيل الدخول بنجاح." : "تم تسجيل الدخول بنجاح.");
     } catch (error) {
       console.error("Student email authentication failed", error);
-      const description = error instanceof Error ? error.message.toLowerCase() : "";
-      if (description.includes("invalid login")) {
-        setMessage("البريد الإلكتروني أو كلمة المرور غير صحيحة.");
-      } else if (description.includes("already registered")) {
-        setMessage("هذا البريد مسجل بالفعل. اختر تسجيل الدخول بدل إنشاء حساب جديد.");
-      } else if (description.includes("email not confirmed")) {
-        setMessage("يجب تأكيد البريد الإلكتروني من الرسالة التي وصلتك قبل تسجيل الدخول.");
-      } else {
-        setMessage("تعذر تسجيل الدخول أو إنشاء الحساب. راجع البيانات وحاول مرة أخرى.");
-      }
+      setMessage(emailAuthErrorMessage(error, register));
     } finally {
       setBusy(false);
     }
   }
 
-  async function signInWithProvider(provider: "google" | "azure") {
+  async function signInWithProvider(provider: OAuthProvider) {
     setBusy(true);
     setMessage("");
+    const label = provider === "google" ? "Google" : "Microsoft";
     try {
+      // Re-check right before leaving the site so a provider that was turned off
+      // never sends the student to Supabase's raw "provider is not enabled" page.
+      const settings = await getAuthProviderSettings({ refresh: true });
+      setProviders(settings);
+      if (!settings[provider]) {
+        setMessage(`تسجيل الدخول باستخدام ${label} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`);
+        setBusy(false);
+        return;
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
           redirectTo: `${window.location.origin}/student`,
-          scopes: provider === "azure" ? "email" : "openid email profile",
+          scopes: provider === "azure" ? "email openid profile" : "openid email profile",
+          ...(provider === "google" ? { queryParams: { prompt: "select_account" } } : {}),
         },
       });
       if (error) throw error;
+      // The browser is now navigating to the provider; keep the buttons disabled.
     } catch (error) {
       console.error(`Student ${provider} OAuth failed`, error);
-      setMessage(
-        provider === "google"
-          ? "تعذر بدء تسجيل الدخول باستخدام Google. قد لا يكون مزود Google مفعّلًا في إعدادات Supabase بعد."
-          : "تعذر بدء تسجيل الدخول باستخدام Microsoft. قد لا يكون مزود Azure (Microsoft) مفعّلًا في إعدادات Supabase بعد.",
-      );
+      setMessage(`تعذر بدء تسجيل الدخول باستخدام ${label}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`);
       setBusy(false);
     }
   }
@@ -397,11 +413,7 @@ function StudentPage() {
     try {
       const { error } = await supabase.auth.signOut({ scope });
       if (error) throw error;
-      setUserId(null);
-      setUserEmail("");
-      setProviderName("");
-      setSessionExpiresAt(null);
-      setItems([]);
+      clearStudentState();
       setDepartment("");
       setStudyYear("");
       setMessage(scope === "global" ? "تم تسجيل الخروج من جميع الأجهزة." : "تم تسجيل الخروج من هذا الجهاز.");
@@ -422,9 +434,13 @@ function StudentPage() {
         <div className="mt-8 max-w-xl space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
           <h2 className="text-lg font-bold text-foreground">تسجيل الدخول الآمن إلى حساب الطالب</h2>
           <p className="text-sm leading-6 text-muted-foreground">
-            استخدم البريد الإلكتروني نفسه المسجل في ملفك لدى الكلية. سيتم ربط Google أو Microsoft بالحساب الموجود تلقائيًا فقط بعد التحقق من البريد، ولن يُنشأ ملف طالب جديد عند الدخول الاجتماعي.
+            استخدم البريد الإلكتروني نفسه المسجل في ملفك لدى الكلية.
+            {socialEnabled && " عند الدخول باستخدام Google أو Microsoft بنفس البريد يُربط الحساب تلقائيًا بملفك الموجود وبياناتك المسجلة."}
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          {socialEnabled && (
+          <>
+          <div className={`grid gap-3 ${providers?.google && providers.azure ? "sm:grid-cols-2" : ""}`}>
+            {providers?.google && (
             <button
               type="button"
               disabled={busy}
@@ -434,6 +450,8 @@ function StudentPage() {
               <GoogleMark />
               تسجيل الدخول باستخدام Google
             </button>
+            )}
+            {providers?.azure && (
             <button
               type="button"
               disabled={busy}
@@ -443,6 +461,7 @@ function StudentPage() {
               <MicrosoftMark />
               تسجيل الدخول باستخدام Microsoft
             </button>
+            )}
           </div>
 
           <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
@@ -450,11 +469,13 @@ function StudentPage() {
             أو باستخدام البريد الإلكتروني
             <span className="h-px flex-1 bg-border" />
           </div>
+          </>
+          )}
 
           <form onSubmit={authenticate} className="space-y-4">
             <div className="flex gap-2">
               <button type="button" onClick={() => setRegister(false)} className={`rounded-lg px-4 py-2 text-sm ${!register ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>تسجيل الدخول</button>
-              <button type="button" onClick={() => setRegister(true)} className={`rounded-lg px-4 py-2 text-sm ${register ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>إنشاء حساب جديد</button>
+              {signupAllowed && <button type="button" onClick={() => setRegister(true)} className={`rounded-lg px-4 py-2 text-sm ${register ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>إنشاء حساب جديد</button>}
             </div>
             {register && (
               <>
@@ -484,15 +505,15 @@ function StudentPage() {
             </label>
             <label className="block space-y-2 text-sm text-foreground">
               كلمة المرور
-              <input type="password" autoComplete={register ? "new-password" : "current-password"} minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              <input type="password" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
             </label>
             <button disabled={busy} className="w-full rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
               {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}
             </button>
           </form>
-          <p className="text-xs leading-6 text-muted-foreground">
+          {socialEnabled && <p className="text-xs leading-6 text-muted-foreground">
             لا نطلب كلمة مرور حساب Google أو Microsoft داخل الموقع. يتم تسجيل الدخول لدى مزود الخدمة الرسمي عبر صفحة آمنة.
-          </p>
+          </p>}
         </div>
       ) : (
         <div className="mt-8 space-y-8">

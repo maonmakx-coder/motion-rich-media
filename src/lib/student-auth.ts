@@ -1,0 +1,131 @@
+// Helpers for the student login page (/student).
+//
+// Supabase Auth rejects OAuth for providers that are not enabled in the
+// project ("Unsupported provider: provider is not enabled"). Because
+// signInWithOAuth navigates the browser straight to the /authorize endpoint,
+// that error is shown as a raw JSON page instead of inside the site. To avoid
+// it we ask the project's public auth settings endpoint which providers are
+// actually enabled and only offer those.
+
+export type OAuthProvider = "google" | "azure";
+
+export type AuthProviderSettings = {
+  google: boolean;
+  azure: boolean;
+  email: boolean;
+  signupDisabled: boolean;
+};
+
+export const NO_AUTH_PROVIDERS: AuthProviderSettings = {
+  google: false,
+  azure: false,
+  email: true,
+  signupDisabled: false,
+};
+
+let cachedSettings: Promise<AuthProviderSettings> | null = null;
+
+function readEnv(name: "VITE_SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_KEY") {
+  const value = (import.meta.env as Record<string, string | undefined>)[name];
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export function parseAuthSettings(payload: unknown): AuthProviderSettings {
+  if (typeof payload !== "object" || payload === null) return NO_AUTH_PROVIDERS;
+  const record = payload as Record<string, unknown>;
+  const external =
+    typeof record["external"] === "object" && record["external"] !== null
+      ? (record["external"] as Record<string, unknown>)
+      : {};
+  return {
+    google: external["google"] === true,
+    azure: external["azure"] === true,
+    // Email login is the baseline; only hide it if the project explicitly says so.
+    email: external["email"] !== false,
+    signupDisabled: record["disable_signup"] === true,
+  };
+}
+
+async function fetchAuthSettings(): Promise<AuthProviderSettings> {
+  const url = readEnv("VITE_SUPABASE_URL");
+  const key = readEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
+  if (!url || !key) return NO_AUTH_PROVIDERS;
+  const response = await fetch(`${url.replace(/\/+$/, "")}/auth/v1/settings`, {
+    headers: { apikey: key },
+  });
+  if (!response.ok) throw new Error(`AUTH_SETTINGS_HTTP_${response.status}`);
+  return parseAuthSettings(await response.json());
+}
+
+/** Enabled sign-in providers for this Supabase project (cached per page load). */
+export function getAuthProviderSettings(options: { refresh?: boolean } = {}) {
+  if (!cachedSettings || options.refresh) {
+    cachedSettings = fetchAuthSettings().catch((error) => {
+      cachedSettings = null;
+      throw error;
+    });
+  }
+  return cachedSettings;
+}
+
+/** Reads an OAuth / email-link error that Supabase appended to the return URL. */
+export function readAuthRedirectError(location: { search: string; hash: string }) {
+  const query = new URLSearchParams(location.search);
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const description =
+    query.get("error_description") ||
+    hash.get("error_description") ||
+    query.get("error") ||
+    hash.get("error");
+  if (!description) return null;
+  return description.replace(/\+/g, " ");
+}
+
+export function authRedirectErrorMessage(description: string) {
+  const text = description.toLowerCase();
+  if (text.includes("provider is not enabled") || text.includes("unsupported provider")) {
+    return "مزود تسجيل الدخول هذا غير مفعّل حاليًا. استخدم البريد الإلكتروني وكلمة المرور.";
+  }
+  if (text.includes("expired") || text.includes("invalid")) {
+    return "انتهت صلاحية رابط تسجيل الدخول أو التأكيد. سجّل الدخول مرة أخرى.";
+  }
+  if (text.includes("access_denied") || text.includes("denied") || text.includes("cancel")) {
+    return "تم إلغاء تسجيل الدخول لدى مزود الحساب.";
+  }
+  return "لم يكتمل تسجيل الدخول عبر مزود الحساب. حاول مرة أخرى أو استخدم البريد الإلكتروني.";
+}
+
+export function emailAuthErrorMessage(error: unknown, register: boolean) {
+  const text = error instanceof Error ? error.message.toLowerCase() : "";
+  const code =
+    typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+      ? error.code
+      : "";
+  if (code === "invalid_credentials" || text.includes("invalid login")) {
+    return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+  }
+  if (code === "user_already_exists" || code === "email_exists" || text.includes("already registered")) {
+    return "هذا البريد مسجل بالفعل. اختر تسجيل الدخول بدل إنشاء حساب جديد.";
+  }
+  if (code === "email_not_confirmed" || text.includes("email not confirmed")) {
+    return "يجب تأكيد البريد الإلكتروني من الرسالة التي وصلتك قبل تسجيل الدخول.";
+  }
+  if (code === "weak_password" || text.includes("password should")) {
+    return "كلمة المرور ضعيفة. استخدم 8 أحرف على الأقل تجمع بين حروف وأرقام.";
+  }
+  if (code === "signup_disabled" || text.includes("signups not allowed") || text.includes("signup is disabled")) {
+    return "إنشاء الحسابات الجديدة متوقف حاليًا. تواصل مع شؤون الطلاب.";
+  }
+  if (code === "email_address_invalid" || (text.includes("email address") && text.includes("invalid"))) {
+    return "صيغة البريد الإلكتروني غير صحيحة.";
+  }
+  if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || text.includes("rate limit")) {
+    return "محاولات كثيرة خلال وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.";
+  }
+  if (text.includes("failed to fetch") || text.includes("network")) {
+    return "تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت ثم حاول مرة أخرى.";
+  }
+  return register
+    ? "تعذر إنشاء الحساب. راجع البيانات وحاول مرة أخرى."
+    : "تعذر تسجيل الدخول. راجع البيانات وحاول مرة أخرى.";
+}
