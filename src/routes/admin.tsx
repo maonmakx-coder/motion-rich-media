@@ -337,19 +337,24 @@ function AdminPage() {
         "postgres_changes",
         { event: "*", schema: "public", table: "complaints" },
         (payload) => {
-          void refreshComplaints()
+          void Promise.all([refreshComplaints(), refreshDatabaseData()])
             .then(() => {
-              if (payload.eventType === "INSERT") {
-                setMessage("وصلت رسالة جديدة من أحد الطلاب إلى صندوق الوارد.");
-              }
+              if (payload.eventType === "INSERT") setMessage("وصلت شكوى أو مقترح جديد إلى قاعدة بيانات الموقع.");
             })
             .catch((error) => console.error("Complaint inbox refresh failed", error));
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "profiles" },
+        () => {
+          void refreshDatabaseData().then(() => setMessage("تم تسجيل حساب طالب جديد في قاعدة بيانات الموقع."));
         },
       )
       .subscribe();
 
     const pollId = window.setInterval(() => {
-      void refreshComplaints().catch((error) => console.error("Complaint inbox poll failed", error));
+      void Promise.all([refreshComplaints(), refreshDatabaseData()]).catch((error) => console.error("Admin database polling failed", error));
     }, 30_000);
 
     return () => {
