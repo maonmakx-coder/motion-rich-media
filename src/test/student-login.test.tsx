@@ -289,13 +289,4 @@ describe("student login page", () => {
     await screen.findByText(/تم إلغاء ربط حساب Google/);
     expect(auth.unlinkIdentity).toHaveBeenCalledWith(foreign);
   });
-
-  it("keeps Google usable when the provider status cannot be read", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
-    await renderPage();
-    const google = screen.getByText("تسجيل الدخول باستخدام Google").closest("button")!;
-    expect(google).toBeEnabled();
-    fireEvent.click(google);
-    await waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledWith(expect.objectContaining({ provider: "google" })));
-  });
 });

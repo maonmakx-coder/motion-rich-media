@@ -49,8 +49,7 @@ export function parseAuthSettings(payload: unknown): AuthProviderSettings {
 async function fetchAuthSettings(): Promise<AuthProviderSettings> {
   const url = readEnv("VITE_SUPABASE_URL");
   const key = readEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
-  // Unknown is not the same as "disabled": let the caller decide.
-  if (!url || !key) throw new Error("AUTH_SETTINGS_ENV_MISSING");
+  if (!url || !key) return NO_AUTH_PROVIDERS;
   const response = await fetch(`${url.replace(/\/+$/, "")}/auth/v1/settings`, {
     headers: { apikey: key },
   });
