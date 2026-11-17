@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session, UserIdentity } from "@supabase/supabase-js";
+import { createLovableAuth } from "@lovable.dev/cloud-auth-js";
 import { supabase } from "@/integrations/supabase/client";
 import { departments, years } from "@/lib/site-data";
 import {
@@ -390,6 +391,12 @@ function StudentPage() {
     setMessage("");
     const label = PROVIDER_LABEL[provider];
     try {
+      // Lovable's broker opens a popup inside the editor preview. Browsers only
+      // allow popups opened directly in the click, so call it before any await.
+      if (providerMode(provider) === "lovable") {
+        await signInWithLovableBroker(provider);
+        return;
+      }
       // Re-check right before leaving the site so a provider that was turned off
       // never sends the student to Supabase's raw "provider is not enabled" page.
       const settings = await getAuthProviderSettings({ refresh: true });
@@ -421,7 +428,9 @@ function StudentPage() {
         text.includes("preview mode")
           ? "تسجيل الدخول لا يعمل داخل معاينة المحرر. افتح الموقع في تبويب جديد ثم حاول مرة أخرى."
           : text.includes("popup was blocked")
-            ? "المتصفح منع نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى."
+            ? "المتصفح منع نافذة تسجيل الدخول. افتح الموقع المنشور في تبويب جديد (وليس داخل معاينة المحرر)، أو اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى."
+            : text.includes("timed out")
+              ? "انتهت مهلة نافذة تسجيل الدخول. افتح الموقع في تبويب جديد وحاول مرة أخرى."
             : text.includes("cancelled")
               ? `تم إلغاء تسجيل الدخول باستخدام ${label}.`
               : `تعذر تسجيل الدخول باستخدام ${label}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`,
@@ -437,7 +446,6 @@ function StudentPage() {
    * server-side check in syncSession runs before the student area opens.
    */
   async function signInWithLovableBroker(provider: OAuthProvider) {
-    const { createLovableAuth } = await import("@lovable.dev/cloud-auth-js");
     const result = await createLovableAuth().signInWithOAuth(LOVABLE_PROVIDER[provider], {
       redirect_uri: `${window.location.origin}/student`,
     });
@@ -603,6 +611,7 @@ function StudentPage() {
               );
             })}
           </div>
+          {message && <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
 
           <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
             <span className="h-px flex-1 bg-border" />
@@ -774,7 +783,7 @@ function StudentPage() {
         </div>
       )}
 
-      {message && <p role="status" className="mt-5 rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
+      {message && userId && <p role="status" className="mt-5 rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
     </section>
   );
 }
