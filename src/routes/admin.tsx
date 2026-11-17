@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { adminLogin, deleteSignVideo, saveSignVideo } from "@/lib/admin.functions";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Database, Search, Download, RefreshCw, Users, FileSpreadsheet } from "lucide-react";
+import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "@/lib/admin.functions";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
@@ -181,6 +182,50 @@ function AdminPage() {
   const [libraryItems, setLibraryItems] = useState<AdminLibraryItem[]>([]);
   const [selectedLibraryId, setSelectedLibraryId] = useState("");
   const [libraryFile, setLibraryFile] = useState<File | null>(null);
+  const [databaseRecords, setDatabaseRecords] = useState<Array<{ id:string; category:string; title:string; detail:string; email:string; created_at:string; raw:Record<string, unknown> }>>([]);
+  const [databaseUsers, setDatabaseUsers] = useState<Array<{ id:string; email:string; full_name:string; created_at:string; last_sign_in_at:string|null }>>([]);
+  const [databaseSearch, setDatabaseSearch] = useState("");
+  const [databaseTab, setDatabaseTab] = useState("all");
+  const [databaseLoading, setDatabaseLoading] = useState(false);
+
+
+
+  async function refreshDatabaseData() {
+    setDatabaseLoading(true);
+    try {
+      const [profilesResult, complaintsResult, lecturesResult, libraryResult, newsResult, galleryResult, scheduleFilesResult, signVideosResult, pageViewsResult, authUsers] = await Promise.all([
+        supabase.from("profiles").select("id,full_name,email,department,study_year,created_at").order("created_at", { ascending:false }),
+        supabase.from("complaints").select("id,user_id,kind,subject,details,status,admin_reply,created_at").order("created_at", { ascending:false }),
+        supabase.from("schedule_lectures").select("id,subject_name,instructor_name,dept_slug,created_at").order("created_at", { ascending:false }).limit(500),
+        supabase.from("library_items").select("id,title,dept,study_year,item_type,created_at").order("created_at", { ascending:false }).limit(500),
+        supabase.from("news_items").select("id,title,body,tag,created_at").order("created_at", { ascending:false }).limit(500),
+        supabase.from("gallery_images").select("id,caption,category,created_at").order("created_at", { ascending:false }).limit(500),
+        supabase.from("schedule_files").select("id,file_name,dept_slug,kind,updated_at").order("updated_at", { ascending:false }).limit(500),
+        supabase.from("sign_videos").select("key,label,page,created_at").order("created_at", { ascending:false }).limit(500),
+        supabase.from("page_views").select("id,path,created_at").order("created_at", { ascending:false }).limit(500),
+        listAdminAuthUsers(),
+      ]);
+      const errors = [profilesResult, complaintsResult, lecturesResult, libraryResult, newsResult, galleryResult, scheduleFilesResult, signVideosResult, pageViewsResult].filter(x => x.error);
+      if (errors.length) throw errors[0].error;
+      const profiles = profilesResult.data ?? [];
+      const profileMap = new Map(profiles.map(p => [p.id, p]));
+      const rows: Array<{id:string;category:string;title:string;detail:string;email:string;created_at:string;raw:Record<string,unknown>}> = [];
+      for (const p of profiles) rows.push({id:p.id,category:"student",title:p.full_name||"طالب بدون اسم",detail:[p.department,p.study_year].filter(Boolean).join(" · "),email:p.email||"",created_at:p.created_at,raw:p as unknown as Record<string,unknown>});
+      for (const x of complaintsResult.data ?? []) { const p=profileMap.get(x.user_id); rows.push({id:x.id,category:x.kind==="suggestion"?"suggestion":"complaint",title:x.subject,detail:x.details,email:p?.email||"",created_at:x.created_at,raw:x as unknown as Record<string,unknown>}); }
+      for (const x of lecturesResult.data ?? []) rows.push({id:x.id,category:"content",title:x.subject_name,detail:x.instructor_name||x.dept_slug,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
+      for (const x of libraryResult.data ?? []) rows.push({id:x.id,category:"content",title:x.title,detail:[x.dept,x.study_year,x.item_type].filter(Boolean).join(" · "),email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
+      for (const x of newsResult.data ?? []) rows.push({id:x.id,category:"content",title:x.title,detail:x.tag,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
+      for (const x of galleryResult.data ?? []) rows.push({id:x.id,category:"content",title:x.caption||"صورة بالمعرض",detail:x.category,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
+      for (const x of scheduleFilesResult.data ?? []) rows.push({id:x.id,category:"content",title:x.file_name||"ملف جدول",detail:[x.dept_slug,x.kind].join(" · "),email:"",created_at:x.updated_at||"",raw:x as unknown as Record<string,unknown>});
+      for (const x of signVideosResult.data ?? []) rows.push({id:x.key,category:"content",title:x.label,detail:x.page,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
+      for (const x of pageViewsResult.data ?? []) rows.push({id:String(x.id),category:"content",title:"زيارة صفحة",detail:x.path,email:"",created_at:x.created_at,raw:x as unknown as Record<string,unknown>});
+      setDatabaseRecords(rows);
+      setDatabaseUsers(authUsers);
+    } catch (error) {
+      console.error("Database dashboard refresh failed", error);
+      setMessage("تعذر تحميل بعض بيانات قاعدة البيانات. تحقق من صلاحيات الجداول.");
+    } finally { setDatabaseLoading(false); }
+  }
 
   async function refreshVideos() {
     const data = await getPublicSiteData();
@@ -266,7 +311,7 @@ function AdminPage() {
       if (!live || !ok) return;
       setAuthenticated(true);
       try {
-        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact()]);
+        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact(), refreshDatabaseData()]);
       } catch (error) {
         console.error(error);
       }
@@ -326,7 +371,7 @@ function AdminPage() {
       }
       setAuthenticated(true);
       setPasscode("");
-      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact()]);
+      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact(), refreshDatabaseData()]);
     } catch {
       setMessage("تعذر تسجيل الدخول حاليًا. حاول مرة أخرى.");
     } finally {
@@ -906,6 +951,43 @@ function AdminPage() {
             <p className="font-semibold text-success">تم التحقق من صلاحية الأدمن</p>
             <button type="button" onClick={signOut} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted">تسجيل الخروج</button>
           </div>
+
+          <section className="rounded-2xl border-2 border-primary/30 bg-card p-5 shadow-soft">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3"><span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"><Database className="size-8"/></span><div><h2 className="text-xl font-bold text-foreground">قاعدة بيانات الموقع – Database</h2><p className="text-sm text-muted-foreground">عرض مركزي للسجلات المحفوظة فعليًا في قاعدة بيانات الموقع</p></div></div>
+              <button type="button" onClick={()=>void refreshDatabaseData()} disabled={databaseLoading} className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground disabled:opacity-50"><RefreshCw className={databaseLoading?"size-4 animate-spin":"size-4"}/> تحديث البيانات</button>
+            </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">سجلات قاعدة البيانات المعروضة</p><p className="mt-1 text-2xl font-bold text-foreground">{databaseRecords.length}</p></div>
+              <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">حسابات المستخدمين</p><p className="mt-1 text-2xl font-bold text-foreground">{databaseUsers.length}</p></div>
+              <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">الشكاوى والمقترحات</p><p className="mt-1 text-2xl font-bold text-foreground">{databaseRecords.filter(x=>x.category==="complaint"||x.category==="suggestion").length}</p></div>
+            </div>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {([{id:"all",label:"جميع البيانات"},{id:"student",label:"بيانات الطلاب"},{id:"user",label:"بيانات المستخدمين"},{id:"complaint",label:"الشكاوى"},{id:"suggestion",label:"المقترحات"},{id:"content",label:"الطلبات والمحتوى"}]).map(tab=><button key={tab.id} type="button" onClick={()=>setDatabaseTab(tab.id)} className={databaseTab===tab.id?"rounded-lg bg-primary px-3 py-2 text-sm font-bold text-primary-foreground":"rounded-lg border border-border px-3 py-2 text-sm text-foreground"}>{tab.label}</button>)}
+            </div>
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+              <label className="relative flex-1"><Search className="absolute right-3 top-3 size-4 text-muted-foreground"/><input value={databaseSearch} onChange={e=>setDatabaseSearch(e.target.value)} placeholder="ابحث بالاسم أو البريد أو المحتوى أو التاريخ..." className="h-10 w-full rounded-lg border border-input bg-background pr-9 pl-3 text-sm text-foreground"/></label>
+              <button type="button" onClick={()=>{
+                const rows=databaseRecords.filter(r=>(databaseTab==="all"||r.category===databaseTab)&&[r.title,r.detail,r.email,r.created_at].join(" ").toLowerCase().includes(databaseSearch.toLowerCase()));
+                const csv=[["التصنيف","العنوان","التفاصيل","البريد الإلكتروني","التاريخ"],...rows.map(r=>[r.category,r.title,r.detail,r.email,r.created_at])].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+                const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="site-database-export.csv";a.click();URL.revokeObjectURL(url);
+              }} className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"><Download className="size-4"/> تصدير CSV</button>
+            </div>
+            <div className="mt-4 overflow-x-auto rounded-xl border border-border">
+              <table className="w-full min-w-[720px] text-right text-sm">
+                <thead className="bg-muted text-foreground"><tr><th className="p-3">النوع</th><th className="p-3">الاسم / العنوان</th><th className="p-3">التفاصيل</th><th className="p-3">البريد الإلكتروني</th><th className="p-3">تاريخ التسجيل / الإرسال</th></tr></thead>
+                <tbody>{databaseRecords.filter(r=>(databaseTab==="all"||r.category===databaseTab)&&[r.title,r.detail,r.email,r.created_at].join(" ").toLowerCase().includes(databaseSearch.toLowerCase())).slice(0,500).map(r=><tr key={r.category+":"+r.id} className="border-t border-border text-foreground"><td className="p-3">{r.category==="student"?"طالب":r.category==="complaint"?"شكوى":r.category==="suggestion"?"مقترح":"محتوى الموقع"}</td><td className="max-w-[220px] p-3 font-semibold">{r.title}</td><td className="max-w-[320px] whitespace-pre-wrap p-3">{r.detail}</td><td className="p-3" dir="ltr">{r.email||"—"}</td><td className="p-3">{r.created_at?new Date(r.created_at).toLocaleString("ar-EG"):"—"}</td></tr>)}</tbody>
+              </table>
+              {!databaseLoading&&databaseRecords.length===0&&<p className="p-6 text-center text-muted-foreground">لا توجد سجلات متاحة أو تعذر تحميلها.</p>}
+              {databaseLoading&&<p className="p-6 text-center text-muted-foreground">جارٍ تحميل السجلات الحقيقية...</p>}
+            </div>
+            <div className="mt-5 border-t border-border pt-5">
+              <h3 className="flex items-center gap-2 font-bold text-foreground"><Users className="size-5"/> حسابات المستخدمين المسجلة في Auth</h3>
+              <p className="mt-1 text-xs text-muted-foreground">تُجلب الحسابات من واجهة الإدارة الآمنة على الخادم، ولا يتم عرض كلمات المرور أو تجزئاتها.</p>
+              <div className="mt-3 overflow-x-auto rounded-xl border border-border"><table className="w-full min-w-[600px] text-right text-sm"><thead className="bg-muted"><tr><th className="p-3">الاسم</th><th className="p-3">البريد الإلكتروني</th><th className="p-3">تاريخ التسجيل</th><th className="p-3">آخر تسجيل دخول</th></tr></thead><tbody>{databaseUsers.map(u=><tr key={u.id} className="border-t border-border text-foreground"><td className="p-3">{u.full_name||"—"}</td><td className="p-3" dir="ltr">{u.email}</td><td className="p-3">{new Date(u.created_at).toLocaleString("ar-EG")}</td><td className="p-3">{u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString("ar-EG"):"لم يسجل الدخول بعد"}</td></tr>)}</tbody></table></div>
+            </div>
+            <p className="mt-4 text-xs leading-6 text-muted-foreground">ملاحظة: هذه اللوحة تعرض الجداول الموجودة بالفعل (الطلاب، الحسابات، الشكاوى والمقترحات، الجداول، المكتبة، الأخبار، المعرض، الملفات، فيديوهات لغة الإشارة وزيارات الصفحات). لا توجد حاليًا جداول مستقلة عامة لكل نماذج الطلبات والاستبيانات؛ لذلك لن تُعرض بيانات غير محفوظة أو يتم إنشاء بيانات تجريبية.</p>
+          </section>
           <form onSubmit={uploadVideo} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft md:grid-cols-2">
             <h2 className="text-xl font-bold text-foreground md:col-span-2">إضافة فيديو لغة إشارة للكلمة أو الجملة</h2>
             <label className="space-y-2 text-sm text-foreground">اسم الكلمة أو الجملة الظاهر للطلاب
