@@ -7,7 +7,6 @@ import {
   authRedirectErrorMessage,
   emailAuthErrorMessage,
   getAuthProviderSettings,
-  NO_AUTH_PROVIDERS,
   readAuthRedirectError,
   type AuthProviderSettings,
   type OAuthProvider,
@@ -288,7 +287,8 @@ function StudentPage() {
       })
       .catch((error) => {
         console.error("Could not read enabled sign-in providers", error);
-        if (live) setProviders(NO_AUTH_PROVIDERS);
+        // Status unknown: keep the buttons usable instead of wrongly disabling them.
+        if (live) setProviders(null);
       });
 
     // onAuthStateChange emits INITIAL_SESSION right away (including a session
@@ -372,9 +372,12 @@ function StudentPage() {
     try {
       // Re-check right before leaving the site so a provider that was turned off
       // never sends the student to Supabase's raw "provider is not enabled" page.
-      const settings = await getAuthProviderSettings({ refresh: true });
-      setProviders(settings);
-      if (!settings[provider]) {
+      const settings = await getAuthProviderSettings({ refresh: true }).catch((settingsError) => {
+        console.warn("Provider status unavailable; trying the provider directly", settingsError);
+        return null;
+      });
+      if (settings) setProviders(settings);
+      if (settings && !settings[provider]) {
         setMessage(`تسجيل الدخول باستخدام ${label} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`);
         setBusy(false);
         return;
@@ -402,9 +405,12 @@ function StudentPage() {
     setMessage("");
     const label = PROVIDER_LABEL[provider];
     try {
-      const settings = await getAuthProviderSettings({ refresh: true });
-      setProviders(settings);
-      if (!settings[provider]) {
+      const settings = await getAuthProviderSettings({ refresh: true }).catch((settingsError) => {
+        console.warn("Provider status unavailable; trying the provider directly", settingsError);
+        return null;
+      });
+      if (settings) setProviders(settings);
+      if (settings && !settings[provider]) {
         setMessage(`ربط ${label} غير متاح حتى تفعّل إدارة الموقع هذه الطريقة.`);
         setBusy(false);
         return;
