@@ -79,7 +79,7 @@ export function readAuthRedirectError(location: { search: string; hash: string }
     hash.get("error");
   if (!description) return null;
   const text = description.replace(/\+/g, " ");
-  // Lovable's OAuth broker double-encodes its error text (e.g. %27 for ').
+  // OAuth providers may encode error descriptions more than once.
   try {
     return decodeURIComponent(text);
   } catch {
@@ -89,12 +89,17 @@ export function readAuthRedirectError(location: { search: string; hash: string }
 
 export function authRedirectErrorMessage(description: string) {
   const text = description.toLowerCase();
-  if (text.includes("is not supported") && text.includes("provider")) {
+  if ((text.includes("is not supported") && text.includes("provider")) ||
+      text.includes("provider is not enabled") ||
+      text.includes("unsupported provider")) {
     const name = text.includes("microsoft") || text.includes("azure") ? "Microsoft" : "Google";
-    return `تسجيل الدخول باستخدام ${name} غير مفعّل بعد في إعدادات Lovable Cloud للموقع. استخدم البريد الإلكتروني وكلمة المرور حتى تفعّله الإدارة.`;
+    return `تسجيل الدخول باستخدام ${name} غير مفعّل في Supabase Auth. يجب تفعيل المزود وإضافة Client ID وClient Secret الصحيحين في إعدادات المصادقة.`;
   }
-  if (text.includes("provider is not enabled") || text.includes("unsupported provider")) {
-    return "مزود تسجيل الدخول هذا غير مفعّل حاليًا. استخدم البريد الإلكتروني وكلمة المرور.";
+  if (text.includes("redirect_uri_mismatch") || text.includes("redirect uri") || text.includes("redirect_url")) {
+    return "رابط الرجوع غير مطابق لإعدادات OAuth. راجع عنوان Callback في Google Cloud وقائمة Redirect URLs في Supabase.";
+  }
+  if (text.includes("invalid_client") || text.includes("invalid client")) {
+    return "بيانات تطبيق Google OAuth غير صحيحة أو غير مكتملة. راجع Client ID وClient Secret في Supabase Auth.";
   }
   if (text.includes("expired") || text.includes("invalid")) {
     return "انتهت صلاحية رابط تسجيل الدخول أو التأكيد. سجّل الدخول مرة أخرى.";
@@ -102,7 +107,34 @@ export function authRedirectErrorMessage(description: string) {
   if (text.includes("access_denied") || text.includes("denied") || text.includes("cancel")) {
     return "تم إلغاء تسجيل الدخول لدى مزود الحساب.";
   }
-  return "لم يكتمل تسجيل الدخول عبر مزود الحساب. حاول مرة أخرى أو استخدم البريد الإلكتروني.";
+  return "لم يكتمل تسجيل الدخول عبر مزود الحساب. راجع إعدادات OAuth وحاول مرة أخرى.";
+}
+
+/** Map Supabase OAuth errors to actionable messages without exposing provider responses. */
+export function oauthAuthErrorMessage(error: unknown, provider: OAuthProvider) {
+  const text = error instanceof Error ? error.message.toLowerCase() : "";
+  const code =
+    typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+      ? error.code.toLowerCase()
+      : "";
+  const name = provider === "google" ? "Google" : "Microsoft";
+
+  if (code === "provider_disabled" || text.includes("provider is not enabled") || text.includes("unsupported provider")) {
+    return `تسجيل الدخول باستخدام ${name} غير مفعّل في Supabase Auth. اطلب من الإدارة تفعيل المزود وإعداد بيانات OAuth.`;
+  }
+  if (text.includes("redirect_uri_mismatch") || text.includes("redirect uri") || text.includes("redirect_url")) {
+    return "رابط الرجوع غير مطابق لإعدادات OAuth. راجع Google Authorized redirect URI وقائمة Redirect URLs في Supabase.";
+  }
+  if (text.includes("invalid_client") || text.includes("invalid client") || text.includes("client secret")) {
+    return `بيانات تطبيق ${name} OAuth غير صحيحة أو غير مكتملة. راجع Client ID وClient Secret في Supabase Auth.`;
+  }
+  if (text.includes("access_denied") || text.includes("cancel")) {
+    return `تم إلغاء تسجيل الدخول باستخدام ${name}.`;
+  }
+  if (text.includes("failed to fetch") || text.includes("network") || text.includes("timeout")) {
+    return "تعذر الاتصال بخدمة تسجيل الدخول. تحقق من الإنترنت ثم حاول مرة أخرى.";
+  }
+  return `لم يكتمل تسجيل الدخول باستخدام ${name}. راجع إعدادات OAuth في Supabase ثم حاول مرة أخرى.`;
 }
 
 export function emailAuthErrorMessage(error: unknown, register: boolean) {
@@ -139,22 +171,6 @@ export function emailAuthErrorMessage(error: unknown, register: boolean) {
     ? "تعذر إنشاء الحساب. راجع البيانات وحاول مرة أخرى."
     : "تعذر تسجيل الدخول. راجع البيانات وحاول مرة أخرى.";
 }
-
-/**
- * Lovable Cloud serves a managed OAuth broker at /~oauth/initiate on the
- * published site (Lovable's own Google/Microsoft credentials). It is used when
- * the provider is not enabled directly in Supabase. It is not available on a
- * local dev server.
- */
-export function lovableBrokerAvailable(hostname = typeof window === "undefined" ? "" : window.location.hostname) {
-  if (!hostname) return false;
-  return !["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname) && !hostname.endsWith(".local");
-}
-
-export const LOVABLE_PROVIDER: Record<OAuthProvider, "google" | "microsoft"> = {
-  google: "google",
-  azure: "microsoft",
-};
 
 /** Session tokens a redirect-based OAuth flow left in the URL hash, if any. */
 export function readHashSessionTokens(hash: string) {
