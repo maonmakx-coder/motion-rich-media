@@ -20,7 +20,7 @@ const OPEN_EVENT = "icon-tutorial:open";
  * flex rows and grid cells are skipped so the panel gets its own full-width
  * line inside the icon's own section instead of being squeezed into a row.
  */
-export function findTutorialAnchor(button: HTMLElement): HTMLElement {
+function findTutorialAnchor(button: HTMLElement): HTMLElement {
   let anchor: HTMLElement = button;
   while (anchor.parentElement && anchor.parentElement !== document.body) {
     const parent = anchor.parentElement;

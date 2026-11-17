@@ -8,6 +8,7 @@ import { Logo } from "./Logo";
 import { SearchDialog } from "./SearchDialog";
 import { useA11y } from "./a11y";
 import { IconTutorialButton } from "./IconTutorialButton";
+import { NotificationBell } from "./NotificationBell";
 
 export const navItems = [
   { to: "/", label: "الرئيسية" },
@@ -102,7 +103,7 @@ export function Header() {
           pathname === "/" && !scrolled && "-mb-[76px]",
         )}
       >
-        <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-4">
+        <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4">
           <Link to="/" aria-label="الصفحة الرئيسية">
             <Logo light={!solid} />
           </Link>
@@ -123,19 +124,20 @@ export function Header() {
               </Link>
             ))}
           </nav>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 sm:gap-2">
+            <div className="flex items-center gap-0.5 sm:gap-1">
+              <NotificationBell solid={solid} />
               <button
                 onClick={() => setSearch(true)}
                 aria-label="بحث في الموقع"
                 className={cn(
-                  "flex h-10 items-center gap-2 rounded-full border px-4 text-sm transition-all hover:scale-105",
+                  "flex h-10 items-center gap-2 rounded-full border px-3 text-sm transition-all hover:scale-105 sm:px-4",
                   solid ? "border-border bg-card text-muted-foreground" : "border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground backdrop-blur",
                 )}
               >
                 <Search className="size-4" /> <span className="hidden sm:inline">بحث</span>
               </button>
-              <IconTutorialButton tutorialId="header.search" label="البحث في الموقع" className={cn("grid size-8 place-items-center rounded-full", solid ? "text-muted-foreground hover:bg-muted" : "text-primary-foreground hover:bg-primary-foreground/10")} />
+              <IconTutorialButton tutorialId="header.search" label="البحث في الموقع" className={cn("grid size-7 place-items-center rounded-full sm:size-8", solid ? "text-muted-foreground hover:bg-muted" : "text-primary-foreground hover:bg-primary-foreground/10")} />
             </div>
             <div className="flex items-center gap-0.5 lg:hidden">
               <button
