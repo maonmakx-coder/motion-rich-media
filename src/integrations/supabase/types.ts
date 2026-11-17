@@ -308,38 +308,32 @@ export type Database = {
       sign_videos: {
         Row: {
           created_at: string
-          description: string
           file_name: string | null
           key: string
           label: string
-          lesson: string
           page: string
-          thumbnail_path: string | null
           updated_at: string
+          thumbnail_path: string | null
           video_path: string | null
         }
         Insert: {
           created_at?: string
-          description?: string
           file_name?: string | null
           key: string
           label?: string
-          lesson?: string
           page?: string
-          thumbnail_path?: string | null
           updated_at?: string
+          thumbnail_path?: string | null
           video_path?: string | null
         }
         Update: {
           created_at?: string
-          description?: string
           file_name?: string | null
           key?: string
           label?: string
-          lesson?: string
           page?: string
-          thumbnail_path?: string | null
           updated_at?: string
+          thumbnail_path?: string | null
           video_path?: string | null
         }
         Relationships: []

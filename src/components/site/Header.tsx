@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { college } from "@/lib/site-data";
 import { Logo } from "./Logo";
-import { Masthead } from "./Masthead";
 import { SearchDialog } from "./SearchDialog";
 import { useA11y } from "./a11y";
 
@@ -77,8 +76,6 @@ export function Header() {
         </div>
       </div>
 
-      <Masthead />
-
       <motion.header
         initial={{ y: -80, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -101,7 +98,7 @@ export function Header() {
                 activeOptions={{ exact: n.to === "/" }}
                 className={cn(
                   "group relative rounded-full px-3 py-2 text-sm font-medium transition-colors",
-                  solid ? "text-foreground hover:text-primary" : "text-ink-foreground/90 hover:text-ink-foreground",
+                  solid ? "text-foreground hover:text-primary" : "text-primary-foreground/90 hover:text-primary-foreground",
                 )}
                 activeProps={{ className: "!text-gold" }}
               >
@@ -116,7 +113,7 @@ export function Header() {
               aria-label="بحث في الموقع"
               className={cn(
                 "flex h-10 items-center gap-2 rounded-full border px-4 text-sm transition-all hover:scale-105",
-                solid ? "border-border bg-card text-muted-foreground" : "border-ink-foreground/30 bg-ink-foreground/10 text-ink-foreground backdrop-blur",
+                solid ? "border-border bg-card text-muted-foreground" : "border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground backdrop-blur",
               )}
             >
               <Search className="size-4" /> <span className="hidden sm:inline">بحث</span>
@@ -124,7 +121,7 @@ export function Header() {
             <button
               onClick={() => setOpen((o) => !o)}
               aria-label="القائمة"
-              className={cn("grid size-10 place-items-center rounded-full lg:hidden", solid ? "bg-primary text-primary-foreground" : "bg-ink-foreground/15 text-ink-foreground")}
+              className={cn("grid size-10 place-items-center rounded-full lg:hidden", solid ? "bg-primary text-primary-foreground" : "bg-primary-foreground/15 text-primary-foreground")}
             >
               {open ? <X className="size-5" /> : <Menu className="size-5" />}
             </button>
