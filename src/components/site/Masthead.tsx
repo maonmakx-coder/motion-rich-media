@@ -51,7 +51,7 @@ export function Masthead() {
           <p dir="ltr" lang="en" className="mt-0.5 text-right text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:text-xs md:text-sm">
             Faculty of Specific Education – Alexandria University
           </p>
-          <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-xs font-medium text-foreground md:text-sm">
+          <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 rounded-2xl sm:rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-xs font-medium text-foreground md:text-sm">
             <span className="size-1.5 rounded-full bg-gold" />
             قسم تكنولوجيا التعليم
             <span className="text-gold">–</span>
