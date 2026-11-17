@@ -189,6 +189,14 @@ function AdminPage() {
   const [databaseSearch, setDatabaseSearch] = useState("");
   const [databaseTab, setDatabaseTab] = useState("all");
   const [databaseLoading, setDatabaseLoading] = useState(false);
+  const [databasePanelOpen, setDatabasePanelOpen] = useState(false);
+  const [databaseFrom, setDatabaseFrom] = useState("");
+  const [databaseTo, setDatabaseTo] = useState("");
+  const [databaseSort, setDatabaseSort] = useState<"newest" | "oldest">("newest");
+  const [databaseSelectedRecord, setDatabaseSelectedRecord] = useState<{
+    id: string; category: string; title: string; detail: string; email: string; created_at: string;
+    raw: Record<string, unknown>;
+  } | null>(null);
 
 
 
@@ -942,6 +950,46 @@ function AdminPage() {
     setSelectedLibraryId("");
     setReplyDrafts({});
     setCaptionDrafts({});
+    setDatabaseRecords([]);
+    setDatabaseUsers([]);
+    setDatabaseSelectedRecord(null);
+    setDatabasePanelOpen(false);
+  }
+
+  const filteredDatabaseRecords = databaseRecords
+    .filter((record) => {
+      const query = [record.id, record.category, record.title, record.detail, record.email, record.created_at].join(" ").toLocaleLowerCase("ar-EG");
+      const recordDate = record.created_at?.slice(0, 10) ?? "";
+      return (databaseTab === "all" || record.category === databaseTab) && (!databaseFrom || recordDate >= databaseFrom) && (!databaseTo || recordDate <= databaseTo) && (!databaseSearch.trim() || query.includes(databaseSearch.trim().toLocaleLowerCase("ar-EG")));
+    })
+    .sort((a, b) => {
+      const aTime = Date.parse(a.created_at) || 0;
+      const bTime = Date.parse(b.created_at) || 0;
+      return databaseSort === "newest" ? bTime - aTime : aTime - bTime;
+    });
+
+  const recentDatabaseRecords = databaseRecords.filter((record) => {
+    const timestamp = Date.parse(record.created_at);
+    return Number.isFinite(timestamp) && timestamp >= Date.now() - 7 * 24 * 60 * 60 * 1000;
+  }).length;
+
+  function exportDatabaseRecords() {
+    const csvCell = (value: unknown) => {
+      let cell = String(value ?? "").replace(/\r?\n/g, " ");
+      if (/^[\s]*[=+\-@]/.test(cell)) cell = "'" + cell;
+      return '"' + cell.replace(/"/g, '""') + '"';
+    };
+    const rows = [["التصنيف", "المعرّف", "العنوان", "التفاصيل", "البريد الإلكتروني", "التاريخ", "البيانات الكاملة"], ...filteredDatabaseRecords.map((record) => [record.category, record.id, record.title, record.detail, record.email, record.created_at, JSON.stringify(record.raw)])];
+    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "site-database-" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -965,42 +1013,73 @@ function AdminPage() {
             <button type="button" onClick={signOut} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted">تسجيل الخروج</button>
           </div>
 
-          <section className="rounded-2xl border-2 border-primary/30 bg-card p-5 shadow-soft">
+          <button type="button" aria-expanded={databasePanelOpen} aria-controls="admin-database-panel" onClick={() => setDatabasePanelOpen((open) => !open)} className="flex w-full items-center gap-4 rounded-2xl border-2 border-primary/40 bg-card p-5 text-right shadow-soft transition hover:border-primary hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"><Database className="size-8" aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1"><span className="block text-lg font-bold text-foreground">قاعدة بيانات الموقع – Database</span><span className="mt-1 block text-sm text-muted-foreground">افتح السجلات الحقيقية للمستخدمين والطلاب والشكاوى ومحتوى الموقع</span></span>
+            <span className="shrink-0 rounded-lg bg-primary px-3 py-2 text-sm font-bold text-primary-foreground">{databasePanelOpen ? "إخفاء اللوحة" : "فتح قاعدة البيانات"}</span>
+          </button>
+          {databasePanelOpen && <section id="admin-database-panel" className="rounded-2xl border-2 border-primary/30 bg-card p-5 shadow-soft">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3"><span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"><Database className="size-8"/></span><div><h2 className="text-xl font-bold text-foreground">قاعدة بيانات الموقع – Database</h2><p className="text-sm text-muted-foreground">عرض مركزي للسجلات المحفوظة فعليًا في قاعدة بيانات الموقع</p></div></div>
-              <button type="button" onClick={()=>void refreshDatabaseData()} disabled={databaseLoading} className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground disabled:opacity-50"><RefreshCw className={databaseLoading?"size-4 animate-spin":"size-4"}/> تحديث البيانات</button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void refreshDatabaseData()} disabled={databaseLoading} className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground disabled:opacity-50"><RefreshCw className={databaseLoading ? "size-4 animate-spin" : "size-4"} /> تحديث البيانات</button>
+                <button type="button" onClick={() => setDatabasePanelOpen(false)} className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted">إغلاق اللوحة</button>
+              </div>
             </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">سجلات قاعدة البيانات المعروضة</p><p className="mt-1 text-2xl font-bold text-foreground">{databaseRecords.length}</p></div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">إجمالي السجلات المجمعة</p><p className="mt-1 text-2xl font-bold text-foreground">{databaseRecords.length}</p></div>
               <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">حسابات المستخدمين</p><p className="mt-1 text-2xl font-bold text-foreground">{databaseUsers.length}</p></div>
-              <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">الشكاوى والمقترحات</p><p className="mt-1 text-2xl font-bold text-foreground">{databaseRecords.filter(x=>x.category==="complaint"||x.category==="suggestion").length}</p></div>
+              <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">الشكاوى والمقترحات</p><p className="mt-1 text-2xl font-bold text-foreground">{databaseRecords.filter(x => x.category === "complaint" || x.category === "suggestion").length}</p></div>
+              <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">سجلات آخر 7 أيام</p><p className="mt-1 text-2xl font-bold text-foreground">{recentDatabaseRecords}</p></div>
             </div>
             <div className="mt-5 flex flex-wrap gap-2">
-              {([{id:"all",label:"جميع البيانات"},{id:"student",label:"بيانات الطلاب"},{id:"user",label:"بيانات المستخدمين"},{id:"complaint",label:"الشكاوى"},{id:"suggestion",label:"المقترحات"},{id:"content",label:"الطلبات والمحتوى"}]).map(tab=><button key={tab.id} type="button" onClick={()=>setDatabaseTab(tab.id)} className={databaseTab===tab.id?"rounded-lg bg-primary px-3 py-2 text-sm font-bold text-primary-foreground":"rounded-lg border border-border px-3 py-2 text-sm text-foreground"}>{tab.label}</button>)}
+              {([{id:"all",label:"جميع البيانات"},{id:"student",label:"بيانات الطلاب"},{id:"user",label:"بيانات المستخدمين"},{id:"complaint",label:"الشكاوى"},{id:"suggestion",label:"المقترحات"},{id:"requests",label:"الطلبات والنماذج"},{id:"content",label:"محتوى الموقع"}]).map(tab=><button key={tab.id} type="button" onClick={()=>setDatabaseTab(tab.id)} aria-pressed={databaseTab===tab.id} className={databaseTab===tab.id?"rounded-lg bg-primary px-3 py-2 text-sm font-bold text-primary-foreground":"rounded-lg border border-border px-3 py-2 text-sm text-foreground"}>{tab.label}</button>)}
             </div>
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-              <label className="relative flex-1"><Search className="absolute right-3 top-3 size-4 text-muted-foreground"/><input value={databaseSearch} onChange={e=>setDatabaseSearch(e.target.value)} placeholder="ابحث بالاسم أو البريد أو المحتوى أو التاريخ..." className="h-10 w-full rounded-lg border border-input bg-background pr-9 pl-3 text-sm text-foreground"/></label>
-              <button type="button" onClick={()=>{
-                const rows=databaseRecords.filter(r=>(databaseTab==="all"||r.category===databaseTab)&&[r.title,r.detail,r.email,r.created_at].join(" ").toLowerCase().includes(databaseSearch.toLowerCase()));
-                const csv=[["التصنيف","العنوان","التفاصيل","البريد الإلكتروني","التاريخ"],...rows.map(r=>[r.category,r.title,r.detail,r.email,r.created_at])].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
-                const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="site-database-export.csv";a.click();URL.revokeObjectURL(url);
-              }} className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"><Download className="size-4"/> تصدير CSV</button>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_170px_170px_170px_auto]">
+              <label className="relative"><span className="sr-only">البحث في السجلات</span><Search className="absolute right-3 top-3 size-4 text-muted-foreground" /><input value={databaseSearch} onChange={(event) => setDatabaseSearch(event.target.value)} placeholder="ابحث بالاسم أو البريد أو المعرّف أو المحتوى..." className="h-10 w-full rounded-lg border border-input bg-background pr-9 pl-3 text-sm text-foreground" /></label>
+              <label className="space-y-1 text-xs text-muted-foreground">من تاريخ<input type="date" value={databaseFrom} onChange={(event) => setDatabaseFrom(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-2 text-sm text-foreground" /></label>
+              <label className="space-y-1 text-xs text-muted-foreground">إلى تاريخ<input type="date" value={databaseTo} min={databaseFrom || undefined} onChange={(event) => setDatabaseTo(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-2 text-sm text-foreground" /></label>
+              <label className="space-y-1 text-xs text-muted-foreground">ترتيب التاريخ<select value={databaseSort} onChange={(event) => setDatabaseSort(event.target.value as "newest" | "oldest")} className="h-10 w-full rounded-lg border border-input bg-background px-2 text-sm text-foreground"><option value="newest">الأحدث أولًا</option><option value="oldest">الأقدم أولًا</option></select></label>
+              <button type="button" onClick={exportDatabaseRecords} disabled={filteredDatabaseRecords.length === 0} className="inline-flex items-center justify-center gap-2 self-end rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50"><Download className="size-4" /> تصدير Excel / CSV</button>
             </div>
+            <p className="mt-3 text-xs text-muted-foreground">عدد النتائج المطابقة للفلاتر: {filteredDatabaseRecords.length}</p>
             <div className="mt-4 overflow-x-auto rounded-xl border border-border">
-              <table className="w-full min-w-[720px] text-right text-sm">
-                <thead className="bg-muted text-foreground"><tr><th className="p-3">النوع</th><th className="p-3">الاسم / العنوان</th><th className="p-3">التفاصيل</th><th className="p-3">البريد الإلكتروني</th><th className="p-3">تاريخ التسجيل / الإرسال</th></tr></thead>
-                <tbody>{databaseRecords.filter(r=>(databaseTab==="all"||r.category===databaseTab)&&[r.title,r.detail,r.email,r.created_at].join(" ").toLowerCase().includes(databaseSearch.toLowerCase())).slice(0,500).map(r=><tr key={r.category+":"+r.id} className="border-t border-border text-foreground"><td className="p-3">{r.category==="student"?"طالب":r.category==="complaint"?"شكوى":r.category==="suggestion"?"مقترح":"محتوى الموقع"}</td><td className="max-w-[220px] p-3 font-semibold">{r.title}</td><td className="max-w-[320px] whitespace-pre-wrap p-3">{r.detail}</td><td className="p-3" dir="ltr">{r.email||"—"}</td><td className="p-3">{r.created_at?new Date(r.created_at).toLocaleString("ar-EG"):"—"}</td></tr>)}</tbody>
+              <table className="w-full min-w-[850px] text-right text-sm">
+                <thead className="bg-muted text-foreground"><tr><th className="p-3">النوع</th><th className="p-3">الاسم / العنوان</th><th className="p-3">التفاصيل</th><th className="p-3">البريد الإلكتروني</th><th className="p-3">تاريخ التسجيل / الإرسال</th><th className="p-3">تفاصيل</th></tr></thead>
+                <tbody>{filteredDatabaseRecords.map((record) => (
+                  <tr key={record.category + ":" + record.id} className="border-t border-border text-foreground">
+                    <td className="p-3">{record.category === "student" ? "طالب" : record.category === "user" ? "مستخدم" : record.category === "complaint" ? "شكوى" : record.category === "suggestion" ? "مقترح" : "محتوى الموقع"}</td>
+                    <td className="max-w-[220px] p-3 font-semibold">{record.title}</td><td className="max-w-[320px] whitespace-pre-wrap p-3">{record.detail}</td><td className="p-3" dir="ltr">{record.email || "—"}</td><td className="whitespace-nowrap p-3">{record.created_at ? new Date(record.created_at).toLocaleString("ar-EG") : "—"}</td>
+                    <td className="p-3"><button type="button" onClick={() => setDatabaseSelectedRecord(record)} className="rounded-lg border border-primary/40 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5">عرض السجل</button></td>
+                  </tr>
+                ))}</tbody>
               </table>
-              {!databaseLoading&&databaseRecords.length===0&&<p className="p-6 text-center text-muted-foreground">لا توجد سجلات متاحة أو تعذر تحميلها.</p>}
-              {databaseLoading&&<p className="p-6 text-center text-muted-foreground">جارٍ تحميل السجلات الحقيقية...</p>}
+              {!databaseLoading && filteredDatabaseRecords.length === 0 && <p className="p-6 text-center text-muted-foreground">{databaseTab === "requests" ? "لا توجد جداول أو نماذج طلبات مرتبطة بقاعدة البيانات الحالية. أضف مخططها من Lovable ثم يمكن ربطها هنا." : "لا توجد سجلات تطابق البحث والفلاتر الحالية."}</p>}
+              {databaseLoading && <p className="p-6 text-center text-muted-foreground">جارٍ تحميل السجلات الحقيقية...</p>}
             </div>
             <div className="mt-5 border-t border-border pt-5">
               <h3 className="flex items-center gap-2 font-bold text-foreground"><Users className="size-5"/> حسابات المستخدمين المسجلة في Auth</h3>
               <p className="mt-1 text-xs text-muted-foreground">تُجلب الحسابات من واجهة الإدارة الآمنة على الخادم، ولا يتم عرض كلمات المرور أو تجزئاتها.</p>
               <div className="mt-3 overflow-x-auto rounded-xl border border-border"><table className="w-full min-w-[600px] text-right text-sm"><thead className="bg-muted"><tr><th className="p-3">الاسم</th><th className="p-3">البريد الإلكتروني</th><th className="p-3">تاريخ التسجيل</th><th className="p-3">آخر تسجيل دخول</th></tr></thead><tbody>{databaseUsers.map(u=><tr key={u.id} className="border-t border-border text-foreground"><td className="p-3">{u.full_name||"—"}</td><td className="p-3" dir="ltr">{u.email}</td><td className="p-3">{new Date(u.created_at).toLocaleString("ar-EG")}</td><td className="p-3">{u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString("ar-EG"):"لم يسجل الدخول بعد"}</td></tr>)}</tbody></table></div>
             </div>
-            <p className="mt-4 text-xs leading-6 text-muted-foreground">ملاحظة: هذه اللوحة تعرض الجداول الموجودة بالفعل (الطلاب، الحسابات، الشكاوى والمقترحات، الجداول، المكتبة، الأخبار، المعرض، الملفات، فيديوهات لغة الإشارة وزيارات الصفحات). لا توجد حاليًا جداول مستقلة عامة لكل نماذج الطلبات والاستبيانات؛ لذلك لن تُعرض بيانات غير محفوظة أو يتم إنشاء بيانات تجريبية.</p>
-          </section>
+            <p className="mt-4 text-xs leading-6 text-muted-foreground">تعرض هذه اللوحة بيانات الجداول الموجودة فعلًا، ولا تنشئ سجلات وهمية. قسم الطلبات والنماذج غير متصل بعد لعدم وجود جدول مخصص له في قاعدة البيانات الحالية؛ يلزم إعداد مخططه عبر Lovable قبل تفعيل الحفظ والعرض.</p>
+            {databaseSelectedRecord && (
+              <div role="dialog" aria-modal="true" aria-labelledby="database-record-title" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+                <section className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl">
+                  <div className="flex items-center justify-between gap-3"><h3 id="database-record-title" className="text-lg font-bold text-foreground">تفاصيل السجل</h3><button type="button" onClick={() => setDatabaseSelectedRecord(null)} className="rounded-lg border border-border px-3 py-2 text-sm text-foreground">إغلاق</button></div>
+                  <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div><dt className="text-xs text-muted-foreground">التصنيف</dt><dd className="mt-1 font-semibold text-foreground">{databaseSelectedRecord.category}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">المعرّف</dt><dd className="mt-1 break-all font-mono text-xs text-foreground">{databaseSelectedRecord.id}</dd></div>
+                    <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">العنوان</dt><dd className="mt-1 font-semibold text-foreground">{databaseSelectedRecord.title}</dd></div>
+                    <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">التفاصيل</dt><dd className="mt-1 whitespace-pre-wrap text-foreground">{databaseSelectedRecord.detail}</dd></div>
+                    {databaseSelectedRecord.email && <div><dt className="text-xs text-muted-foreground">البريد الإلكتروني</dt><dd dir="ltr" className="mt-1 break-all text-foreground">{databaseSelectedRecord.email}</dd></div>}
+                    <div><dt className="text-xs text-muted-foreground">التاريخ</dt><dd className="mt-1 text-foreground">{databaseSelectedRecord.created_at ? new Date(databaseSelectedRecord.created_at).toLocaleString("ar-EG") : "—"}</dd></div>
+                  </dl>
+                  <h4 className="mt-5 text-sm font-bold text-foreground">حقول السجل المحفوظة</h4><pre dir="ltr" className="mt-2 max-h-64 overflow-auto rounded-xl bg-muted p-3 text-left text-xs text-foreground">{JSON.stringify(databaseSelectedRecord.raw, null, 2)}</pre>
+                </section>
+              </div>
+            )}
+          </section>}
           <form onSubmit={uploadVideo} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft md:grid-cols-2">
             <h2 className="text-xl font-bold text-foreground md:col-span-2">إضافة فيديو لغة إشارة للكلمة أو الجملة</h2>
             <label className="space-y-2 text-sm text-foreground">اسم الكلمة أو الجملة الظاهر للطلاب
