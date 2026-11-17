@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Hand, Plus, Pencil, Trash2, ArrowUp, ArrowDown, Upload, Video, Image as ImageIcon, FileText, BookOpen } from "lucide-react";
+import { Hand, Plus, Pencil, Trash2, ArrowUp, ArrowDown, FileText, BookOpen } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
 import { Button } from "@/components/ui/button";
