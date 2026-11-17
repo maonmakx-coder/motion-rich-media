@@ -49,8 +49,8 @@ const icons = { محاضرة: FileText, ملخص: StickyNote, مرجع: BookMark
 
 function isPdf(item: LibraryDisplayItem) {
   return item.format.toLowerCase().includes("pdf")
-    || /\\.pdf$/i.test(item.file_name ?? "")
-    || /\\.pdf$/i.test(item.file_path ?? "");
+    || /\.pdf$/i.test(item.file_name ?? "")
+    || /\.pdf$/i.test(item.file_path ?? "");
 }
 
 function LibraryPage() {
