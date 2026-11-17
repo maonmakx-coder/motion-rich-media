@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion, useScroll, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft, BookOpen, CalendarDays, ChevronDown, Ear, Eye, FileDown, GraduationCap, HandHelping,
+  ArrowLeft, BookOpen, CalendarDays, ChevronDown, Ear, Eye, FileDown, GraduationCap, Hand, HandHelping,
   Lightbulb, MessageSquareText, Play, Sparkles, Target, Users, Video,
 } from "lucide-react";
 import heroImg from "@/assets/hero-campus.jpg";
