@@ -16,6 +16,7 @@ const auth = vi.hoisted(() => ({
   signInWithPassword: vi.fn(),
   signUp: vi.fn(),
   signOut: vi.fn(),
+  setSession: vi.fn(),
   getUserIdentities: vi.fn(),
   linkIdentity: vi.fn(),
   unlinkIdentity: vi.fn(),
@@ -25,6 +26,17 @@ const profileUpdate = vi.hoisted(() => vi.fn());
 const verifyStudentSignIn = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/student-auth.functions", () => ({ verifyStudentSignIn }));
+
+const broker = vi.hoisted(() => ({ available: false, signInWithOAuth: vi.fn() }));
+
+vi.mock("@lovable.dev/cloud-auth-js", () => ({
+  createLovableAuth: () => ({ signInWithOAuth: broker.signInWithOAuth }),
+}));
+
+vi.mock("@/lib/student-auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/student-auth")>();
+  return { ...actual, lovableBrokerAvailable: () => broker.available };
+});
 
 vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
@@ -104,6 +116,9 @@ beforeEach(() => {
   auth.linkIdentity.mockResolvedValue({ data: {}, error: null });
   auth.unlinkIdentity.mockResolvedValue({ data: {}, error: null });
   verifyStudentSignIn.mockResolvedValue({ ok: true });
+  auth.setSession.mockResolvedValue({ data: {}, error: null });
+  broker.available = false;
+  broker.signInWithOAuth.mockResolvedValue({ error: null, redirected: true });
 });
 
 afterEach(() => {
@@ -288,5 +303,62 @@ describe("student login page", () => {
     await act(async () => state.listener?.("SIGNED_IN", session()));
     await screen.findByText(/تم إلغاء ربط حساب Google/);
     expect(auth.unlinkIdentity).toHaveBeenCalledWith(foreign);
+  });
+
+  describe("Lovable Cloud managed OAuth (published site)", () => {
+    beforeEach(() => {
+      broker.available = true;
+    });
+
+    it("enables Google and Microsoft even when Supabase providers are off", async () => {
+      mockSettings({ google: false, azure: false });
+      await renderPage();
+      const google = screen.getByText("تسجيل الدخول باستخدام Google").closest("button")!;
+      const microsoft = screen.getByText("تسجيل الدخول باستخدام Microsoft").closest("button")!;
+      expect(google).toBeEnabled();
+      expect(microsoft).toBeEnabled();
+      expect(screen.queryByText("لم تُفعَّل بعد من إدارة الموقع")).not.toBeInTheDocument();
+
+      fireEvent.click(microsoft);
+      await waitFor(() => expect(broker.signInWithOAuth).toHaveBeenCalled());
+      expect(broker.signInWithOAuth).toHaveBeenCalledWith("microsoft", {
+        redirect_uri: `${window.location.origin}/student`,
+      });
+      expect(auth.signInWithOAuth).not.toHaveBeenCalled();
+    });
+
+    it("stores the session returned by the sign-in window", async () => {
+      mockSettings({ google: false });
+      broker.signInWithOAuth.mockResolvedValue({ tokens: { access_token: "a", refresh_token: "r" }, error: null });
+      await renderPage();
+      fireEvent.click(screen.getByText("تسجيل الدخول باستخدام Google"));
+      await waitFor(() => expect(auth.setSession).toHaveBeenCalledWith({ access_token: "a", refresh_token: "r" }));
+    });
+
+    it("explains when sign-in is attempted inside the editor preview", async () => {
+      mockSettings({ google: false });
+      broker.signInWithOAuth.mockResolvedValue({
+        error: new Error("This flow is not supported in Preview mode. Please open the app in a new tab to sign in."),
+      });
+      await renderPage();
+      fireEvent.click(screen.getByText("تسجيل الدخول باستخدام Google"));
+      await screen.findByText(/افتح الموقع في تبويب جديد/);
+    });
+
+    it("still prefers Supabase's own provider when it is enabled", async () => {
+      mockSettings({ google: true });
+      await renderPage();
+      fireEvent.click(screen.getByText("تسجيل الدخول باستخدام Google"));
+      await waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalled());
+      expect(broker.signInWithOAuth).not.toHaveBeenCalled();
+    });
+  });
+
+  it("restores a session returned in the URL hash", async () => {
+    mockSettings({});
+    window.history.replaceState({}, "", "/student#access_token=a&refresh_token=r&token_type=bearer");
+    await renderPage();
+    expect(auth.setSession).toHaveBeenCalledWith({ access_token: "a", refresh_token: "r" });
+    expect(window.location.hash).toBe("");
   });
 });
