@@ -132,6 +132,7 @@ function AdminPage() {
   const [message, setMessage] = useState("");
   const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
   const [videoDrafts, setVideoDrafts] = useState<Record<string, { label: string; description: string; lesson: string }>>({});
+  const [videoReplacementFiles, setVideoReplacementFiles] = useState<Record<string, File>>({});
   const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
@@ -758,6 +759,39 @@ function AdminPage() {
     }
   }
 
+  async function replaceVideoFile(videoKey: string, video: SignVideoRow) {
+    const replacement = videoReplacementFiles[videoKey];
+    if (!replacement) { setMessage("اختر ملف MP4 جديدًا أولًا."); return; }
+    if (replacement.type !== "video/mp4" || !replacement.name.toLowerCase().endsWith(".mp4") || replacement.size > 50 * 1024 * 1024) {
+      setMessage("اختر فيديو MP4 صالحًا لا يتجاوز 50 ميجابايت.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    const newPath = `admin/${crypto.randomUUID()}.mp4`;
+    let newThumbnailPath: string | null = null;
+    try {
+      const { error: uploadError } = await supabase.storage.from("sign-videos").upload(newPath, replacement, { contentType: "video/mp4", upsert: false });
+      if (uploadError) throw uploadError;
+      try {
+        const thumbnail = await captureVideoThumbnail(replacement);
+        newThumbnailPath = `sign-video-thumbnails/${crypto.randomUUID()}.jpg`;
+        const { error } = await supabase.storage.from("site-media").upload(newThumbnailPath, thumbnail, { contentType: "image/jpeg", upsert: false });
+        if (error) { console.warn("Replacement thumbnail upload failed", error); newThumbnailPath = null; }
+      } catch (error) { console.warn("Replacement thumbnail generation failed", error); }
+      const draft = videoDrafts[videoKey] ?? { label: video.label, description: video.description ?? "", lesson: video.lesson ?? "مصطلحات جامعية" };
+      await saveSignVideo({ data: { key: videoKey, label: draft.label.trim() || video.label, description: draft.description.trim(), lesson: draft.lesson.trim(), page: video.page || "/deaf-support", video_path: newPath, file_name: replacement.name, thumbnail_path: newThumbnailPath } });
+      setVideoReplacementFiles((current) => { const next = { ...current }; delete next[videoKey]; return next; });
+      await refreshVideos();
+      setMessage("تم استبدال ملف الفيديو وحفظ الشرح بنجاح.");
+    } catch (error) {
+      await supabase.storage.from("sign-videos").remove([newPath]);
+      if (newThumbnailPath) await supabase.storage.from("site-media").remove([newThumbnailPath]);
+      console.error("Sign video replacement failed", error);
+      setMessage("تعذر استبدال الفيديو. لم يتم تغيير الفيديو المحفوظ.");
+    } finally { setBusy(false); }
+  }
+
   async function removeVideo(videoKey: string) {
     if (!window.confirm("هل تريد حذف فيديو لغة الإشارة هذا؟")) return;
     setBusy(true);
@@ -914,7 +948,7 @@ function AdminPage() {
             <button type="button" onClick={signOut} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted">تسجيل الخروج</button>
           </div>
           <form onSubmit={uploadVideo} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft md:grid-cols-2">
-            <div className="md:col-span-2 flex items-center gap-3 border-b border-border pb-4"><span className="grid size-11 place-items-center rounded-xl bg-gold/15 text-gold">▶</span><div><h2 className="text-xl font-bold text-foreground">إضافة شرح جديد بلغة الإشارة</h2><p className="mt-1 text-sm text-muted-foreground">أضف عنوانًا ووصفًا وحدد الدرس ثم ارفع فيديو MP4 ليظهر للطلاب.</p></div></div>
+            <div className="md:col-span-2 flex items-center gap-3 border-b border-border pb-4"><span className="grid size-11 place-items-center rounded-xl bg-gold/15 text-gold">▶</span><div><p className="mb-1 text-xs font-bold text-gold">إدارة شروحات لغة الإشارة</p><h2 className="text-xl font-bold text-foreground">إضافة شرح جديد بلغة الإشارة</h2><p className="mt-1 text-sm text-muted-foreground">أضف عنوانًا ووصفًا وحدد الدرس ثم ارفع فيديو MP4 ليظهر للطلاب.</p></div></div>
             <label className="space-y-2 text-sm font-semibold text-foreground md:col-span-2">عنوان الشرح الذي سيظهر للطلاب
               <input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={200} placeholder="مثال: التحية والتعارف بلغة الإشارة" className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
             </label>
@@ -1179,6 +1213,10 @@ function AdminPage() {
                       <code className="break-all text-xs text-muted-foreground">{videoKey}</code>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      <label className="cursor-pointer rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground">اختيار فيديو بديل
+                        <input type="file" accept="video/mp4,.mp4" className="sr-only" onChange={(event) => { const selected = event.target.files?.[0]; if (selected) setVideoReplacementFiles((current) => ({ ...current, [videoKey]: selected })); }} />
+                      </label>
+                      {videoReplacementFiles[videoKey] && <button type="button" disabled={busy} onClick={() => void replaceVideoFile(videoKey, video)} className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">استبدال الفيديو</button>}
                       <button type="button" disabled={busy || !video.video_path} onClick={() => saveVideoDetails(videoKey, video)} className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">حفظ البيانات</button>
                       {!video.thumbnail_path && (
                         <button type="button" disabled={busy || !video.video_path} onClick={() => void generateSavedVideoThumbnail(video)} className="rounded-lg border border-gold/60 bg-gold/10 px-3 py-2 text-sm font-semibold text-foreground disabled:opacity-50">توليد الصورة المصغرة</button>
