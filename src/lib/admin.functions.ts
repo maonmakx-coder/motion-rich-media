@@ -177,3 +177,28 @@ export const deleteSignVideo = createServerFn({ method: "POST" })
     if (error) throw new Error("تعذر حذف بيانات الفيديو");
     return { ok: true };
   });
+
+
+// Admin-only directory of Auth accounts. Password hashes and credentials are never returned.
+export const listAdminAuthUsers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
+    const { data: role, error: roleError } = await context.supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (error) throw new Error("تعذر تحميل حسابات المستخدمين");
+    return (data.users ?? []).map((user) => ({
+      id: user.id,
+      email: user.email ?? "",
+      full_name: String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? ""),
+      created_at: user.created_at,
+      last_sign_in_at: user.last_sign_in_at ?? null,
+    }));
+  });
