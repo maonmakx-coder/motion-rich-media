@@ -129,27 +129,3 @@ export function emailAuthErrorMessage(error: unknown, register: boolean) {
     ? "تعذر إنشاء الحساب. راجع البيانات وحاول مرة أخرى."
     : "تعذر تسجيل الدخول. راجع البيانات وحاول مرة أخرى.";
 }
-
-/**
- * Lovable Cloud serves a managed OAuth broker at /~oauth/initiate on the
- * published site (Lovable's own Google/Microsoft credentials). It is used when
- * the provider is not enabled directly in Supabase. It is not available on a
- * local dev server.
- */
-export function lovableBrokerAvailable(hostname = typeof window === "undefined" ? "" : window.location.hostname) {
-  if (!hostname) return false;
-  return !["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname) && !hostname.endsWith(".local");
-}
-
-export const LOVABLE_PROVIDER: Record<OAuthProvider, "google" | "microsoft"> = {
-  google: "google",
-  azure: "microsoft",
-};
-
-/** Session tokens a redirect-based OAuth flow left in the URL hash, if any. */
-export function readHashSessionTokens(hash: string) {
-  const params = new URLSearchParams(hash.replace(/^#/, ""));
-  const access_token = params.get("access_token");
-  const refresh_token = params.get("refresh_token");
-  return access_token && refresh_token ? { access_token, refresh_token } : null;
-}

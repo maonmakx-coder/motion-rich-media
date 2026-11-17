@@ -8,10 +8,7 @@ import {
   emailAuthErrorMessage,
   getAuthProviderSettings,
   NO_AUTH_PROVIDERS,
-  LOVABLE_PROVIDER,
-  lovableBrokerAvailable,
   readAuthRedirectError,
-  readHashSessionTokens,
   type AuthProviderSettings,
   type OAuthProvider,
 } from "@/lib/student-auth";
@@ -116,12 +113,7 @@ function StudentPage() {
   const pendingUserRef = useRef<string | null>(null);
 
   // Until the settings arrive the buttons stay usable; the click re-checks.
-  // "supabase": provider enabled in Supabase Auth. "lovable": Lovable Cloud's
-  // managed OAuth broker on the published site. "none": not usable here.
-  const [brokerAvailable] = useState(() => lovableBrokerAvailable());
-  const providerMode = (provider: OAuthProvider, settings = providers) =>
-    settings === null || settings[provider] ? "supabase" : brokerAvailable ? "lovable" : "none";
-  const providerAvailable = (provider: OAuthProvider) => providerMode(provider) !== "none";
+  const providerAvailable = (provider: OAuthProvider) => providers === null || providers[provider];
   const signupAllowed = !providers?.signupDisabled;
 
   async function loadComplaints() {
@@ -283,18 +275,6 @@ function StudentPage() {
   useEffect(() => {
     let live = true;
 
-    // Tokens left in the URL by a redirect-based sign-in (e.g. Lovable's broker).
-    const hashTokens = readHashSessionTokens(window.location.hash);
-    if (hashTokens) {
-      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
-      void supabase.auth.setSession(hashTokens).then(({ error }) => {
-        if (error) {
-          console.error("Could not restore the returned session", error);
-          if (live) setMessage("لم يكتمل تسجيل الدخول. حاول مرة أخرى.");
-        }
-      });
-    }
-
     const redirectError = readAuthRedirectError(window.location);
     if (redirectError) {
       console.error("Auth redirect returned an error", redirectError);
@@ -394,14 +374,9 @@ function StudentPage() {
       // never sends the student to Supabase's raw "provider is not enabled" page.
       const settings = await getAuthProviderSettings({ refresh: true });
       setProviders(settings);
-      const mode = providerMode(provider, settings);
-      if (mode === "none") {
+      if (!settings[provider]) {
         setMessage(`تسجيل الدخول باستخدام ${label} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`);
         setBusy(false);
-        return;
-      }
-      if (mode === "lovable") {
-        await signInWithLovableBroker(provider);
         return;
       }
       const { error } = await supabase.auth.signInWithOAuth({
@@ -416,36 +391,9 @@ function StudentPage() {
       // The browser is now navigating to the provider; keep the buttons disabled.
     } catch (error) {
       console.error(`Student ${provider} OAuth failed`, error);
-      const text = error instanceof Error ? error.message.toLowerCase() : "";
-      setMessage(
-        text.includes("preview mode")
-          ? "تسجيل الدخول لا يعمل داخل معاينة المحرر. افتح الموقع في تبويب جديد ثم حاول مرة أخرى."
-          : text.includes("popup was blocked")
-            ? "المتصفح منع نافذة تسجيل الدخول. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى."
-            : text.includes("cancelled")
-              ? `تم إلغاء تسجيل الدخول باستخدام ${label}.`
-              : `تعذر تسجيل الدخول باستخدام ${label}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`,
-      );
+      setMessage(`تعذر بدء تسجيل الدخول باستخدام ${label}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`);
       setBusy(false);
     }
-  }
-
-  /**
-   * Google/Microsoft through Lovable Cloud's managed OAuth. The result is a
-   * normal Supabase session, so the same account rules apply: Supabase links
-   * the login to the existing user with the same verified email, and the
-   * server-side check in syncSession runs before the student area opens.
-   */
-  async function signInWithLovableBroker(provider: OAuthProvider) {
-    const { createLovableAuth } = await import("@lovable.dev/cloud-auth-js");
-    const result = await createLovableAuth().signInWithOAuth(LOVABLE_PROVIDER[provider], {
-      redirect_uri: `${window.location.origin}/student`,
-    });
-    if (result.redirected) return; // The browser is navigating to the provider.
-    if (result.error) throw result.error;
-    const { error } = await supabase.auth.setSession(result.tokens);
-    if (error) throw error;
-    setBusy(false);
   }
 
   /** Attach Google/Microsoft to the signed-in student's existing account. */
@@ -692,12 +640,11 @@ function StudentPage() {
                     ) : (
                       <button
                         type="button"
-                        disabled={busy || providerMode(provider) !== "supabase"}
+                        disabled={busy || !providerAvailable(provider)}
                         onClick={() => linkProvider(provider)}
                         className="rounded-lg border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted disabled:opacity-50"
-                        title={providerMode(provider) === "lovable" ? "يُربط تلقائيًا عند الدخول بنفس البريد" : undefined}
                       >
-                        {providerMode(provider) === "supabase" ? "ربط بحسابي" : providerMode(provider) === "lovable" ? "يُربط عند الدخول بنفس البريد" : "غير مفعّل"}
+                        {providerAvailable(provider) ? "ربط بحسابي" : "غير مفعّل"}
                       </button>
                     )}
                   </li>
