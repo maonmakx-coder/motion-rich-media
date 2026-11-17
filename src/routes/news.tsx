@@ -11,6 +11,7 @@ import { PageHero } from "@/components/site/PageHero";
 import { Reveal } from "@/components/site/Reveal";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
+import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 
 type NewsItem = {
   id: string;
@@ -173,6 +174,7 @@ function NewsPage() {
                   </span>
                 </div>
               </Link>
+              <div className="mt-1 flex justify-end"><IconTutorialButton tutorialId="news.open-story" label="فتح تفاصيل الخبر" /></div>
             </Reveal>
           ))}
         </section>
