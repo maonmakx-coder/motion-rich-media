@@ -8,6 +8,7 @@ import { PageHero } from "@/components/site/PageHero";
 import { departments, libraryItems as fallbackLibraryItems, years } from "@/lib/site-data";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type LibraryRow = {
   id: string;
@@ -46,6 +47,12 @@ export const Route = createFileRoute("/library")({
 
 const icons = { محاضرة: FileText, ملخص: StickyNote, مرجع: BookMarked } as const;
 
+function isPdf(item: LibraryDisplayItem) {
+  return item.format.toLowerCase().includes("pdf")
+    || /\\.pdf$/i.test(item.file_name ?? "")
+    || /\\.pdf$/i.test(item.file_path ?? "");
+}
+
 function LibraryPage() {
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("الكل");
@@ -54,6 +61,7 @@ function LibraryPage() {
     fallbackLibraryItems.map((item) => ({ ...item, file_path: null, file_name: null })),
   );
   const [loading, setLoading] = useState(true);
+  const [previewItem, setPreviewItem] = useState<LibraryDisplayItem | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -125,7 +133,13 @@ function LibraryPage() {
                   <p className="mt-2 text-xs text-muted-foreground">{item.dept} · {item.year} · {item.type}</p>
                   {item.file_path ? (
                     <div className="mt-5 flex gap-2">
-                      <a href={mediaUrl("documents", item.file_path)} target="_blank" rel="noreferrer" className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted"><Eye className="size-4" /> عرض</a>
+                      {isPdf(item) ? (
+                        <button type="button" onClick={() => setPreviewItem(item)} aria-label={`عرض ملف ${item.title} داخل الموقع`} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted">
+                          <Eye className="size-4" /> عرض
+                        </button>
+                      ) : (
+                        <a href={mediaUrl("documents", item.file_path)} target="_blank" rel="noreferrer" className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted"><Eye className="size-4" /> عرض</a>
+                      )}
                       <a href={mediaUrl("documents", item.file_path, { download: item.file_name || item.title })} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"><Download className="size-4" /> تنزيل</a>
                     </div>
                   ) : (
@@ -139,6 +153,24 @@ function LibraryPage() {
         {loading && <p className="mt-8 text-center text-sm text-muted-foreground">جارٍ تحميل ملفات المكتبة...</p>}
         {list.length === 0 && <p className="mt-10 text-center text-muted-foreground">لا توجد نتائج.</p>}
       </section>
+      <Dialog open={Boolean(previewItem)} onOpenChange={(open) => { if (!open) setPreviewItem(null); }}>
+        <DialogContent className="flex h-[92vh] max-h-[92vh] w-[96vw] max-w-6xl flex-col gap-3 p-4 sm:rounded-2xl">
+          <DialogHeader className="shrink-0 pr-8 text-right">
+            <DialogTitle>{previewItem?.title ?? "عرض الملف"}</DialogTitle>
+            <DialogDescription>استخدم شريط أدوات PDF للتكبير والتصغير والتنقل بين الصفحات.</DialogDescription>
+          </DialogHeader>
+          {previewItem && previewItem.file_path && (
+            <iframe
+              key={previewItem.id}
+              src={`${mediaUrl("documents", previewItem.file_path)}#toolbar=1&navpanes=1&scrollbar=1&view=FitH`}
+              title={`معاينة ملف PDF: ${previewItem.title}`}
+              className="min-h-0 w-full flex-1 rounded-lg border border-border bg-white"
+              loading="lazy"
+              allow="fullscreen"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
