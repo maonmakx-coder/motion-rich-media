@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session, UserIdentity } from "@supabase/supabase-js";
 import { createLovableAuth } from "@lovable.dev/cloud-auth-js";
 import { supabase } from "@/integrations/supabase/client";
+import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { departments, years } from "@/lib/site-data";
 import {
   authRedirectErrorMessage,
@@ -589,22 +590,24 @@ function StudentPage() {
             {(["google", "azure"] as const).map((provider) => {
               const available = providerAvailable(provider);
               return (
-                <button
-                  key={provider}
-                  type="button"
-                  disabled={busy || !available}
-                  onClick={() => signInWithProvider(provider)}
-                  className="flex min-h-12 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
-                >
-                  {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
-                  <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
-                  {providers === null && <span className="w-full text-center text-xs font-normal text-muted-foreground">جارٍ التحقق من إعدادات تسجيل الدخول...</span>}
-                  {providers !== null && !available && (
-                    <span className="w-full text-center text-xs font-normal text-muted-foreground">
-                      {providerSettingsError ? "تعذر التحقق من إعدادات Supabase" : `يتطلب تفعيل ${PROVIDER_LABEL[provider]} في Supabase Auth`}
-                    </span>
-                  )}
-                </button>
+                <div key={provider} className="flex min-w-0 items-stretch gap-2">
+                  <button
+                    type="button"
+                    disabled={busy || !available}
+                    onClick={() => signInWithProvider(provider)}
+                    className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3 py-3 font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
+                  >
+                    {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
+                    <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
+                    {providers === null && <span className="w-full text-center text-xs font-normal text-muted-foreground">جارٍ التحقق من إعدادات تسجيل الدخول...</span>}
+                    {providers !== null && !available && (
+                      <span className="w-full text-center text-xs font-normal text-muted-foreground">
+                        {providerSettingsError ? "تعذر التحقق من إعدادات Supabase" : `يتطلب تفعيل ${PROVIDER_LABEL[provider]} في Supabase Auth`}
+                      </span>
+                    )}
+                  </button>
+                  <IconTutorialButton tutorialId={provider === "google" ? "student.google-login" : "student.microsoft-login"} label={`تسجيل الدخول باستخدام ${PROVIDER_LABEL[provider]}`} className="grid size-10 shrink-0 place-items-center self-center rounded-full border border-border text-muted-foreground hover:bg-muted hover:text-primary" />
+                </div>
               );
             })}
           </div>
@@ -620,6 +623,7 @@ function StudentPage() {
             <div className="flex gap-2">
               <button type="button" onClick={() => setRegister(false)} className={`rounded-lg px-4 py-2 text-sm ${!register ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>تسجيل الدخول</button>
               {signupAllowed && <button type="button" onClick={() => setRegister(true)} className={`rounded-lg px-4 py-2 text-sm ${register ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>إنشاء حساب جديد</button>}
+              <IconTutorialButton tutorialId="student.register" label="إنشاء حساب طالب جديد" />
             </div>
             {register && (
               <>
@@ -651,9 +655,12 @@ function StudentPage() {
               كلمة المرور
               <input type="password" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
             </label>
-            <button disabled={busy} className="w-full rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
-              {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}
-            </button>
+            <div className="flex items-center gap-2">
+              <button disabled={busy} className="w-full rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
+                {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}
+              </button>
+              {!register && <IconTutorialButton tutorialId="student.email-login" label="تسجيل الدخول بالبريد الإلكتروني" className="grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:bg-muted hover:text-primary" />}
+            </div>
           </form>
           <p className="text-xs leading-6 text-muted-foreground">
             لا نطلب كلمة مرور حساب Google أو Microsoft داخل الموقع. يتم تسجيل الدخول لدى مزود الخدمة الرسمي عبر صفحة آمنة.
@@ -754,7 +761,10 @@ function StudentPage() {
             <label className="space-y-2 text-sm text-foreground">صور مرفقة (حتى 4 صور، 5MB للصورة)
               <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} className="block w-full text-sm" />
             </label>
-            <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الإرسال..." : "إرسال إلى الإدارة"}</button>
+            <div className="flex items-center gap-2">
+              <button disabled={busy} className="flex-1 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الإرسال..." : "إرسال إلى الإدارة"}</button>
+              <IconTutorialButton tutorialId="student.submit-message" label="إرسال شكوى أو مقترح" className="grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:bg-muted hover:text-primary" />
+            </div>
           </form>
 
           <section className="space-y-4">
