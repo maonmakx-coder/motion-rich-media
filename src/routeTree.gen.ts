@@ -100,7 +100,6 @@ export interface FileRoutesByFullPath {
   '/schedules': typeof SchedulesRoute
   '/student': typeof StudentRoute
   '/sign-language': typeof SignLanguageRoute
-  '/sign-language': typeof SignLanguageRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
@@ -115,6 +114,7 @@ export interface FileRoutesByTo {
   '/news': typeof NewsRoute
   '/schedules': typeof SchedulesRoute
   '/student': typeof StudentRoute
+  '/sign-language': typeof SignLanguageRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments': typeof DepartmentsIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
@@ -130,6 +130,7 @@ export interface FileRoutesById {
   '/news': typeof NewsRoute
   '/schedules': typeof SchedulesRoute
   '/student': typeof StudentRoute
+  '/sign-language': typeof SignLanguageRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
@@ -161,6 +162,7 @@ export interface FileRouteTypes {
     | '/news'
     | '/schedules'
     | '/student'
+    | '/sign-language'
     | '/departments/$slug'
     | '/departments'
     | '/api/public/media/$'
@@ -252,6 +254,13 @@ declare module '@tanstack/react-router' {
       path: '/schedules'
       fullPath: '/schedules'
       preLoaderRoute: typeof SchedulesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-language': {
+      id: '/sign-language'
+      path: '/sign-language'
+      fullPath: '/sign-language'
+      preLoaderRoute: typeof SignLanguageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-language': {
