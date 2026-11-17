@@ -23,8 +23,6 @@ export const ICON_TUTORIAL_TARGETS: IconTutorialTarget[] = [
   { id: "library.download", label: "تنزيل الملف", group: "المكتبة والجداول", area: "بطاقات ملفات المكتبة" },
   { id: "schedule.filters", label: "فلاتر الجدول الدراسي", group: "المكتبة والجداول", area: "الجدول الدراسي" },
   { id: "schedule.reset", label: "إظهار كل الجداول", group: "المكتبة والجداول", area: "الجدول الدراسي" },
-  { id: "student.google-login", label: "تسجيل الدخول باستخدام Google", group: "حساب الطالب", area: "بوابة الطالب" },
-  { id: "student.microsoft-login", label: "تسجيل الدخول باستخدام Microsoft", group: "حساب الطالب", area: "بوابة الطالب" },
   { id: "student.email-login", label: "تسجيل الدخول بالبريد الإلكتروني", group: "حساب الطالب", area: "بوابة الطالب" },
   { id: "student.register", label: "إنشاء حساب طالب جديد", group: "حساب الطالب", area: "بوابة الطالب" },
   { id: "student.submit-message", label: "إرسال شكوى أو مقترح", group: "حساب الطالب", area: "حساب الطالب" },
