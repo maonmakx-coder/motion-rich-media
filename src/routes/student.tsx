@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Session } from "@supabase/supabase-js";
+import type { Session, UserIdentity } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { departments, years } from "@/lib/site-data";
 import {
@@ -12,6 +12,7 @@ import {
   type AuthProviderSettings,
   type OAuthProvider,
 } from "@/lib/student-auth";
+import { verifyStudentSignIn, type StudentSignInCheck } from "@/lib/student-auth.functions";
 
 type Complaint = {
   id: string;
@@ -61,6 +62,26 @@ function MicrosoftMark() {
 
 type AuthUser = { id: string; email?: string | undefined; user_metadata?: Record<string, unknown> };
 
+const PROVIDER_LABEL: Record<OAuthProvider, string> = { google: "Google", azure: "Microsoft" };
+
+function rejectionMessage(reason: Exclude<StudentSignInCheck, { ok: true }>["reason"]) {
+  switch (reason) {
+    case "duplicate":
+      return "هذا البريد مسجل بالفعل بحساب طالب سابق، فلم يُنشأ حساب جديد. سجّل الدخول بالطريقة التي استخدمتها أول مرة، ثم اربط Google أو Microsoft من صفحة حسابك.";
+    case "unverified":
+      return "لم يتم التحقق من بريدك الإلكتروني بعد. أكّد البريد من الرسالة التي وصلتك، أو سجّل الدخول بالبريد ثم اربط Google أو Microsoft من صفحة حسابك.";
+    case "admin":
+      return "هذا الحساب مخصص لإدارة الموقع ولا يمكن استخدامه في بوابة الطالب.";
+    case "no_email":
+      return "حساب مزود الخدمة لا يحتوي على بريد إلكتروني، لذلك لا يمكن ربطه بملف طالب.";
+  }
+}
+
+function identityEmail(identity: UserIdentity) {
+  const value = identity.identity_data?.["email"];
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
 function metadataString(user: AuthUser, key: string) {
   const value = user.user_metadata?.[key];
   return typeof value === "string" ? value.trim() : "";
@@ -87,10 +108,12 @@ function StudentPage() {
   // null while the enabled providers are being checked: no social buttons are
   // rendered until Supabase confirms the provider is really enabled.
   const [providers, setProviders] = useState<AuthProviderSettings | null>(null);
+  const [identities, setIdentities] = useState<UserIdentity[]>([]);
   const verifiedUserRef = useRef<string | null>(null);
   const pendingUserRef = useRef<string | null>(null);
 
-  const socialEnabled = Boolean(providers?.google || providers?.azure);
+  // Until the settings arrive the buttons stay usable; the click re-checks.
+  const providerAvailable = (provider: OAuthProvider) => providers === null || providers[provider];
   const signupAllowed = !providers?.signupDisabled;
 
   async function loadComplaints() {
@@ -162,8 +185,34 @@ function StudentPage() {
     }
   }
 
+  /**
+   * Lists the sign-in methods attached to this student account. A Google or
+   * Microsoft identity whose email differs from the account email is detached,
+   * so every method stays tied to the student's own registered email.
+   */
+  async function loadIdentities(accountEmail: string) {
+    const { data, error } = await supabase.auth.getUserIdentities();
+    if (error) throw error;
+    let list = data.identities;
+    const expected = accountEmail.trim().toLowerCase();
+    const mismatched = list.filter(
+      (identity) => identity.provider !== "email" && identityEmail(identity) && identityEmail(identity) !== expected,
+    );
+    for (const identity of mismatched) {
+      if (list.length < 2) break;
+      const { error: unlinkError } = await supabase.auth.unlinkIdentity(identity);
+      if (unlinkError) throw unlinkError;
+      list = list.filter((item) => item.identity_id !== identity.identity_id);
+      setMessage(
+        `تم إلغاء ربط حساب ${identity.provider === "azure" ? "Microsoft" : "Google"} لأن بريده لا يطابق بريد حسابك في الكلية. اربط الحساب الذي يحمل البريد نفسه.`,
+      );
+    }
+    setIdentities(list);
+  }
+
   function clearStudentState() {
     verifiedUserRef.current = null;
+    setIdentities([]);
     setUserId(null);
     setUserEmail("");
     setProviderName("");
@@ -187,6 +236,14 @@ function StudentPage() {
     if (pendingUserRef.current === user.id) return;
     pendingUserRef.current = user.id;
     try {
+      // Server-side check (service role): verified email, no duplicate account.
+      const check = await verifyStudentSignIn();
+      if (!check.ok) {
+        await supabase.auth.signOut({ scope: "local" });
+        clearStudentState();
+        setMessage(rejectionMessage(check.reason));
+        return;
+      }
       await ensureStudentProfile(user);
       verifiedUserRef.current = user.id;
       setUserId(user.id);
@@ -194,6 +251,11 @@ function StudentPage() {
       setProviderName(typeof user.app_metadata?.provider === "string" ? user.app_metadata.provider : "email");
       setSessionExpiresAt(session.expires_at ?? null);
       setPassword("");
+      try {
+        await loadIdentities(user.email ?? "");
+      } catch (identitiesError) {
+        console.error("Loading linked sign-in methods failed", identitiesError);
+      }
       try {
         await loadComplaints();
       } catch (complaintsError) {
@@ -306,7 +368,7 @@ function StudentPage() {
   async function signInWithProvider(provider: OAuthProvider) {
     setBusy(true);
     setMessage("");
-    const label = provider === "google" ? "Google" : "Microsoft";
+    const label = PROVIDER_LABEL[provider];
     try {
       // Re-check right before leaving the site so a provider that was turned off
       // never sends the student to Supabase's raw "provider is not enabled" page.
@@ -330,6 +392,41 @@ function StudentPage() {
     } catch (error) {
       console.error(`Student ${provider} OAuth failed`, error);
       setMessage(`تعذر بدء تسجيل الدخول باستخدام ${label}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`);
+      setBusy(false);
+    }
+  }
+
+  /** Attach Google/Microsoft to the signed-in student's existing account. */
+  async function linkProvider(provider: OAuthProvider) {
+    setBusy(true);
+    setMessage("");
+    const label = PROVIDER_LABEL[provider];
+    try {
+      const settings = await getAuthProviderSettings({ refresh: true });
+      setProviders(settings);
+      if (!settings[provider]) {
+        setMessage(`ربط ${label} غير متاح حتى تفعّل إدارة الموقع هذه الطريقة.`);
+        setBusy(false);
+        return;
+      }
+      const { error } = await supabase.auth.linkIdentity({
+        provider,
+        options: {
+          redirectTo: `${window.location.origin}/student`,
+          scopes: provider === "azure" ? "email openid profile" : "openid email profile",
+        },
+      });
+      if (error) throw error;
+    } catch (error) {
+      console.error(`Linking ${provider} failed`, error);
+      const text = error instanceof Error ? error.message.toLowerCase() : "";
+      setMessage(
+        text.includes("manual linking")
+          ? `ربط ${label} يدويًا غير مفعّل في إعدادات المصادقة بعد. تواصل مع إدارة الموقع.`
+          : text.includes("already") || text.includes("exists")
+            ? `حساب ${label} هذا مرتبط بحساب طالب آخر.`
+            : `تعذر ربط ${label}. حاول مرة أخرى.`,
+      );
       setBusy(false);
     }
   }
@@ -434,34 +531,25 @@ function StudentPage() {
         <div className="mt-8 max-w-xl space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
           <h2 className="text-lg font-bold text-foreground">تسجيل الدخول الآمن إلى حساب الطالب</h2>
           <p className="text-sm leading-6 text-muted-foreground">
-            استخدم البريد الإلكتروني نفسه المسجل في ملفك لدى الكلية.
-            {socialEnabled && " عند الدخول باستخدام Google أو Microsoft بنفس البريد يُربط الحساب تلقائيًا بملفك الموجود وبياناتك المسجلة."}
+            اختر طريقة الدخول. استخدم البريد الإلكتروني نفسه المسجل في ملفك لدى الكلية، وعند الدخول باستخدام Google أو Microsoft بنفس البريد يُربط الحساب بملفك الموجود وبياناتك المسجلة دون إنشاء حساب جديد.
           </p>
-          {socialEnabled && (
-          <>
-          <div className={`grid gap-3 ${providers?.google && providers.azure ? "sm:grid-cols-2" : ""}`}>
-            {providers?.google && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => signInWithProvider("google")}
-              className="flex min-h-12 items-center justify-center gap-3 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
-            >
-              <GoogleMark />
-              تسجيل الدخول باستخدام Google
-            </button>
-            )}
-            {providers?.azure && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => signInWithProvider("azure")}
-              className="flex min-h-12 items-center justify-center gap-3 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
-            >
-              <MicrosoftMark />
-              تسجيل الدخول باستخدام Microsoft
-            </button>
-            )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(["google", "azure"] as const).map((provider) => {
+              const available = providerAvailable(provider);
+              return (
+                <button
+                  key={provider}
+                  type="button"
+                  disabled={busy || !available}
+                  onClick={() => signInWithProvider(provider)}
+                  className="flex min-h-12 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
+                >
+                  {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
+                  <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
+                  {!available && <span className="w-full text-center text-xs font-normal text-muted-foreground">لم تُفعَّل بعد من إدارة الموقع</span>}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-3 py-1 text-xs text-muted-foreground">
@@ -469,8 +557,6 @@ function StudentPage() {
             أو باستخدام البريد الإلكتروني
             <span className="h-px flex-1 bg-border" />
           </div>
-          </>
-          )}
 
           <form onSubmit={authenticate} className="space-y-4">
             <div className="flex gap-2">
@@ -511,9 +597,9 @@ function StudentPage() {
               {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}
             </button>
           </form>
-          {socialEnabled && <p className="text-xs leading-6 text-muted-foreground">
+          <p className="text-xs leading-6 text-muted-foreground">
             لا نطلب كلمة مرور حساب Google أو Microsoft داخل الموقع. يتم تسجيل الدخول لدى مزود الخدمة الرسمي عبر صفحة آمنة.
-          </p>}
+          </p>
         </div>
       ) : (
         <div className="mt-8 space-y-8">
@@ -527,6 +613,44 @@ function StudentPage() {
               <button type="button" disabled={busy} onClick={() => signOut("local")} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50">تسجيل الخروج من هذا الجهاز</button>
               <button type="button" disabled={busy} onClick={() => signOut("global")} className="rounded-lg border border-destructive/50 px-4 py-2 text-sm text-destructive hover:bg-destructive/5 disabled:opacity-50">تسجيل الخروج من جميع الأجهزة</button>
             </div>
+          </div>
+
+          <div className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
+            <div>
+              <h2 className="text-xl font-bold text-foreground">طرق تسجيل الدخول المرتبطة بحسابك</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                كل الطرق تفتح الحساب نفسه وبياناتك نفسها. للربط ستُطلب منك الموافقة لدى Google أو Microsoft، ويجب أن يحمل الحساب البريد {userEmail}.
+              </p>
+            </div>
+            <ul className="grid gap-3 sm:grid-cols-3">
+              <li className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background p-3 text-sm">
+                <span className="font-semibold text-foreground">البريد وكلمة المرور</span>
+                <span className="text-xs text-muted-foreground">{identities.some((item) => item.provider === "email") ? "مرتبط" : "غير مستخدم"}</span>
+              </li>
+              {(["google", "azure"] as const).map((provider) => {
+                const linked = identities.some((item) => item.provider === provider);
+                return (
+                  <li key={provider} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background p-3 text-sm">
+                    <span className="flex items-center gap-2 font-semibold text-foreground">
+                      {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
+                      {PROVIDER_LABEL[provider]}
+                    </span>
+                    {linked ? (
+                      <span className="text-xs text-success">مرتبط</span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy || !providerAvailable(provider)}
+                        onClick={() => linkProvider(provider)}
+                        className="rounded-lg border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted disabled:opacity-50"
+                      >
+                        {providerAvailable(provider) ? "ربط بحسابي" : "غير مفعّل"}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </div>
 
           <form onSubmit={saveStudentDetails} className="grid gap-3 rounded-2xl border border-border bg-card p-6 shadow-soft md:grid-cols-3">
