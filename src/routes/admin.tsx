@@ -1379,12 +1379,12 @@ function AdminPage() {
           </section>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
             <div>
-              <h2 className="text-xl font-bold text-foreground">إدارة فيديوهات لغة الإشارة المحفوظة</h2>
-              <p className="mt-1 text-sm text-muted-foreground">يمكنك تعديل اسم الكلمة أو الجملة وصفحة العرض، أو حذف الفيديو عند الضرورة. لا تظهر هذه الأدوات للزوار أو الطلاب.</p>
+              <h2 className="text-xl font-bold text-foreground">إدارة فيديوهات لغة الإشارة الخاصة بالكلمات والجمل</h2>
+              <p className="mt-1 text-sm text-muted-foreground">هذه المكتبة مخصصة لفيديوهات شرح الكلمات والجمل في صفحة الصم وضعاف السمع. أما فيديوهات شرح أيقونات الموقع فتدار في لوحة «إدارة المحتوى» أعلاه.</p>
             </div>
-            {Object.keys(videos).length === 0 ? (
-              <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد فيديوهات محفوظة حتى الآن.</p>
-            ) : Object.entries(videos).map(([videoKey, video]) => {
+            {Object.keys(videos).filter((videoKey) => !videoKey.startsWith("icon-tutorial:")).length === 0 ? (
+              <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد فيديوهات كلمات أو جمل محفوظة حتى الآن.</p>
+            ) : Object.entries(videos).filter(([videoKey]) => !videoKey.startsWith("icon-tutorial:")).map(([videoKey, video]) => {
               const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
               return (
                 <article key={videoKey} className="grid gap-3 rounded-xl border border-border p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
