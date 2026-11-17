@@ -77,31 +77,22 @@ function StudentPage() {
     setItems((data ?? []) as Complaint[]);
   }
 
-  async function ensureStudentProfile(user: { id: string; email?: string; user_metadata?: Record<string, unknown> }) {
+  async function ensureStudentProfile(
+    user: { id: string; email?: string; user_metadata?: Record<string, unknown> },
+    allowCreate = false,
+  ) {
     const { data, error } = await supabase
       .from("profiles")
-      .select("full_name,department,study_year")
+      .select("full_name,email,department,study_year")
       .eq("id", user.id)
       .maybeSingle();
 
     if (error) throw error;
 
-    if (data) {
-      const metadataName =
-        (typeof user.user_metadata?.["full_name"] === "string" && user.user_metadata["full_name"]) ||
-        (typeof user.user_metadata?.["name"] === "string" && user.user_metadata["name"]) ||
-        "";
-      const savedName = data.full_name || metadataName;
-      setFullName(savedName);
-      setDepartment(data.department ?? "");
-      setStudyYear(data.study_year ?? "");
-      if (!data.full_name && metadataName) {
-        const { error: nameError } = await supabase.from("profiles")
-          .update({ full_name: metadataName, email: user.email ?? null })
-          .eq("id", user.id);
-        if (nameError) console.error("Student OAuth profile name sync failed", nameError);
-      }
-      return;
+    const normalizedAuthEmail = user.email?.trim().toLowerCase();
+    const normalizedProfileEmail = data?.email?.trim().toLowerCase();
+    if (data && normalizedProfileEmail && normalizedAuthEmail && normalizedProfileEmail !== normalizedAuthEmail) {
+      throw new Error("STUDENT_PROFILE_EMAIL_MISMATCH");
     }
 
     const metadataName =
@@ -109,18 +100,40 @@ function StudentPage() {
       (typeof user.user_metadata?.["name"] === "string" && user.user_metadata["name"]) ||
       "";
 
+    if (data) {
+      setFullName(data.full_name || metadataName);
+      setDepartment(data.department ?? "");
+      setStudyYear(data.study_year ?? "");
+      if ((!data.full_name && metadataName) || (!data.email && user.email)) {
+        const { error: profileUpdateError } = await supabase
+          .from("profiles")
+          .update({
+            ...(!data.full_name && metadataName ? { full_name: metadataName } : {}),
+            ...(!data.email && user.email ? { email: user.email } : {}),
+          })
+          .eq("id", user.id);
+        if (profileUpdateError) throw profileUpdateError;
+      }
+      return;
+    }
+
+    // OAuth sign-in must never provision a student profile. Only the explicit
+    // email registration flow may create a new student record.
+    if (!allowCreate) throw new Error("STUDENT_PROFILE_NOT_FOUND");
+
     const { error: insertError } = await supabase.from("profiles").insert({
       id: user.id,
       full_name: metadataName,
       email: user.email ?? null,
     });
-    if (insertError && insertError.code !== "23505") throw insertError;
+    if (insertError) throw insertError;
     setFullName(metadataName);
     setDepartment("");
     setStudyYear("");
   }
 
   async function applySession(session: NonNullable<Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"]>) {
+    await ensureStudentProfile(session.user);
     setUserId(session.user.id);
     setUserEmail(session.user.email ?? "");
     setProviderName(
@@ -129,7 +142,6 @@ function StudentPage() {
         : "email",
     );
     setSessionExpiresAt(session.expires_at ?? null);
-    await ensureStudentProfile(session.user);
     await loadComplaints();
   }
 
@@ -148,7 +160,19 @@ function StudentPage() {
           await applySession(data.session);
         } catch (profileError) {
           console.error("Student session setup failed", profileError);
-          setMessage("تم تسجيل الدخول، لكن تعذر تحميل ملف الطالب. حدّث الصفحة وحاول مرة أخرى.");
+          await supabase.auth.signOut({ scope: "local" });
+          setUserId(null);
+          setUserEmail("");
+          setProviderName("");
+          setSessionExpiresAt(null);
+          setItems([]);
+          setMessage(
+            profileError instanceof Error && profileError.message === "STUDENT_PROFILE_NOT_FOUND"
+              ? "هذا البريد غير مرتبط بحساب طالب مسجل. استخدم البريد المسجل لدى الكلية أو تواصل مع شؤون الطلاب."
+              : profileError instanceof Error && profileError.message === "STUDENT_PROFILE_EMAIL_MISMATCH"
+                ? "تعذر مطابقة البريد مع ملف الطالب. استخدم البريد المسجل في حسابك لدى الكلية."
+                : "تعذر التحقق من ملف الطالب. تم إنهاء الجلسة لحماية بيانات الحساب.",
+          );
         }
       }
     };
@@ -164,28 +188,51 @@ function StudentPage() {
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!live) return;
-      setUserId(session?.user.id ?? null);
-      setUserEmail(session?.user.email ?? "");
-      setProviderName(
-        typeof session?.user.app_metadata?.provider === "string"
-          ? session.user.app_metadata.provider
-          : session ? "email" : "",
-      );
-      setSessionExpiresAt(session?.expires_at ?? null);
-
-      if (session?.user) {
-        window.setTimeout(() => {
-          if (!live) return;
-          void ensureStudentProfile(session.user)
-            .then(() => loadComplaints())
-            .catch((error) => {
-              console.error("Student auth state sync failed", error);
-              setMessage("تم الدخول، لكن تعذر تحميل بيانات الحساب. حاول تحديث الصفحة.");
-            });
-        }, 0);
-      } else {
+      if (!session?.user) {
+        setUserId(null);
+        setUserEmail("");
+        setProviderName("");
+        setSessionExpiresAt(null);
         setItems([]);
+        return;
       }
+
+      // Do not expose the authenticated student area until the existing
+      // profile and its email have both been matched successfully.
+      setUserId(null);
+      window.setTimeout(() => {
+        if (!live) return;
+        void ensureStudentProfile(session.user)
+          .then(async () => {
+            if (!live) return;
+            setUserId(session.user.id);
+            setUserEmail(session.user.email ?? "");
+            setProviderName(
+              typeof session.user.app_metadata?.provider === "string"
+                ? session.user.app_metadata.provider
+                : "email",
+            );
+            setSessionExpiresAt(session.expires_at ?? null);
+            await loadComplaints();
+          })
+          .catch(async (error) => {
+            console.error("Student auth state sync failed", error);
+            await supabase.auth.signOut({ scope: "local" });
+            if (!live) return;
+            setUserId(null);
+            setUserEmail("");
+            setProviderName("");
+            setSessionExpiresAt(null);
+            setItems([]);
+            setMessage(
+              error instanceof Error && error.message === "STUDENT_PROFILE_NOT_FOUND"
+                ? "هذا البريد غير مرتبط بحساب طالب مسجل. استخدم البريد المسجل لدى الكلية أو تواصل مع شؤون الطلاب."
+                : error instanceof Error && error.message === "STUDENT_PROFILE_EMAIL_MISMATCH"
+                  ? "تعذر مطابقة البريد مع ملف الطالب. استخدم البريد المسجل في حسابك لدى الكلية."
+                  : "تعذر التحقق من ملف الطالب. تم إنهاء الجلسة لحماية بيانات الحساب.",
+            );
+          });
+      }, 0);
     });
 
     return () => {
@@ -214,7 +261,7 @@ function StudentPage() {
           setMessage("تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.");
           return;
         }
-        await ensureStudentProfile(data.user);
+        await ensureStudentProfile(data.user, true);
         if (department || studyYear) {
           await supabase.from("profiles").update({
             full_name: fullName.trim(),
@@ -374,6 +421,9 @@ function StudentPage() {
       {!userId ? (
         <div className="mt-8 max-w-xl space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
           <h2 className="text-lg font-bold text-foreground">تسجيل الدخول الآمن إلى حساب الطالب</h2>
+          <p className="text-sm leading-6 text-muted-foreground">
+            استخدم البريد الإلكتروني نفسه المسجل في ملفك لدى الكلية. سيتم ربط Google أو Microsoft بالحساب الموجود تلقائيًا فقط بعد التحقق من البريد، ولن يُنشأ ملف طالب جديد عند الدخول الاجتماعي.
+          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <button
               type="button"
