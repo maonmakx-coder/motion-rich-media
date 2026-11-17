@@ -16,9 +16,15 @@ const auth = vi.hoisted(() => ({
   signInWithPassword: vi.fn(),
   signUp: vi.fn(),
   signOut: vi.fn(),
+  getUserIdentities: vi.fn(),
+  linkIdentity: vi.fn(),
+  unlinkIdentity: vi.fn(),
 }));
 
 const profileUpdate = vi.hoisted(() => vi.fn());
+const verifyStudentSignIn = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/student-auth.functions", () => ({ verifyStudentSignIn }));
 
 vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
@@ -91,6 +97,13 @@ beforeEach(() => {
   });
   auth.signUp.mockResolvedValue({ data: { user: { id: "new", identities: [{}] }, session: null }, error: null });
   auth.signOut.mockResolvedValue({ error: null });
+  auth.getUserIdentities.mockResolvedValue({
+    data: { identities: [{ identity_id: "i-email", provider: "email", identity_data: { email: "student@example.com" } }] },
+    error: null,
+  });
+  auth.linkIdentity.mockResolvedValue({ data: {}, error: null });
+  auth.unlinkIdentity.mockResolvedValue({ data: {}, error: null });
+  verifyStudentSignIn.mockResolvedValue({ ok: true });
 });
 
 afterEach(() => {
@@ -120,20 +133,21 @@ describe("student auth helpers", () => {
 });
 
 describe("student login page", () => {
-  it("hides Google and Microsoft when the providers are not enabled", async () => {
+  it("always shows the three sign-in methods, disabling providers that are not enabled", async () => {
     mockSettings({ google: false, azure: false });
     await renderPage();
-    await screen.findByText("دخول بالبريد الإلكتروني");
     await waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(screen.queryByText("تسجيل الدخول باستخدام Google")).not.toBeInTheDocument();
-    expect(screen.queryByText("تسجيل الدخول باستخدام Microsoft")).not.toBeInTheDocument();
+    expect(screen.getByText("دخول بالبريد الإلكتروني")).toBeInTheDocument();
+    expect(screen.getByText("تسجيل الدخول باستخدام Google").closest("button")).toBeDisabled();
+    expect(screen.getByText("تسجيل الدخول باستخدام Microsoft").closest("button")).toBeDisabled();
+    expect(auth.signInWithOAuth).not.toHaveBeenCalled();
   });
 
   it("shows only enabled providers and redirects back to /student", async () => {
     const fetchMock = mockSettings({ google: true, azure: false });
     await renderPage();
     const google = await screen.findByText("تسجيل الدخول باستخدام Google");
-    expect(screen.queryByText("تسجيل الدخول باستخدام Microsoft")).not.toBeInTheDocument();
+    expect(screen.getByText("تسجيل الدخول باستخدام Microsoft").closest("button")).toBeDisabled();
     expect(fetchMock).toHaveBeenCalledWith("https://project.supabase.co/auth/v1/settings", {
       headers: { apikey: "public-key" },
     });
@@ -167,7 +181,7 @@ describe("student login page", () => {
     fireEvent.click(screen.getByText("دخول بالبريد الإلكتروني"));
     await screen.findByText("أنت مسجل الدخول. تظهر هنا رسائلك أنت فقط.");
     expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: "student@example.com", password: "abc123" });
-    expect(screen.getByText(/student@example.com/)).toBeInTheDocument();
+    expect(screen.getByText(/student@example.com · البريد الإلكتروني/)).toBeInTheDocument();
   });
 
   it("keeps the student area open when the token is refreshed", async () => {
@@ -225,5 +239,54 @@ describe("student login page", () => {
     fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "password123" } });
     fireEvent.click(screen.getAllByRole("button", { name: "إنشاء حساب جديد" }).at(-1)!);
     await screen.findByText(/هذا البريد مسجل بالفعل/);
+  });
+
+  it("refuses a Google login that would duplicate an existing student account", async () => {
+    mockSettings({ google: true });
+    verifyStudentSignIn.mockResolvedValue({ ok: false, reason: "duplicate" });
+    await renderPage();
+    await act(async () => state.listener?.("SIGNED_IN", session("google")));
+    await screen.findByText(/هذا البريد مسجل بالفعل بحساب طالب سابق/);
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(screen.queryByText("أنت مسجل الدخول. تظهر هنا رسائلك أنت فقط.")).not.toBeInTheDocument();
+  });
+
+  it("refuses accounts whose email is not verified", async () => {
+    mockSettings({ azure: true });
+    verifyStudentSignIn.mockResolvedValue({ ok: false, reason: "unverified" });
+    await renderPage();
+    await act(async () => state.listener?.("SIGNED_IN", session("azure")));
+    await screen.findByText(/لم يتم التحقق من بريدك الإلكتروني/);
+    expect(auth.signOut).toHaveBeenCalled();
+  });
+
+  it("links Google to the signed-in student's existing account", async () => {
+    mockSettings({ google: true, azure: true });
+    await renderPage();
+    await act(async () => state.listener?.("SIGNED_IN", session()));
+    await screen.findByText("طرق تسجيل الدخول المرتبطة بحسابك");
+    const linkButtons = screen.getAllByRole("button", { name: "ربط بحسابي" });
+    expect(linkButtons).toHaveLength(2);
+    fireEvent.click(linkButtons[0]!);
+    await waitFor(() => expect(auth.linkIdentity).toHaveBeenCalled());
+    expect(auth.linkIdentity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "google",
+        options: expect.objectContaining({ redirectTo: `${window.location.origin}/student` }),
+      }),
+    );
+  });
+
+  it("detaches a linked provider whose email does not match the student email", async () => {
+    mockSettings({ google: true });
+    const foreign = { identity_id: "i-google", provider: "google", identity_data: { email: "someone@else.com" } };
+    auth.getUserIdentities.mockResolvedValue({
+      data: { identities: [{ identity_id: "i-email", provider: "email", identity_data: { email: "student@example.com" } }, foreign] },
+      error: null,
+    });
+    await renderPage();
+    await act(async () => state.listener?.("SIGNED_IN", session()));
+    await screen.findByText(/تم إلغاء ربط حساب Google/);
+    expect(auth.unlinkIdentity).toHaveBeenCalledWith(foreign);
   });
 });
