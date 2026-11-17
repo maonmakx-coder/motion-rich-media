@@ -409,7 +409,11 @@ function StudentPage() {
           await signInWithLovableBroker(provider);
           return;
         }
-        setMessage("تسجيل الدخول باستخدام Google غير مفعّل في Supabase Auth بعد. يجب تفعيل Google وإضافة بيانات OAuth الخاصة به من لوحة الإدارة.");
+        setMessage(
+          provider === "google"
+            ? "تسجيل الدخول باستخدام Google غير مفعّل في Supabase Auth بعد. يجب تفعيل Google وإضافة بيانات OAuth الخاصة به من لوحة الإدارة."
+            : "تسجيل الدخول باستخدام Microsoft غير مفعّل في Supabase Auth بعد. استخدم البريد الإلكتروني وكلمة المرور أو تواصل مع الإدارة.",
+        );
         setBusy(false);
         return;
       }
