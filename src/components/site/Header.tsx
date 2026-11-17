@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { college } from "@/lib/site-data";
 import { Logo } from "./Logo";
+import { Masthead } from "./Masthead";
 import { SearchDialog } from "./SearchDialog";
 import { useA11y } from "./a11y";
 
@@ -75,6 +76,8 @@ export function Header() {
           </div>
         </div>
       </div>
+
+      <Masthead />
 
       <motion.header
         initial={{ y: -80, opacity: 0 }}
