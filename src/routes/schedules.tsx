@@ -202,28 +202,24 @@ function SchedulesPage() {
               <p className="mt-1 text-sm text-muted-foreground">ستظهر المحاضرات هنا فور إضافتها من لوحة الإدارة.</p>
             </div>
           ) : (
-            <div className="w-full overflow-hidden">
-              <table className="w-full table-fixed border-collapse text-right text-[clamp(8px,2.2vw,11px)] leading-tight sm:text-sm">
+            <div className="w-full min-w-0 overflow-hidden">
+              <table className="w-full min-w-0 table-fixed border-collapse text-right text-[clamp(9px,2.55vw,12px)] leading-snug sm:text-sm">
                 <colgroup>
-                  <col className="w-[11%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[18%]" />
-                  <col className="w-[10%]" />
+                  <col className="w-[13%]" />
                   <col className="w-[17%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[14%]" />
+                  <col className="w-[23%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[20%]" />
+                  <col className="w-[16%]" />
                 </colgroup>
                 <thead>
                   <tr className="bg-ink text-ink-foreground">
-                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">اليوم</th>
-                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">من الساعة</th>
-                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">إلى الساعة</th>
-                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">اسم المادة</th>
-                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">نوع المحاضرة</th>
-                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">اسم الدكتور</th>
-                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">القاعة</th>
-                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">المكان</th>
+                    <th scope="col" className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">اليوم</th>
+                    <th scope="col" className="break-words px-1 py-2 text-center font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">الموعد</th>
+                    <th scope="col" className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">اسم المادة</th>
+                    <th scope="col" className="break-words px-1 py-2 text-center font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">النوع</th>
+                    <th scope="col" className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">اسم الدكتور</th>
+                    <th scope="col" className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">القاعة والمكان</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -231,16 +227,22 @@ function SchedulesPage() {
                     const theoretical = item.lecture_type === "theoretical";
                     return (
                       <tr key={item.id} className={theoretical ? "border-b border-green-300/60 bg-green-100 text-slate-900" : "border-b border-red-300/60 bg-red-100 text-slate-900"}>
-                        <td className="break-words px-1 py-2 text-center sm:px-3 sm:py-4">
+                        <td className="px-1 py-2 text-center align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]">
                           <span className="inline-flex max-w-full justify-center rounded-md bg-blue-700 px-1 py-1 font-bold text-white sm:rounded-lg sm:px-3 sm:py-2">{days[item.day_of_week] ?? "—"}</span>
                         </td>
-                        <td className="break-words px-1 py-2 text-center font-semibold tabular-nums sm:px-3 sm:py-4">{formatTime(item.start_time)}</td>
-                        <td className="break-words px-1 py-2 text-center font-semibold tabular-nums sm:px-3 sm:py-4">{formatTime(item.end_time)}</td>
-                        <td className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">{item.subject_name}</td>
-                        <td className="break-words px-1 py-2 text-center sm:px-3 sm:py-4"><span className="rounded bg-white/80 px-1 py-1 font-semibold sm:rounded-full sm:px-3">{theoretical ? "نظري" : "عملي"}</span></td>
-                        <td className="break-words px-1 py-2 sm:px-3 sm:py-4">{item.instructor_name || "—"}</td>
-                        <td className="break-words px-1 py-2 text-center sm:px-3 sm:py-4">{item.room || "—"}</td>
-                        <td className="break-words px-1 py-2 sm:px-3 sm:py-4">{item.location || "—"}</td>
+                        <td className="px-1 py-2 text-center align-middle font-semibold tabular-nums sm:px-3 sm:py-4">
+                          <span className="block text-[0.78em] text-slate-600">من</span>
+                          <span className="block whitespace-nowrap">{formatTime(item.start_time)}</span>
+                          <span className="block text-[0.78em] text-slate-600">إلى</span>
+                          <span className="block whitespace-nowrap">{formatTime(item.end_time)}</span>
+                        </td>
+                        <td className="px-1 py-2 align-middle font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">{item.subject_name}</td>
+                        <td className="px-1 py-2 text-center align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]"><span className="inline-block rounded bg-white/80 px-1 py-1 font-semibold sm:rounded-full sm:px-3">{theoretical ? "نظري" : "عملي"}</span></td>
+                        <td className="px-1 py-2 align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]">{item.instructor_name || "—"}</td>
+                        <td className="px-1 py-2 align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]">
+                          <span className="block"><span className="text-[0.78em] text-slate-600">القاعة: </span>{item.room || "—"}</span>
+                          <span className="mt-1 block"><span className="text-[0.78em] text-slate-600">المكان: </span>{item.location || "—"}</span>
+                        </td>
                       </tr>
                     );
                   })}
