@@ -78,11 +78,21 @@ export function readAuthRedirectError(location: { search: string; hash: string }
     query.get("error") ||
     hash.get("error");
   if (!description) return null;
-  return description.replace(/\+/g, " ");
+  const text = description.replace(/\+/g, " ");
+  // Lovable's OAuth broker double-encodes its error text (e.g. %27 for ').
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
 }
 
 export function authRedirectErrorMessage(description: string) {
   const text = description.toLowerCase();
+  if (text.includes("is not supported") && text.includes("provider")) {
+    const name = text.includes("microsoft") || text.includes("azure") ? "Microsoft" : "Google";
+    return `تسجيل الدخول باستخدام ${name} غير مفعّل بعد في إعدادات Lovable Cloud للموقع. استخدم البريد الإلكتروني وكلمة المرور حتى تفعّله الإدارة.`;
+  }
   if (text.includes("provider is not enabled") || text.includes("unsupported provider")) {
     return "مزود تسجيل الدخول هذا غير مفعّل حاليًا. استخدم البريد الإلكتروني وكلمة المرور.";
   }
