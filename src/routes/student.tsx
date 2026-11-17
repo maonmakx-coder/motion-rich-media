@@ -119,7 +119,7 @@ function StudentPage() {
   const pendingUserRef = useRef<string | null>(null);
   const [brokerAvailable] = useState(() => lovableBrokerAvailable());
   const providerMode = (provider: OAuthProvider, settings = providers) =>
-    settings === null || settings[provider] ? "supabase" : provider === "azure" && brokerAvailable ? "lovable" : "none";
+    settings === null ? "none" : settings[provider] ? "supabase" : provider === "azure" && brokerAvailable ? "lovable" : "none";
   const providerAvailable = (provider: OAuthProvider) => providerMode(provider) !== "none";
   const signupAllowed = !providers?.signupDisabled;
 
