@@ -150,6 +150,7 @@ describe("student auth helpers", () => {
     });
     expect(disabled).toBe("provider is not enabled");
     expect(authRedirectErrorMessage(disabled!)).toMatch(/Google غير مفعّل في Supabase Auth/);
+    expect(authRedirectErrorMessage("redirect_uri_mismatch")).toMatch(/رابط الرجوع غير مطابق/);
   });
 });
 
