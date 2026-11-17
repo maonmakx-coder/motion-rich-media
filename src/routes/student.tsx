@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session, UserIdentity } from "@supabase/supabase-js";
-import { createLovableAuth } from "@lovable.dev/cloud-auth-js";
 import { supabase } from "@/integrations/supabase/client";
 import { departments, years } from "@/lib/site-data";
 import {
@@ -9,8 +8,6 @@ import {
   emailAuthErrorMessage,
   getAuthProviderSettings,
   NO_AUTH_PROVIDERS,
-  LOVABLE_PROVIDER,
-  lovableBrokerAvailable,
   oauthAuthErrorMessage,
   readAuthRedirectError,
   readHashSessionTokens,
@@ -110,17 +107,15 @@ function StudentPage() {
   const [items, setItems] = useState<Complaint[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  // Google must be enabled in Supabase. Keep Microsoft's existing managed fallback
-  // available in the published Lovable app when Azure is not configured in Supabase.
+  // The social buttons are enabled only after Supabase confirms that provider is active.
   const [providers, setProviders] = useState<AuthProviderSettings | null>(null);
   const [providerSettingsError, setProviderSettingsError] = useState(false);
   const [identities, setIdentities] = useState<UserIdentity[]>([]);
   const verifiedUserRef = useRef<string | null>(null);
   const pendingUserRef = useRef<string | null>(null);
-  const [brokerAvailable] = useState(() => lovableBrokerAvailable());
-  const providerMode = (provider: OAuthProvider, settings = providers) =>
-    settings === null ? "none" : settings[provider] ? "supabase" : provider === "azure" && brokerAvailable ? "lovable" : "none";
-  const providerAvailable = (provider: OAuthProvider) => providerMode(provider) !== "none";
+
+  // A disabled or unknown provider is never sent to Supabase's /authorize endpoint.
+  const providerAvailable = (provider: OAuthProvider) => providers?.[provider] === true;
   const signupAllowed = !providers?.signupDisabled;
 
   async function loadComplaints() {
@@ -394,21 +389,12 @@ function StudentPage() {
     setBusy(true);
     setMessage("");
     try {
-      // Preserve the existing Microsoft managed sign-in path when Azure is not
-      // configured in Supabase. Google never uses this fallback.
-      if (provider === "azure" && providerMode(provider) === "lovable") {
-        await signInWithLovableBroker(provider);
-        return;
-      }
-
+      // Refresh the authoritative Supabase setting immediately before OAuth.
+      // This avoids redirecting students to a provider that Supabase has disabled.
       const settings = await getAuthProviderSettings({ refresh: true });
       setProviders(settings);
       setProviderSettingsError(false);
       if (!settings[provider]) {
-        if (provider === "azure" && brokerAvailable) {
-          await signInWithLovableBroker(provider);
-          return;
-        }
         setMessage(
           provider === "google"
             ? "تسجيل الدخول باستخدام Google غير مفعّل في Supabase Auth بعد. يجب تفعيل Google وإضافة بيانات OAuth الخاصة به من لوحة الإدارة."
@@ -434,18 +420,6 @@ function StudentPage() {
       setMessage(oauthAuthErrorMessage(error, provider));
       setBusy(false);
     }
-  }
-
-  /** The existing managed fallback is intentionally limited to Microsoft. */
-  async function signInWithLovableBroker(provider: "azure") {
-    const result = await createLovableAuth().signInWithOAuth(LOVABLE_PROVIDER[provider], {
-      redirect_uri: `${window.location.origin}/student`,
-    });
-    if (result.redirected) return;
-    if (result.error) throw result.error;
-    const { error } = await supabase.auth.setSession(result.tokens);
-    if (error) throw error;
-    setBusy(false);
   }
 
   /** Attach Google/Microsoft to the signed-in student's existing account. */
@@ -698,12 +672,12 @@ function StudentPage() {
                     ) : (
                       <button
                         type="button"
-                        disabled={busy || providerMode(provider) !== "supabase"}
+                        disabled={busy || !providerAvailable(provider)}
                         onClick={() => linkProvider(provider)}
                         className="rounded-lg border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted disabled:opacity-50"
-                        title={providerMode(provider) === "lovable" ? "يُربط تلقائيًا عند الدخول بنفس البريد" : undefined}
+                        title={!providerAvailable(provider) ? `يتطلب تفعيل ${PROVIDER_LABEL[provider]} في Supabase Auth` : undefined}
                       >
-                        {providerMode(provider) === "supabase" ? "ربط بحسابي" : providerMode(provider) === "lovable" ? "يُربط عند الدخول بنفس البريد" : providerSettingsError ? "تعذر التحقق" : "غير مفعّل"}
+                        {providerAvailable(provider) ? "ربط بحسابي" : providerSettingsError ? "تعذر التحقق" : "غير مفعّل"}
                       </button>
                     )}
                   </li>

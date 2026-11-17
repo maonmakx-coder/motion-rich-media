@@ -172,19 +172,6 @@ export function emailAuthErrorMessage(error: unknown, register: boolean) {
     : "تعذر تسجيل الدخول. راجع البيانات وحاول مرة أخرى.";
 }
 
-/**
- * Lovable Cloud's managed Microsoft sign-in is retained as a fallback for the
- * published app when Supabase Azure is not enabled. It is never used for Google.
- */
-export function lovableBrokerAvailable(hostname = typeof window === "undefined" ? "" : window.location.hostname) {
-  if (!hostname) return false;
-  return !["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname) && !hostname.endsWith(".local");
-}
-
-export const LOVABLE_PROVIDER: Record<"azure", "microsoft"> = {
-  azure: "microsoft",
-};
-
 /** Session tokens a redirect-based OAuth flow left in the URL hash, if any. */
 export function readHashSessionTokens(hash: string) {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
