@@ -45,9 +45,9 @@ export function Masthead() {
 
         {/* Names */}
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-base font-bold leading-snug text-primary sm:text-xl md:text-2xl">
+          <p className="font-display text-base font-bold leading-snug text-primary sm:text-xl md:text-2xl">
             كلية التربية النوعية <span className="text-gold">–</span> جامعة الإسكندرية
-          </h2>
+          </p>
           <p dir="ltr" lang="en" className="mt-0.5 text-right text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:text-xs md:text-sm">
             Faculty of Specific Education – Alexandria University
           </p>
