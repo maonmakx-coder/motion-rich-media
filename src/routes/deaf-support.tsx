@@ -15,6 +15,7 @@ import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { signTerms } from "@/lib/site-data";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
+import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 
 export const Route = createFileRoute("/deaf-support")({
   head: () => ({
@@ -198,6 +199,7 @@ function SignVideos() {
                         <Play className="size-5 fill-current" />
                         مشاهدة الفيديو
                       </button>
+                      <div className="mt-2 flex justify-end"><IconTutorialButton tutorialId="deaf-support.watch-video" label="مشاهدة فيديو لغة الإشارة" /></div>
                     </div>
                   </article>
                 </StaggerItem>

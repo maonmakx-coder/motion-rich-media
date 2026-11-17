@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Filter } from "lucide-react";
+import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import heroImg from "@/assets/dept-edu.jpg";
 import { PageHero } from "@/components/site/PageHero";
 import { departments, years } from "@/lib/site-data";
@@ -129,16 +130,19 @@ function SchedulesPage() {
         <div className="rounded-3xl border border-border bg-card p-5 shadow-soft sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="flex items-center gap-2 text-sm font-bold text-gold"><Filter className="size-4" /> تصفية الجدول</p>
+              <p className="flex items-center gap-2 text-sm font-bold text-gold"><Filter className="size-4" /> تصفية الجدول <IconTutorialButton tutorialId="schedule.filters" label="فلاتر الجدول الدراسي" /></p>
               <h2 className="mt-2 text-2xl font-bold text-primary">اختر القسم والفرقة واليوم</h2>
             </div>
-            <button
-              type="button"
-              onClick={() => { setDepartment("all"); setYear("all"); setDay("all"); setLectureType("all"); }}
-              className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-muted"
-            >
-              إظهار كل الجداول
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => { setDepartment("all"); setYear("all"); setDay("all"); setLectureType("all"); }}
+                className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-muted"
+              >
+                إظهار كل الجداول
+              </button>
+              <IconTutorialButton tutorialId="schedule.reset" label="إظهار كل الجداول" />
+            </div>
           </div>
 
           <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

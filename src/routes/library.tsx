@@ -8,6 +8,7 @@ import { PageHero } from "@/components/site/PageHero";
 import { departments, libraryItems as fallbackLibraryItems, years } from "@/lib/site-data";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
+import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type LibraryRow = {
@@ -112,10 +113,17 @@ function LibraryPage() {
         <div className="relative z-10 -mt-28 rounded-3xl border border-border bg-card p-6 shadow-lift">
           <div className="relative">
             <Search className="absolute right-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="ابحث عن محاضرة أو مادة..." className="h-14 rounded-2xl pr-12 text-base" />
+            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="ابحث عن محاضرة أو مادة..." className="h-14 rounded-2xl pr-12 pl-14 text-base" />
+            <IconTutorialButton tutorialId="library.search" label="البحث داخل المكتبة" className="absolute left-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-primary" />
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">{["الكل", ...departments.map((department) => department.name)].map((value) => chip(value, dept, setDept, "dept"))}</div>
-          <div className="mt-3 flex flex-wrap gap-2">{["الكل", ...years].map((value) => chip(value, year, setYear, "year"))}</div>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {["الكل", ...departments.map((department) => department.name)].map((value) => chip(value, dept, setDept, "dept"))}
+            <IconTutorialButton tutorialId="library.department-filter" label="تصفية المكتبة حسب القسم" />
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {["الكل", ...years].map((value) => chip(value, year, setYear, "year"))}
+            <IconTutorialButton tutorialId="library.year-filter" label="تصفية المكتبة حسب الفرقة الدراسية" />
+          </div>
         </div>
 
         <motion.div layout className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -132,6 +140,7 @@ function LibraryPage() {
                   <h3 className="mt-4 flex-1 font-bold text-primary">{item.title}</h3>
                   <p className="mt-2 text-xs text-muted-foreground">{item.dept} · {item.year} · {item.type}</p>
                   {item.file_path ? (
+                    <>
                     <div className="mt-5 flex gap-2">
                       {isPdf(item) ? (
                         <button type="button" onClick={() => setPreviewItem(item)} aria-label={`عرض ملف ${item.title} داخل الموقع`} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted">
@@ -142,6 +151,11 @@ function LibraryPage() {
                       )}
                       <a href={mediaUrl("documents", item.file_path, { download: item.file_name || item.title })} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"><Download className="size-4" /> تنزيل</a>
                     </div>
+                    <div className="mt-2 flex justify-end gap-2">
+                      <IconTutorialButton tutorialId="library.preview" label="عرض الملف داخل الموقع" />
+                      <IconTutorialButton tutorialId="library.download" label="تنزيل الملف" />
+                    </div>
+                    </>
                   ) : (
                     <p className="mt-5 rounded-lg bg-muted px-3 py-2 text-center text-xs text-muted-foreground">لم يرفع الملف بعد</p>
                   )}

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { departments, years } from "@/lib/site-data";
 import {
   authRedirectErrorMessage,
@@ -399,6 +400,9 @@ function StudentPage() {
               <button type="button" onClick={() => setRegister(false)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${!register ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-background/60"}`}>تسجيل الدخول</button>
               <button type="button" onClick={() => setRegister(true)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${register ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-background/60"}`}>إنشاء حساب جديد</button>
             </div>
+            <div className="flex justify-end">
+              <IconTutorialButton tutorialId="student.register" label="إنشاء حساب طالب جديد" />
+            </div>
             {register && (
               <>
                 <label className="block space-y-2 text-sm text-foreground">
@@ -429,9 +433,12 @@ function StudentPage() {
               كلمة المرور
               <input type="password" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
             </label>
-            <button disabled={busy} className="w-full rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
-              {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}
-            </button>
+            <div className="flex items-center gap-2">
+              <button disabled={busy} className="w-full flex-1 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
+                {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}
+              </button>
+              {!register && <IconTutorialButton tutorialId="student.email-login" label="تسجيل الدخول بالبريد الإلكتروني" className="grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:bg-muted hover:text-primary" />}
+            </div>
           </form>
         </div>
       ) : (
@@ -490,7 +497,10 @@ function StudentPage() {
             <label className="space-y-2 text-sm text-foreground">صور مرفقة (حتى 4 صور، 5MB للصورة)
               <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} className="block w-full text-sm" />
             </label>
-            <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الإرسال..." : "إرسال إلى الإدارة"}</button>
+            <div className="flex items-center gap-2">
+              <button disabled={busy} className="flex-1 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الإرسال..." : "إرسال إلى الإدارة"}</button>
+              <IconTutorialButton tutorialId="student.submit-message" label="إرسال شكوى أو مقترح" className="grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:bg-muted hover:text-primary" />
+            </div>
           </form>
 
           <section className="space-y-4">

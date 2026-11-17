@@ -125,7 +125,8 @@ describe("student login page (email and password only)", () => {
     expect(screen.getByLabelText("البريد الإلكتروني")).toBeInTheDocument();
     expect(screen.getByLabelText("كلمة المرور")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Google|Microsoft|OAuth/);
-    expect(document.querySelectorAll("svg")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "شرح الأيقونة: تسجيل الدخول بالبريد الإلكتروني" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "شرح الأيقونة: إنشاء حساب طالب جديد" })).toBeInTheDocument();
   });
 
   it("logs in with email and password and opens the student area", async () => {
