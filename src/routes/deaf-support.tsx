@@ -161,6 +161,11 @@ function SignVideos() {
           <Stagger className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
             {savedVideos.map(([videoKey, video]) => {
               const slotIndex = slots.findIndex((slot) => slot.key === videoKey);
+              const linkedPage = video.page === "deaf-support"
+                ? "/deaf-support"
+                : video.page.startsWith("/") && !video.page.startsWith("//")
+                  ? video.page
+                  : null;
               const thumbnail = video.thumbnail_path
                 ? mediaUrl("site-media", video.thumbnail_path)
                 : (slots[slotIndex >= 0 ? slotIndex : 0]?.img ?? newImg);
@@ -204,9 +209,9 @@ function SignVideos() {
                         </span>
                       </div>
                     </button>
-                    {video.page && (
+                    {linkedPage && (
                       <div className="border-t border-border px-5 py-3">
-                        <a href={video.page} className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
+                        <a href={linkedPage} className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
                           {video.lesson ? `المحتوى المرتبط: ${video.lesson}` : "فتح صفحة الكلية المرتبطة"}
                         </a>
                       </div>
