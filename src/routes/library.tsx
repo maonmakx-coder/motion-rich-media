@@ -140,6 +140,7 @@ function LibraryPage() {
                   <h3 className="mt-4 flex-1 font-bold text-primary">{item.title}</h3>
                   <p className="mt-2 text-xs text-muted-foreground">{item.dept} · {item.year} · {item.type}</p>
                   {item.file_path ? (
+                    <>
                     <div className="mt-5 flex gap-2">
                       {isPdf(item) ? (
                         <button type="button" onClick={() => setPreviewItem(item)} aria-label={`عرض ملف ${item.title} داخل الموقع`} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted">
@@ -154,6 +155,7 @@ function LibraryPage() {
                       <IconTutorialButton tutorialId="library.preview" label="عرض الملف داخل الموقع" />
                       <IconTutorialButton tutorialId="library.download" label="تنزيل الملف" />
                     </div>
+                    </>
                   ) : (
                     <p className="mt-5 rounded-lg bg-muted px-3 py-2 text-center text-xs text-muted-foreground">لم يرفع الملف بعد</p>
                   )}
