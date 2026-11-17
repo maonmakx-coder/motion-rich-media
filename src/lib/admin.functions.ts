@@ -115,6 +115,8 @@ export const saveSignVideo = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({
     key: z.string().trim().min(1).max(300),
     label: z.string().trim().min(1).max(200),
+    description: z.string().trim().max(500).optional().default(""),
+    lesson: z.string().trim().min(1).max(120).optional().default("مصطلحات جامعية"),
     page: z.string().trim().min(1).max(200),
     video_path: z.string().trim().min(1).max(500),
     file_name: z.string().trim().min(1).max(255),
