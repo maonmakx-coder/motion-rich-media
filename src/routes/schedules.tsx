@@ -202,18 +202,28 @@ function SchedulesPage() {
               <p className="mt-1 text-sm text-muted-foreground">ستظهر المحاضرات هنا فور إضافتها من لوحة الإدارة.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1120px] border-collapse text-right text-sm">
+            <div className="w-full overflow-hidden">
+              <table className="w-full table-fixed border-collapse text-right text-[clamp(8px,2.2vw,11px)] leading-tight sm:text-sm">
+                <colgroup>
+                  <col className="w-[11%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[18%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[14%]" />
+                </colgroup>
                 <thead>
                   <tr className="bg-ink text-ink-foreground">
-                    <th className="px-4 py-4 font-bold">اليوم</th>
-                    <th className="px-4 py-4 font-bold">من الساعة</th>
-                    <th className="px-4 py-4 font-bold">إلى الساعة</th>
-                    <th className="px-4 py-4 font-bold">اسم المادة</th>
-                    <th className="px-4 py-4 font-bold">نوع المحاضرة</th>
-                    <th className="px-4 py-4 font-bold">اسم الدكتور</th>
-                    <th className="px-4 py-4 font-bold">القاعة</th>
-                    <th className="px-4 py-4 font-bold">المكان</th>
+                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">اليوم</th>
+                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">من الساعة</th>
+                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">إلى الساعة</th>
+                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">اسم المادة</th>
+                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">نوع المحاضرة</th>
+                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">اسم الدكتور</th>
+                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">القاعة</th>
+                    <th className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">المكان</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -221,16 +231,16 @@ function SchedulesPage() {
                     const theoretical = item.lecture_type === "theoretical";
                     return (
                       <tr key={item.id} className={theoretical ? "border-b border-green-300/60 bg-green-100 text-slate-900" : "border-b border-red-300/60 bg-red-100 text-slate-900"}>
-                        <td className="px-4 py-4">
-                          <span className="inline-flex min-w-24 justify-center rounded-lg bg-blue-700 px-3 py-2 font-bold text-white">{days[item.day_of_week] ?? "—"}</span>
+                        <td className="break-words px-1 py-2 text-center sm:px-3 sm:py-4">
+                          <span className="inline-flex max-w-full justify-center rounded-md bg-blue-700 px-1 py-1 font-bold text-white sm:rounded-lg sm:px-3 sm:py-2">{days[item.day_of_week] ?? "—"}</span>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 font-semibold tabular-nums">{formatTime(item.start_time)}</td>
-                        <td className="whitespace-nowrap px-4 py-4 font-semibold tabular-nums">{formatTime(item.end_time)}</td>
-                        <td className="px-4 py-4 font-bold">{item.subject_name}</td>
-                        <td className="px-4 py-4"><span className="rounded-full bg-white/80 px-3 py-1 font-semibold">{theoretical ? "نظري" : "عملي"}</span></td>
-                        <td className="px-4 py-4">{item.instructor_name || "—"}</td>
-                        <td className="px-4 py-4">{item.room || "—"}</td>
-                        <td className="px-4 py-4">{item.location || "—"}</td>
+                        <td className="break-words px-1 py-2 text-center font-semibold tabular-nums sm:px-3 sm:py-4">{formatTime(item.start_time)}</td>
+                        <td className="break-words px-1 py-2 text-center font-semibold tabular-nums sm:px-3 sm:py-4">{formatTime(item.end_time)}</td>
+                        <td className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">{item.subject_name}</td>
+                        <td className="break-words px-1 py-2 text-center sm:px-3 sm:py-4"><span className="rounded bg-white/80 px-1 py-1 font-semibold sm:rounded-full sm:px-3">{theoretical ? "نظري" : "عملي"}</span></td>
+                        <td className="break-words px-1 py-2 sm:px-3 sm:py-4">{item.instructor_name || "—"}</td>
+                        <td className="break-words px-1 py-2 text-center sm:px-3 sm:py-4">{item.room || "—"}</td>
+                        <td className="break-words px-1 py-2 sm:px-3 sm:py-4">{item.location || "—"}</td>
                       </tr>
                     );
                   })}
