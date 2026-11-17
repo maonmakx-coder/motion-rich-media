@@ -16,6 +16,7 @@ import { signTerms } from "@/lib/site-data";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
+import { LiveTranscriber } from "@/components/site/LiveTranscriber";
 
 export const Route = createFileRoute("/deaf-support")({
   head: () => ({
@@ -106,7 +107,8 @@ function AdmissionRights() {
 
 function SignVideos() {
   const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
-  const [active, setActive] = useState<SignVideoRow | null>(null);
+  // The video plays inside its own card; only one card plays at a time.
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const slots = [
     { img: newImg, key: "deaf-support:sign-card:0" },
     { img: eduImg, key: "deaf-support:sign-card:1" },
@@ -127,13 +129,13 @@ function SignVideos() {
   }, []);
 
   useEffect(() => {
-    if (!active) return;
+    if (!activeKey) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActive(null);
+      if (event.key === "Escape") setActiveKey(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active]);
+  }, [activeKey]);
 
   // Only display completed uploads. Legacy uploads receive their original image as a fallback.
   const savedVideos = Object.entries(videos)
@@ -164,10 +166,26 @@ function SignVideos() {
               const thumbnail = video.thumbnail_path
                 ? mediaUrl("site-media", video.thumbnail_path)
                 : (slots[slotIndex >= 0 ? slotIndex : 0]?.img ?? newImg);
+              const playing = activeKey === videoKey && Boolean(video.video_path);
               return (
                 <StaggerItem key={videoKey}>
                   <article className="group h-full overflow-hidden rounded-3xl border border-border bg-white text-slate-900 shadow-soft transition-all duration-500 hover:-translate-y-1 hover:shadow-lift dark:bg-card dark:text-foreground">
                     <div className="relative aspect-video overflow-hidden bg-muted">
+                      {playing && video.video_path ? (
+                        <video
+                          key={video.video_path}
+                          src={mediaUrl("sign-videos", video.video_path)}
+                          poster={thumbnail}
+                          controls
+                          autoPlay
+                          playsInline
+                          preload="metadata"
+                          className="h-full w-full bg-black object-contain"
+                        >
+                          عذرًا، متصفحك لا يدعم تشغيل الفيديو.
+                        </video>
+                      ) : (
+                      <>
                       <img
                         src={thumbnail}
                         alt={video.label || "فيديو لغة الإشارة"}
@@ -182,6 +200,8 @@ function SignVideos() {
                       <span className="absolute right-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800 shadow-sm">
                         لغة الإشارة المصرية
                       </span>
+                      </>
+                      )}
                     </div>
                     <div className="flex h-full flex-col p-5">
                       <h3 className="line-clamp-2 text-xl font-bold leading-relaxed text-slate-900 dark:text-foreground">
@@ -192,12 +212,13 @@ function SignVideos() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => setActive(video)}
+                        onClick={() => setActiveKey(playing ? null : videoKey)}
+                        aria-pressed={playing}
                         className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-gold px-5 py-3 font-bold text-gold-foreground shadow-sm transition hover:-translate-y-0.5 hover:brightness-105 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-gold"
-                        aria-label={`مشاهدة ${video.label || "فيديو لغة الإشارة"}`}
+                        aria-label={`${playing ? "إخفاء" : "مشاهدة"} ${video.label || "فيديو لغة الإشارة"}`}
                       >
                         <Play className="size-5 fill-current" />
-                        مشاهدة الفيديو
+                        {playing ? "إخفاء الفيديو" : "مشاهدة الفيديو"}
                       </button>
                       <div className="mt-2 flex justify-end"><IconTutorialButton tutorialId="deaf-support.watch-video" label="مشاهدة فيديو لغة الإشارة" /></div>
                     </div>
@@ -215,45 +236,6 @@ function SignVideos() {
         )}
       </section>
 
-      {active?.video_path && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-6"
-          role="presentation"
-          onClick={() => setActive(null)}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label={`فيديو لغة الإشارة: ${active.label}`}
-            className="w-full max-w-5xl rounded-2xl border border-border bg-background p-4 shadow-2xl sm:p-6"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-xl font-bold text-foreground">{active.label || "فيديو لغة الإشارة"}</h2>
-              <button
-                type="button"
-                onClick={() => setActive(null)}
-                aria-label="إغلاق الفيديو"
-                className="rounded-lg px-3 py-2 text-foreground transition hover:bg-muted"
-              >
-                ✕
-              </button>
-            </div>
-            <video
-              key={active.video_path}
-              src={mediaUrl("sign-videos", active.video_path)}
-              poster={active.thumbnail_path ? mediaUrl("site-media", active.thumbnail_path) : undefined}
-              controls
-              autoPlay
-              playsInline
-              preload="metadata"
-              className="aspect-video max-h-[75vh] w-full rounded-xl bg-black"
-            >
-              عذرًا، متصفحك لا يدعم تشغيل الفيديو.
-            </video>
-          </section>
-        </div>
-      )}
     </>
   );
 }
@@ -283,34 +265,8 @@ function Glossary() {
   );
 }
 
-type SR = { lang: string; continuous: boolean; interimResults: boolean; start: () => void; stop: () => void; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void; onend: () => void };
-
 function Tools() {
   const [flash, setFlash] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [text, setText] = useState("");
-  const [supported, setSupported] = useState(true);
-  const rec = useRef<SR | null>(null);
-
-  useEffect(() => {
-    const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
-    const C = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!C) {
-      setSupported(false);
-      return;
-    }
-    const r = new C();
-    r.lang = "ar-EG";
-    r.continuous = true;
-    r.interimResults = true;
-    r.onresult = (e) => {
-      let out = "";
-      for (let i = 0; i < e.results.length; i++) out += (e.results[i]?.[0]?.transcript ?? "") + " ";
-      setText(out);
-    };
-    r.onend = () => setListening(false);
-    rec.current = r;
-  }, []);
 
   const triggerAlert = () => {
     setFlash(true);
@@ -340,30 +296,7 @@ function Tools() {
             <Mic className="size-12 text-gold" />
             <h3 className="mt-4 text-2xl font-bold">تحويل الكلام إلى نص</h3>
             <p className="mt-2 text-primary-foreground/80">اطلب من المتحدث أن يتكلم قرب الجهاز، وسيظهر كلامه مكتوباً أمامك مباشرة.</p>
-            {supported ? (
-              <Button
-                variant={listening ? "glass" : "gold"}
-                size="lg"
-                className="mt-6 rounded-full"
-                onClick={() => {
-                  if (!rec.current) return;
-                  if (listening) rec.current.stop();
-                  else {
-                    setText("");
-                    rec.current.start();
-                    setListening(true);
-                  }
-                }}
-              >
-                {listening ? <><MicOff /> إيقاف</> : <><Mic /> ابدأ الاستماع</>}
-              </Button>
-            ) : (
-              <p className="mt-6 rounded-xl bg-primary-foreground/10 p-3 text-sm">هذه الميزة تعمل على متصفح Chrome أو Edge.</p>
-            )}
-            <div className="mt-5 min-h-28 rounded-2xl bg-primary-foreground/10 p-4 text-lg leading-relaxed" aria-live="polite">
-              {text || <span className="text-primary-foreground/50">سيظهر النص هنا...</span>}
-              {listening && <span className="mr-1 inline-block h-5 w-1 animate-pulse bg-gold align-middle" />}
-            </div>
+            <LiveTranscriber />
           </div>
         </Reveal>
       </div>
