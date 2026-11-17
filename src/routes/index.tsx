@@ -303,6 +303,9 @@ function DeafFeature() {
             ))}
           </Stagger>
           <Button asChild variant="gold" size="xl" className="mt-9">
+            <Link to="/sign-language"><Hand className="ml-2" /> لغة الإشارة</Link>
+          </Button>
+          <Button asChild variant="gold" size="xl" className="mt-9">
             <Link to="/deaf-support">
               ادخل صفحة الدعم <ArrowLeft />
             </Link>
