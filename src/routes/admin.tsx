@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Database, Search, Download, RefreshCw, Users, FileSpreadsheet } from "lucide-react";
+import { Database, Search, Download, RefreshCw, Users } from "lucide-react";
 import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "@/lib/admin.functions";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
