@@ -16,6 +16,7 @@ import { signTerms } from "@/lib/site-data";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
+import { LiveTranscriber } from "@/components/site/LiveTranscriber";
 
 export const Route = createFileRoute("/deaf-support")({
   head: () => ({
@@ -264,34 +265,8 @@ function Glossary() {
   );
 }
 
-type SR = { lang: string; continuous: boolean; interimResults: boolean; start: () => void; stop: () => void; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void; onend: () => void };
-
 function Tools() {
   const [flash, setFlash] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [text, setText] = useState("");
-  const [supported, setSupported] = useState(true);
-  const rec = useRef<SR | null>(null);
-
-  useEffect(() => {
-    const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
-    const C = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!C) {
-      setSupported(false);
-      return;
-    }
-    const r = new C();
-    r.lang = "ar-EG";
-    r.continuous = true;
-    r.interimResults = true;
-    r.onresult = (e) => {
-      let out = "";
-      for (let i = 0; i < e.results.length; i++) out += (e.results[i]?.[0]?.transcript ?? "") + " ";
-      setText(out);
-    };
-    r.onend = () => setListening(false);
-    rec.current = r;
-  }, []);
 
   const triggerAlert = () => {
     setFlash(true);
@@ -321,30 +296,7 @@ function Tools() {
             <Mic className="size-12 text-gold" />
             <h3 className="mt-4 text-2xl font-bold">تحويل الكلام إلى نص</h3>
             <p className="mt-2 text-primary-foreground/80">اطلب من المتحدث أن يتكلم قرب الجهاز، وسيظهر كلامه مكتوباً أمامك مباشرة.</p>
-            {supported ? (
-              <Button
-                variant={listening ? "glass" : "gold"}
-                size="lg"
-                className="mt-6 rounded-full"
-                onClick={() => {
-                  if (!rec.current) return;
-                  if (listening) rec.current.stop();
-                  else {
-                    setText("");
-                    rec.current.start();
-                    setListening(true);
-                  }
-                }}
-              >
-                {listening ? <><MicOff /> إيقاف</> : <><Mic /> ابدأ الاستماع</>}
-              </Button>
-            ) : (
-              <p className="mt-6 rounded-xl bg-primary-foreground/10 p-3 text-sm">هذه الميزة تعمل على متصفح Chrome أو Edge.</p>
-            )}
-            <div className="mt-5 min-h-28 rounded-2xl bg-primary-foreground/10 p-4 text-lg leading-relaxed" aria-live="polite">
-              {text || <span className="text-primary-foreground/50">سيظهر النص هنا...</span>}
-              {listening && <span className="mr-1 inline-block h-5 w-1 animate-pulse bg-gold align-middle" />}
-            </div>
+            <LiveTranscriber />
           </div>
         </Reveal>
       </div>
