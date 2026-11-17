@@ -141,8 +141,7 @@ function SignVideos() {
         video.page === "/deaf-support" ||
         video.page === "deaf-support" ||
         key.startsWith("deaf-support:") ||
-        key.startsWith("/deaf-support:") ||
-        key.startsWith("college-sign:")
+        key.startsWith("/deaf-support:")
       )
     )
     .sort((a, b) => a[1].label.localeCompare(b[1].label, "ar"));
@@ -161,61 +160,45 @@ function SignVideos() {
           <Stagger className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
             {savedVideos.map(([videoKey, video]) => {
               const slotIndex = slots.findIndex((slot) => slot.key === videoKey);
-              const linkedPage = video.page === "deaf-support"
-                ? "/deaf-support"
-                : video.page.startsWith("/") && !video.page.startsWith("//")
-                  ? video.page
-                  : null;
               const thumbnail = video.thumbnail_path
                 ? mediaUrl("site-media", video.thumbnail_path)
                 : (slots[slotIndex >= 0 ? slotIndex : 0]?.img ?? newImg);
               return (
                 <StaggerItem key={videoKey}>
                   <article className="group h-full overflow-hidden rounded-3xl border border-border bg-white text-slate-900 shadow-soft transition-all duration-500 hover:-translate-y-1 hover:shadow-lift dark:bg-card dark:text-foreground">
-                    <button
-                      type="button"
-                      onClick={() => setActive(video)}
-                      aria-label={`تشغيل فيديو ${video.label || "لغة الإشارة"}`}
-                      className="block w-full text-right focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-[-4px] focus-visible:outline-gold"
-                    >
-                      <div className="relative aspect-video overflow-hidden bg-muted">
-                        <img
-                          src={thumbnail}
-                          alt={video.label || "فيديو لغة الإشارة"}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                        />
-                        <div className="absolute inset-0 grid place-items-center bg-black/10 transition group-hover:bg-black/20">
-                          <span className="grid size-16 place-items-center rounded-full border border-white/80 bg-gold text-gold-foreground shadow-xl transition group-hover:scale-110">
-                            <Play className="size-7 fill-current" />
-                          </span>
-                        </div>
-                        <span className="absolute right-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800 shadow-sm">
-                          لغة الإشارة المصرية
+                    <div className="relative aspect-video overflow-hidden bg-muted">
+                      <img
+                        src={thumbnail}
+                        alt={video.label || "فيديو لغة الإشارة"}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 grid place-items-center bg-black/10 transition group-hover:bg-black/20">
+                        <span className="grid size-16 place-items-center rounded-full border border-white/80 bg-gold text-gold-foreground shadow-xl transition group-hover:scale-110">
+                          <Play className="size-7 fill-current" />
                         </span>
                       </div>
-                      <div className="p-5">
-                        <h3 className="line-clamp-2 text-xl font-bold leading-relaxed text-slate-900 dark:text-foreground">
-                          {video.label || "شرح بلغة الإشارة"}
-                        </h3>
-                        {video.description ? (
-                          <p className="mt-2 line-clamp-3 text-sm text-slate-600 dark:text-muted-foreground">{video.description}</p>
-                        ) : (
-                          <p className="mt-2 text-sm text-slate-600 dark:text-muted-foreground">فيديو تعليمي مستقل لهذا الموضوع</p>
-                        )}
-                        <span className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-gold px-5 py-3 font-bold text-gold-foreground shadow-sm transition group-hover:brightness-105">
-                          <Play className="size-5 fill-current" />
-                          مشاهدة الفيديو
-                        </span>
-                      </div>
-                    </button>
-                    {linkedPage && (
-                      <div className="border-t border-border px-5 py-3">
-                        <a href={linkedPage} className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
-                          {video.lesson ? `المحتوى المرتبط: ${video.lesson}` : "فتح صفحة الكلية المرتبطة"}
-                        </a>
-                      </div>
-                    )}
+                      <span className="absolute right-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800 shadow-sm">
+                        لغة الإشارة المصرية
+                      </span>
+                    </div>
+                    <div className="flex h-full flex-col p-5">
+                      <h3 className="line-clamp-2 text-xl font-bold leading-relaxed text-slate-900 dark:text-foreground">
+                        {video.label || "شرح بلغة الإشارة"}
+                      </h3>
+                      <p className="mt-2 text-sm text-slate-600 dark:text-muted-foreground">
+                        فيديو تعليمي محفوظ
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActive(video)}
+                        className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-gold px-5 py-3 font-bold text-gold-foreground shadow-sm transition hover:-translate-y-0.5 hover:brightness-105 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                        aria-label={`مشاهدة ${video.label || "فيديو لغة الإشارة"}`}
+                      >
+                        <Play className="size-5 fill-current" />
+                        مشاهدة الفيديو
+                      </button>
+                    </div>
                   </article>
                 </StaggerItem>
               );
