@@ -62,7 +62,7 @@
 
 ## 4. Microsoft
 
-لا يتطلب هذا الإصلاح تغيير تدفق Microsoft. يظل زر Microsoft يستخدم مزود Supabase باسم `azure`، مع نفس Supabase Callback:
+لا يتغير مسار Microsoft ضمن هذا الإصلاح: يستخدم زر Microsoft مزود Supabase باسم `azure` عندما يكون مفعّلًا، ويظل بديل Lovable Cloud الحالي متاحًا له على الموقع المنشور إذا لم يكن Azure مفعّلًا في Supabase. هذا البديل خاص بـ Microsoft فقط. في الحالتين يظل عنوان الرجوع إلى `/student` كما هو. يستخدم Supabase نفس Callback:
 
 `https://qlmtzfazxtrayeukireu.supabase.co/auth/v1/callback`
 
