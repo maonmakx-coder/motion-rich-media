@@ -186,9 +186,8 @@ function SignVideos() {
                       <h3 className="line-clamp-2 text-xl font-bold leading-relaxed text-slate-900 dark:text-foreground">
                         {video.label || "شرح بلغة الإشارة"}
                       </h3>
-                      <p className="mt-2 text-sm text-slate-600 dark:text-muted-foreground">
-                        فيديو تعليمي محفوظ
-                      </p>
+                      <p className="mt-2 text-xs font-semibold text-gold">{video.lesson || "شروحات لغة الإشارة"}</p>
+                      {video.description && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600 dark:text-muted-foreground">{video.description}</p>}
                       <button
                         type="button"
                         onClick={() => setActive(video)}
