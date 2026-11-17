@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Database, Search, Download, RefreshCw, Users, FileSpreadsheet } from "lucide-react";
 import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "@/lib/admin.functions";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
@@ -100,6 +100,8 @@ type AdminComplaint = {
   status: string;
   admin_reply: string | null;
   created_at: string;
+  user_name?: string;
+  user_email?: string;
 };
 type AdminGalleryImage = {
   id: string;
@@ -211,7 +213,8 @@ function AdminPage() {
       const profileMap = new Map(profiles.map(p => [p.id, p]));
       const rows: Array<{id:string;category:string;title:string;detail:string;email:string;created_at:string;raw:Record<string,unknown>}> = [];
       for (const p of profiles) rows.push({id:p.id,category:"student",title:p.full_name||"طالب بدون اسم",detail:[p.department,p.study_year].filter(Boolean).join(" · "),email:p.email||"",created_at:p.created_at,raw:p as unknown as Record<string,unknown>});
-      for (const x of complaintsResult.data ?? []) { const p=profileMap.get(x.user_id); rows.push({id:x.id,category:x.kind==="suggestion"?"suggestion":"complaint",title:x.subject,detail:x.details,email:p?.email||"",created_at:x.created_at,raw:x as unknown as Record<string,unknown>}); }
+      for (const u of authUsers) rows.push({id:u.id,category:"user",title:u.full_name||"مستخدم",detail:"حساب مصادقة مسجل",email:u.email,created_at:u.created_at,raw:u as unknown as Record<string,unknown>});
+      for (const x of complaintsResult.data ?? []) { const p=profileMap.get(x.user_id); rows.push({id:x.id,category:x.kind==="suggestion"?"suggestion":"complaint",title:(p?.full_name ? p.full_name+" — " : "")+x.subject,detail:x.details,email:p?.email||"",created_at:x.created_at,raw:x as unknown as Record<string,unknown>}); }
       for (const x of lecturesResult.data ?? []) rows.push({id:x.id,category:"content",title:x.subject_name,detail:x.instructor_name||x.dept_slug,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
       for (const x of libraryResult.data ?? []) rows.push({id:x.id,category:"content",title:x.title,detail:[x.dept,x.study_year,x.item_type].filter(Boolean).join(" · "),email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
       for (const x of newsResult.data ?? []) rows.push({id:x.id,category:"content",title:x.title,detail:x.tag,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
@@ -233,9 +236,14 @@ function AdminPage() {
   }
 
   const refreshComplaints = useCallback(async () => {
-    const { data, error } = await supabase.from("complaints").select("id,user_id,kind,subject,details,attachments,status,admin_reply,created_at").order("created_at", { ascending: false });
+    const [{ data, error }, { data: profiles, error: profilesError }] = await Promise.all([
+      supabase.from("complaints").select("id,user_id,kind,subject,details,attachments,status,admin_reply,created_at").order("created_at", { ascending: false }),
+      supabase.from("profiles").select("id,full_name,email"),
+    ]);
     if (error) throw error;
-    setComplaints((data ?? []) as AdminComplaint[]);
+    if (profilesError) throw profilesError;
+    const profileMap = new Map((profiles ?? []).map(profile => [profile.id, profile]));
+    setComplaints((data ?? []).map(item => ({ ...item, user_name: profileMap.get(item.user_id)?.full_name ?? "", user_email: profileMap.get(item.user_id)?.email ?? "" })) as AdminComplaint[]);
   }, []);
 
   async function refreshGallery() {
@@ -1266,7 +1274,7 @@ function AdminPage() {
                   <h3 className="font-bold text-foreground">{item.subject}</h3>
                   <span className="rounded-full bg-muted px-3 py-1 text-xs text-foreground">{item.kind === "complaint" ? "شكوى" : "اقتراح"} · {new Date(item.created_at).toLocaleString("ar-EG")}</span>
                 </div>
-                <p className="text-xs text-muted-foreground">معرّف الطالب: {item.user_id}</p>
+                <p className="text-xs text-muted-foreground">صاحب الرسالة: {item.user_name || "اسم غير متاح"} · {item.user_email || "البريد غير متاح"} · معرّف الحساب: {item.user_id}</p>
                 <p className="whitespace-pre-wrap text-foreground">{item.details}</p>
                 {item.attachments.length > 0 && <div className="flex flex-wrap gap-2">{item.attachments.map((path) => <button key={path} type="button" onClick={() => openAttachment(path)} className="rounded-lg border border-border px-3 py-2 text-xs text-foreground hover:bg-muted">فتح صورة مرفقة</button>)}</div>}
                 <label className="block space-y-2 text-sm text-foreground">حالة الرسالة
