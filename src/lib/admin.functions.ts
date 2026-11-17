@@ -197,7 +197,7 @@ export const listAdminAuthUsers = createServerFn({ method: "GET" })
     return (data.users ?? []).map((user) => ({
       id: user.id,
       email: user.email ?? "",
-      full_name: String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? ""),
+      full_name: String(user.user_metadata?.["full_name"] ?? user.user_metadata?.["name"] ?? ""),
       created_at: user.created_at,
       last_sign_in_at: user.last_sign_in_at ?? null,
     }));
