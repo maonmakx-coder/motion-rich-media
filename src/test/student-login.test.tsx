@@ -27,6 +27,17 @@ const verifyStudentSignIn = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/student-auth.functions", () => ({ verifyStudentSignIn }));
 
+const broker = vi.hoisted(() => ({ available: false, signInWithOAuth: vi.fn() }));
+
+vi.mock("@lovable.dev/cloud-auth-js", () => ({
+  createLovableAuth: () => ({ signInWithOAuth: broker.signInWithOAuth }),
+}));
+
+vi.mock("@/lib/student-auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/student-auth")>();
+  return { ...actual, lovableBrokerAvailable: () => broker.available };
+});
+
 vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
     if (table === "complaints") {
@@ -106,6 +117,8 @@ beforeEach(() => {
   auth.unlinkIdentity.mockResolvedValue({ data: {}, error: null });
   verifyStudentSignIn.mockResolvedValue({ ok: true });
   auth.setSession.mockResolvedValue({ data: {}, error: null });
+  broker.available = false;
+  broker.signInWithOAuth.mockResolvedValue({ error: null, redirected: true });
 });
 
 afterEach(() => {
@@ -318,6 +331,47 @@ describe("student login page", () => {
         options: expect.objectContaining({ redirectTo: `${window.location.origin}/student` }),
       }),
     ));
+  });
+
+  describe("Microsoft managed fallback", () => {
+    beforeEach(() => {
+      broker.available = true;
+    });
+
+    it("keeps Microsoft available when Azure is not enabled in Supabase", async () => {
+      mockSettings({ google: false, azure: false });
+      await renderPage();
+      const google = screen.getByText("تسجيل الدخول باستخدام Google").closest("button")!;
+      const microsoft = screen.getByText("تسجيل الدخول باستخدام Microsoft").closest("button")!;
+      expect(google).toBeDisabled();
+      expect(microsoft).toBeEnabled();
+
+      fireEvent.click(microsoft);
+      await waitFor(() => expect(broker.signInWithOAuth).toHaveBeenCalledWith("microsoft", {
+        redirect_uri: `${window.location.origin}/student`,
+      }));
+      expect(auth.signInWithOAuth).not.toHaveBeenCalled();
+    });
+
+    it("does not use the managed fallback for Google", async () => {
+      mockSettings({ google: false, azure: false });
+      await renderPage();
+      expect(broker.signInWithOAuth).not.toHaveBeenCalled();
+      expect(screen.getByText("تسجيل الدخول باستخدام Google").closest("button")).toBeDisabled();
+    });
+
+    it("preserves the Supabase Azure path when Microsoft is enabled there", async () => {
+      mockSettings({ google: false, azure: true });
+      await renderPage();
+      fireEvent.click(await screen.findByText("تسجيل الدخول باستخدام Microsoft"));
+      await waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: "azure",
+          options: expect.objectContaining({ redirectTo: `${window.location.origin}/student` }),
+        }),
+      ));
+      expect(broker.signInWithOAuth).not.toHaveBeenCalled();
+    });
   });
 
   it("restores a session returned in the URL hash", async () => {
