@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BellRing, CheckCircle2, ClipboardList, Ear, Mic, MicOff, Play, Search, ScrollText, Send, ShieldCheck } from "lucide-react";
+import { BellRing, CheckCircle2, ClipboardList, Ear, Mic, MicOff, Play, ScrollText, Send, ShieldCheck } from "lucide-react";
 import heroImg from "@/assets/deaf-support.jpg";
 import techImg from "@/assets/dept-tech.jpg";
 import artImg from "@/assets/dept-art.jpg";
@@ -106,9 +106,6 @@ function AdmissionRights() {
 function SignVideos() {
   const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
   const [active, setActive] = useState<SignVideoRow | null>(null);
-  const [search, setSearch] = useState("");
-  const [selectedLesson, setSelectedLesson] = useState("all");
-  const [loading, setLoading] = useState(true);
   const slots = [
     { img: newImg, key: "deaf-support:sign-card:0" },
     { img: eduImg, key: "deaf-support:sign-card:1" },
@@ -122,10 +119,7 @@ function SignVideos() {
       .then((data) => {
         if (!cancelled) setVideos(data.videos);
       })
-      .catch((error) => console.error("تعذر تحميل فيديوهات لغة الإشارة", error))
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      .catch((error) => console.error("تعذر تحميل فيديوهات لغة الإشارة", error));
     return () => {
       cancelled = true;
     };
@@ -140,7 +134,7 @@ function SignVideos() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [active]);
 
-  // Only display completed uploads saved for this page. Media remains in private Storage.
+  // Only display completed uploads. Legacy uploads receive their original image as a fallback.
   const savedVideos = Object.entries(videos)
     .filter(([key, video]) =>
       Boolean(video.video_path) && (
@@ -150,61 +144,21 @@ function SignVideos() {
         key.startsWith("/deaf-support:")
       )
     )
-    .sort((a, b) => {
-      const byLesson = (a[1].lesson || "").localeCompare(b[1].lesson || "", "ar");
-      return byLesson || a[1].label.localeCompare(b[1].label, "ar");
-    });
-  const lessons = Array.from(new Set(savedVideos.map(([, video]) => video.lesson?.trim()).filter((lesson): lesson is string => Boolean(lesson))))
-    .sort((a, b) => a.localeCompare(b, "ar"));
-  const filteredVideos = savedVideos.filter(([, video]) => {
-    const normalizedSearch = search.trim().toLocaleLowerCase("ar-EG");
-    const matchesSearch = !normalizedSearch || [video.label, video.description, video.lesson]
-      .join(" ")
-      .toLocaleLowerCase("ar-EG")
-      .includes(normalizedSearch);
-    return matchesSearch && (selectedLesson === "all" || video.lesson === selectedLesson);
-  });
+    .sort((a, b) => a[1].label.localeCompare(b[1].label, "ar"));
 
   return (
     <>
       <section className="mx-auto max-w-7xl px-4 py-20">
         <SectionTitle
-          eyebrow="التعلم المرئي"
-          title="مكتبة تعلم لغة الإشارة المصرية"
-          subtitle="دروس وشروحات مرئية بلغة الإشارة المصرية، مرتبة حسب الموضوع والدرس لتسهيل الوصول إلى المحتوى."
+          eyebrow="فيديوهات مترجمة"
+          title="الطلاب الصم وضعاف السمع وطلاب الدمج"
+          subtitle="شاهد شروحات الكلمات والجمل بلغة الإشارة المصرية."
         />
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-2xl font-bold text-primary">فيديوهات تعليمية بلغة الإشارة</h2>
-            <p className="mt-1 text-sm text-muted-foreground">اضغط على أي فيديو لتشغيله داخل الموقع.</p>
-          </div>
-          <span className="rounded-full bg-secondary px-4 py-2 text-sm font-bold text-primary">{savedVideos.length} فيديو متاح</span>
-        </div>
-        <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_240px]">
-          <label className="relative">
-            <span className="sr-only">البحث في فيديوهات لغة الإشارة</span>
-            <Search className="absolute right-3 top-3.5 size-4 text-muted-foreground" />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="ابحث باسم الفيديو أو الوصف أو الدرس..."
-              className="h-12 w-full rounded-xl border border-input bg-background pr-10 pl-3 text-sm text-foreground"
-            />
-          </label>
-          <label className="space-y-1 text-xs font-semibold text-muted-foreground">
-            تصنيف الدروس
-            <select value={selectedLesson} onChange={(event) => setSelectedLesson(event.target.value)} className="h-12 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground">
-              <option value="all">جميع الدروس</option>
-              {lessons.map((lesson) => <option key={lesson} value={lesson}>{lesson}</option>)}
-            </select>
-          </label>
-        </div>
+        <h2 className="mt-10 text-2xl font-bold text-primary">فيديوهات لغة الإشارة</h2>
 
-        {loading ? (
-          <div className="mt-6 rounded-3xl bg-card p-8 text-center text-muted-foreground">جارٍ تحميل مكتبة الفيديوهات...</div>
-        ) : filteredVideos.length > 0 ? (
+        {savedVideos.length > 0 ? (
           <Stagger className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredVideos.map(([videoKey, video]) => {
+            {savedVideos.map(([videoKey, video]) => {
               const slotIndex = slots.findIndex((slot) => slot.key === videoKey);
               const thumbnail = video.thumbnail_path
                 ? mediaUrl("site-media", video.thumbnail_path)
@@ -227,14 +181,13 @@ function SignVideos() {
                       <span className="absolute right-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800 shadow-sm">
                         لغة الإشارة المصرية
                       </span>
-                      {video.lesson && <span className="absolute bottom-3 right-3 max-w-[85%] truncate rounded-full bg-ink/90 px-3 py-1 text-xs font-semibold text-white">{video.lesson}</span>}
                     </div>
                     <div className="flex h-full flex-col p-5">
                       <h3 className="line-clamp-2 text-xl font-bold leading-relaxed text-slate-900 dark:text-foreground">
                         {video.label || "شرح بلغة الإشارة"}
                       </h3>
-                      <p className="mt-2 min-h-12 text-sm leading-7 text-slate-600 dark:text-muted-foreground">
-                        {video.description?.trim() || "شرح مرئي يساعدك على تعلم الإشارة والتطبيق خطوة بخطوة."}
+                      <p className="mt-2 text-sm text-slate-600 dark:text-muted-foreground">
+                        فيديو تعليمي محفوظ
                       </p>
                       <button
                         type="button"
@@ -254,8 +207,8 @@ function SignVideos() {
         ) : (
           <div className="mt-6 rounded-3xl border border-dashed border-border bg-card p-10 text-center">
             <Play className="mx-auto size-10 text-gold" />
-            <p className="mt-3 font-bold text-foreground">{savedVideos.length > 0 ? "لا توجد فيديوهات تطابق البحث أو التصنيف." : "ستظهر فيديوهات لغة الإشارة هنا بعد حفظها من الإدارة."}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{savedVideos.length > 0 ? "جرّب كلمة بحث أخرى أو اختر جميع الدروس." : "الفيديوهات المحفوظة في الإدارة هي التي تظهر هنا للطلاب والزوار."}</p>
+            <p className="mt-3 font-bold text-foreground">ستظهر فيديوهات لغة الإشارة هنا بعد حفظها من الإدارة</p>
+            <p className="mt-1 text-sm text-muted-foreground">المحتوى المنشور فقط هو الذي يظهر للطلاب والزوار.</p>
           </div>
         )}
       </section>
@@ -274,10 +227,7 @@ function SignVideos() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-xl font-bold text-foreground">{active.label || "فيديو لغة الإشارة"}</h2>
-                {active.lesson && <p className="mt-1 text-sm text-muted-foreground">{active.lesson}</p>}
-              </div>
+              <h2 className="text-xl font-bold text-foreground">{active.label || "فيديو لغة الإشارة"}</h2>
               <button
                 type="button"
                 onClick={() => setActive(null)}
@@ -287,7 +237,6 @@ function SignVideos() {
                 ✕
               </button>
             </div>
-            {active.description && <p className="mb-3 text-sm leading-7 text-muted-foreground">{active.description}</p>}
             <video
               key={active.video_path}
               src={mediaUrl("sign-videos", active.video_path)}
