@@ -19,6 +19,9 @@ function SignLanguagePage() {
   const [editing,setEditing]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
+  // The sign_language_content table is not yet included in the generated Supabase Database type.
+  // Keep this narrow escape hatch until Lovable refreshes the generated schema types.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db=supabase as any;
   async function load(){ const {data,error}=await db.from("sign_language_content").select("*").order("sort_order").order("created_at"); if(error){setMessage("تعذر تحميل المحتوى.");return;} setItems((data??[]) as Item[]); }
   useEffect(()=>{ let live=true; (async()=>{const {data}=await supabase.auth.getSession(); const user=data.session?.user; if(user?.email?.toLowerCase()==="admin@edusp-portal.app"){const {data:role}=await db.from("user_roles").select("role").eq("user_id",user.id).eq("role","admin").maybeSingle(); if(live)setAdmin(Boolean(role));} if(live)await load();})(); return()=>{live=false;}; },[]);
