@@ -176,7 +176,7 @@ describe("student login page", () => {
     const microsoft = await screen.findByText("تسجيل الدخول باستخدام Microsoft");
     fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ external: { azure: false } }) }));
     fireEvent.click(microsoft);
-    await screen.findByText(/Microsoft غير متاح حاليًا/);
+    await screen.findByText(/Microsoft غير مفعّل في Supabase Auth/);
     expect(auth.signInWithOAuth).not.toHaveBeenCalled();
   });
 
