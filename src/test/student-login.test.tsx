@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { parseAuthSettings, readAuthRedirectError } from "@/lib/student-auth";
+import { authRedirectErrorMessage, parseAuthSettings, readAuthRedirectError } from "@/lib/student-auth";
 
 type Listener = (event: string, session: unknown) => void;
 
@@ -144,6 +144,13 @@ describe("student auth helpers", () => {
       readAuthRedirectError({ search: "", hash: "#error=x&error_description=Unsupported+provider" }),
     ).toBe("Unsupported provider");
     expect(readAuthRedirectError({ search: "", hash: "#access_token=abc" })).toBeNull();
+    // Exact error the live Lovable broker returns when Google is not enabled.
+    const live = readAuthRedirectError({
+      search: "",
+      hash: "#error=invalid_request&error_description=provider+%2527google%2527+is+not+supported&state=abc",
+    });
+    expect(live).toBe("provider 'google' is not supported");
+    expect(authRedirectErrorMessage(live!)).toMatch(/Google غير مفعّل بعد في إعدادات Lovable Cloud/);
   });
 });
 
