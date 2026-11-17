@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   CircleHelp,
   FileVideo,
-  ImagePlus,
   Pencil,
   PlayCircle,
   Plus,
