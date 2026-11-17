@@ -417,6 +417,7 @@ function AdminPage() {
 
   async function uploadVideo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     if (!file || !label.trim() || !page.trim() || !lesson.trim()) {
       setMessage("أدخل اسم الموضوع والصفحة المرتبطة واختر ملف MP4.");
       return;
@@ -435,6 +436,7 @@ function AdminPage() {
     const path = `admin/${crypto.randomUUID()}.mp4`;
     let thumbnailPath: string | null = null;
     let videoUploaded = false;
+    let metadataSaved = false;
     try {
       // A unique poster is required for every new topic card.
       const thumbnail = await captureVideoThumbnail(file);
@@ -463,16 +465,18 @@ function AdminPage() {
           thumbnail_path: thumbnailPath,
         },
       });
+      metadataSaved = true;
       setMessage("تم رفع الفيديو وحفظه بصورة خاصة به وربطه بصفحة الكلية المختارة.");
       setLabel("");
       setPage("/deaf-support");
       setLesson("قسم الصم وضعاف السمع");
       setDescription("");
       setFile(null);
+      form.reset();
       await refreshVideos();
     } catch (error) {
-      if (videoUploaded) await supabase.storage.from("sign-videos").remove([path]);
-      if (thumbnailPath) await supabase.storage.from("site-media").remove([thumbnailPath]);
+      if (!metadataSaved && videoUploaded) await supabase.storage.from("sign-videos").remove([path]);
+      if (!metadataSaved && thumbnailPath) await supabase.storage.from("site-media").remove([thumbnailPath]);
       console.error("Sign video upload failed", error);
       setMessage("فشل رفع الفيديو أو إنشاء صورته المصغرة أو حفظ بياناته. تأكد من أن ملف MP4 يعمل ثم أعد المحاولة.");
     } finally {
@@ -826,6 +830,7 @@ function AdminPage() {
     setMessage("");
     let replacementPath: string | null = null;
     let replacementThumbnailPath: string | null = null;
+    let metadataSaved = false;
     try {
       let nextVideoPath = video.video_path;
       let nextFileName = video.file_name || "sign-language.mp4";
@@ -861,12 +866,13 @@ function AdminPage() {
           thumbnail_path: nextThumbnailPath,
         },
       });
+      metadataSaved = true;
       setVideoReplacementFiles((current) => ({ ...current, [videoKey]: null }));
       setMessage(replacementFile ? "تم تحديث بيانات الموضوع واستبدال الفيديو وصورته." : "تم حفظ بيانات الفيديو دون تغيير ملف MP4.");
       await refreshVideos();
     } catch (error) {
-      if (replacementPath) await supabase.storage.from("sign-videos").remove([replacementPath]);
-      if (replacementThumbnailPath) await supabase.storage.from("site-media").remove([replacementThumbnailPath]);
+      if (!metadataSaved && replacementPath) await supabase.storage.from("sign-videos").remove([replacementPath]);
+      if (!metadataSaved && replacementThumbnailPath) await supabase.storage.from("site-media").remove([replacementThumbnailPath]);
       console.error("Sign video update failed", error);
       setMessage("تعذر تحديث الفيديو أو بياناته. لم يتم حذف النسخة السابقة.");
     } finally {
@@ -1495,6 +1501,7 @@ function AdminPage() {
                   <label className="space-y-2 text-sm font-semibold text-foreground md:col-span-2">
                     استبدال ملف الفيديو (MP4 – اختياري)
                     <input
+                      key={videoReplacementFiles[videoKey]?.name ?? "no-replacement"}
                       type="file"
                       accept="video/mp4,.mp4"
                       onChange={(event) => setVideoReplacementFiles((current) => ({ ...current, [videoKey]: event.target.files?.[0] ?? null }))}
