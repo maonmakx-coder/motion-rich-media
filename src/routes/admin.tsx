@@ -216,7 +216,8 @@ function AdminPage() {
         listAdminAuthUsers(),
       ]);
       const errors = [profilesResult, complaintsResult, lecturesResult, libraryResult, newsResult, galleryResult, scheduleFilesResult, signVideosResult, pageViewsResult].filter(x => x.error);
-      if (errors.length) throw errors[0].error;
+      const firstError = errors[0]?.error;
+      if (firstError) throw firstError;
       const profiles = profilesResult.data ?? [];
       const profileMap = new Map(profiles.map(p => [p.id, p]));
       const rows: Array<{id:string;category:string;title:string;detail:string;email:string;created_at:string;raw:Record<string,unknown>}> = [];
