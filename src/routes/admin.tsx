@@ -137,11 +137,10 @@ function AdminPage() {
   const [videoDrafts, setVideoDrafts] = useState<Record<string, { label: string; description: string; lesson: string; page: string }>>({});
   const [videoReplacementFiles, setVideoReplacementFiles] = useState<Record<string, File | null>>({});
   const [videoThumbnailFiles, setVideoThumbnailFiles] = useState<Record<string, File | null>>({});
-  const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
   const [lesson, setLesson] = useState("عام");
-  const [page, setPage] = useState("/deaf-support");
+  const page = "/deaf-support";
   const [file, setFile] = useState<File | null>(null);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [complaints, setComplaints] = useState<AdminComplaint[]>([]);
@@ -424,7 +423,7 @@ function AdminPage() {
     setBusy(true);
     setMessage("");
     const videoPath = `admin/${crypto.randomUUID()}.mp4`;
-    const videoKey = key.trim() || `deaf-support:lesson:${crypto.randomUUID()}`;
+    const videoKey = `deaf-support:lesson:${crypto.randomUUID()}`;
     let uploadedVideoPath: string | null = null;
     let uploadedThumbnailPath: string | null = null;
     try {
@@ -469,7 +468,6 @@ function AdminPage() {
       uploadedVideoPath = null;
       uploadedThumbnailPath = null;
       setMessage("تم رفع الفيديو وحفظه في التخزين الدائم ونشره في مكتبة لغة الإشارة.");
-      setKey("");
       setLabel("");
       setDescription("");
       setLesson("عام");
