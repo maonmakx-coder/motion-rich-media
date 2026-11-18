@@ -297,6 +297,18 @@ describe("student login page", () => {
     expect(screen.getByText("دخول بالبريد الإلكتروني").closest("button")).toBeEnabled();
   });
 
+  it("keeps real OAuth buttons available when the provider-settings endpoint is unreachable", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network unavailable")));
+    await renderPage();
+    expect(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Google" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" }));
+    await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "azure" }),
+    ));
+    expect(screen.getByText(/تعذر قراءة حالة تسجيل الدخول عبر Google وMicrosoft/)).toBeInTheDocument();
+  });
+
   it("shows only the provider that is enabled", async () => {
     mockProviders({ google: true, azure: false });
     await renderPage();
