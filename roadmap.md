@@ -1,6 +1,6 @@
 # Roadmap — تطوير شامل (طلب 16 نوفمبر)
 
-- [ ] Google Search Console: verify published site and submit its sitemap.
+- [x] Google Search Console: published site verified with owner access; 14-page sitemap submitted and pending Google processing.
 
 - [ ] قاعدة البيانات + التخزين + الصلاحيات (أدمن / طالب)
 - [ ] دخول الأدمن بالرقم السري (من الخادم، مع حد للمحاولات)
