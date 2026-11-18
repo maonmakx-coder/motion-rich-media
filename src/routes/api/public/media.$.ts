@@ -4,6 +4,7 @@ import { PUBLIC_BUCKETS } from "@/lib/media";
 // Streams files from the private site buckets (videos, images, documents) with
 // range support so videos can seek. Complaint attachments are never served here.
 export const Route = createFileRoute("/api/public/media/$")({
+  staticData: { sitemap: false },
   server: {
     handlers: {
       GET: async ({ request, params }) => {

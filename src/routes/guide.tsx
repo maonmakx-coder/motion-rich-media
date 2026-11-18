@@ -11,6 +11,7 @@ import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { faqs, years } from "@/lib/site-data";
 
 export const Route = createFileRoute("/guide")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "دليل الطالب الجديد | كلية التربية النوعية – جامعة الإسكندرية" },

@@ -125,6 +125,7 @@ type AdminLibraryItem = {
 
 
 export const Route = createFileRoute("/admin")({
+  staticData: { sitemap: "exclude-subtree" },
   head: () => ({ meta: [{ title: "إدارة الموقع | كلية التربية النوعية – جامعة الإسكندرية" }] }),
   component: AdminPage,
 });

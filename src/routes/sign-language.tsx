@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 type Item = { id:string; title:string; description:string; category:string; lesson:string; media_type:string; media_path:string|null; media_name:string|null; sort_order:number; published:boolean };
 const empty = { title:"", description:"", category:"عام", lesson:"", media_type:"image", published:true };
-export const Route = createFileRoute("/sign-language")({ component: SignLanguagePage, head:()=>({meta:[{title:"لغة الإشارة | كلية التربية النوعية"}]}) });
+export const Route = createFileRoute("/sign-language")({ staticData: { sitemap: true }, component: SignLanguagePage, head:()=>({meta:[{title:"لغة الإشارة | كلية التربية النوعية"}]}) });
 
 function SignLanguagePage() {
   const [items,setItems]=useState<Item[]>([]);

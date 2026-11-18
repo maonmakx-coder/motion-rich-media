@@ -79,12 +79,14 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  staticData: { sitemap: false },
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
+      { name: "google-site-verification", content: "Ztv7Vc8VW0k0YfFoAacSELXT78af5b5_sDoYJWAa67I" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "كلية التربية النوعية – جامعة الإسكندرية" },
       { name: "description", content: "البوابة الإلكترونية لكلية التربية النوعية بجامعة الإسكندرية: الأقسام، الجداول، المكتبة، ودعم الطلاب الصم وضعاف السمع." },

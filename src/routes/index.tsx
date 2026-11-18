@@ -26,6 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
 
 export const Route = createFileRoute("/")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "كلية التربية النوعية – جامعة الإسكندرية | البوابة الإلكترونية" },

@@ -30,6 +30,7 @@ function formatTime(value: string) {
 }
 
 export const Route = createFileRoute("/schedules")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "الجدول الدراسي التفاعلي | كلية التربية النوعية – جامعة الإسكندرية" },

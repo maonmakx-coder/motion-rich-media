@@ -8,6 +8,7 @@ import { DeptCard } from "@/components/site/DeptCard";
 import { departments } from "@/lib/site-data";
 
 export const Route = createFileRoute("/departments/$slug")({
+  staticData: { sitemap: true },
   loader: ({ params }) => {
     const dept = departments.find((d) => d.slug === params.slug);
     if (!dept) throw notFound();

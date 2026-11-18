@@ -27,6 +27,7 @@ type NewsItem = {
 const fallbackImages = [newImg, artImg, techImg, eduImg, musicImg];
 
 export const Route = createFileRoute("/news")({
+  staticData: { sitemap: true },
   validateSearch: (search: Record<string, unknown>) => ({
     newsId: typeof search["newsId"] === "string" ? search["newsId"] : undefined,
   }),

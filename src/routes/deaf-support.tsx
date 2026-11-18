@@ -19,6 +19,7 @@ import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { LiveTranscriber } from "@/components/site/LiveTranscriber";
 
 export const Route = createFileRoute("/deaf-support")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "دعم الطلاب الصم وضعاف السمع | كلية التربية النوعية – جامعة الإسكندرية" },

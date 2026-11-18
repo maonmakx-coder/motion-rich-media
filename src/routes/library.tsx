@@ -33,6 +33,7 @@ type LibraryDisplayItem = {
 };
 
 export const Route = createFileRoute("/library")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "المكتبة التعليمية | كلية التربية النوعية – جامعة الإسكندرية" },

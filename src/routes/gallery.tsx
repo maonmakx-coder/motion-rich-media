@@ -7,6 +7,7 @@ import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 type GalleryImage = { id: string; image_path: string; caption: string; category: string; sort_order: number };
 
 export const Route = createFileRoute("/gallery")({
+  staticData: { sitemap: true },
   head: () => ({ meta: [{ title: "معرض صور الكلية | كلية التربية النوعية – جامعة الإسكندرية" }] }),
   component: GalleryPage,
 });

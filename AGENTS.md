@@ -32,3 +32,6 @@ use the editor.
 ## Security access rules
 - Allow visitor inserts into `page_views` only for known college paths and grant insertion of `path` alone, so callers cannot forge visit timestamps or identifiers.
 - Gate public `schedule_files` reads on `published`; retain the existing site-admin check for unpublished files, so draft metadata is not exposed.
+
+## Sitemap
+- Derive static sitemap URLs from required route-level discovery decisions and department URLs from the same local collection as the pages; exclude account/admin subtrees and omit lastmod without page-specific timestamps.

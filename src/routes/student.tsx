@@ -30,6 +30,7 @@ type StudentProfile = {
 };
 
 export const Route = createFileRoute("/student")({
+  staticData: { sitemap: "exclude-subtree" },
   head: () => ({
     meta: [{ title: "حساب الطالب والشكاوى | كلية التربية النوعية – جامعة الإسكندرية" }],
   }),

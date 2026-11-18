@@ -6,6 +6,7 @@ import { Stagger, StaggerItem } from "@/components/site/Reveal";
 import { departments } from "@/lib/site-data";
 
 export const Route = createFileRoute("/departments/")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "الأقسام العلمية | كلية التربية النوعية – جامعة الإسكندرية" },
