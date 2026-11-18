@@ -15,6 +15,7 @@ import {
   type OAuthProvider,
 } from "@/lib/student-auth";
 import { verifyStudentSignIn, type StudentSignInCheck } from "@/lib/student-auth.functions";
+import { hasMessageDraft, takeMessageDraft } from "@/lib/message-draft";
 
 type Complaint = {
   id: string;
@@ -100,6 +101,11 @@ function StudentPage() {
   const [kind, setKind] = useState<"complaint" | "suggestion">("complaint");
   const [subject, setSubject] = useState("");
   const [details, setDetails] = useState("");
+  // Text dictated with the speech-to-text tool, waiting to be sent to the administration.
+  const [draftWaiting, setDraftWaiting] = useState(false);
+  const [draftApplied, setDraftApplied] = useState(false);
+  const messageFormRef = useRef<HTMLFormElement>(null);
+  const subjectInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [items, setItems] = useState<Complaint[]>([]);
   const [busy, setBusy] = useState(false);
@@ -216,6 +222,12 @@ function StudentPage() {
       setProviderName(typeof user.app_metadata?.provider === "string" ? user.app_metadata.provider : "email");
       setSessionExpiresAt(session.expires_at ?? null);
       setPassword("");
+      const draft = takeMessageDraft();
+      if (draft) {
+        setDetails((current) => (current.trim() ? `${current.trim()}\n${draft}` : draft).slice(0, 5000));
+        setDraftWaiting(false);
+        setDraftApplied(true);
+      }
       try {
         await loadComplaints();
       } catch (complaintsError) {
@@ -231,6 +243,20 @@ function StudentPage() {
       pendingUserRef.current = null;
     }
   }
+
+  useEffect(() => {
+    setDraftWaiting(hasMessageDraft());
+  }, []);
+
+  // Show the student where the dictated text went.
+  useEffect(() => {
+    if (!draftApplied || !userId) return;
+    setMessage("تم نقل النص الذي سجلته بالصوت إلى خانة «التفاصيل». اكتب عنوانًا للرسالة ثم اضغط «إرسال إلى الإدارة».");
+    const form = messageFormRef.current;
+    if (form && typeof form.scrollIntoView === "function") form.scrollIntoView({ behavior: "smooth", block: "center" });
+    subjectInputRef.current?.focus({ preventScroll: true });
+    setDraftApplied(false);
+  }, [draftApplied, userId]);
 
   useEffect(() => {
     let live = true;
@@ -473,6 +499,11 @@ function StudentPage() {
             <h2 className="text-xl font-bold text-foreground">تسجيل الدخول إلى حساب الطالب</h2>
             <p className="text-sm leading-6 text-muted-foreground">استخدم حساب Google أو Microsoft أو البريد الإلكتروني المسجل في ملفك لدى الكلية.</p>
           </div>
+          {draftWaiting && (
+            <p className="rounded-xl border border-gold/50 bg-gold/10 p-3 text-sm text-foreground">
+              لديك نص مسجَّل بالصوت جاهز للإرسال. سجّل الدخول وسيظهر في نموذج رسالتك إلى إدارة الكلية.
+            </p>
+          )}
           {message && <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
 
           <div className="grid gap-3">
@@ -586,7 +617,7 @@ function StudentPage() {
             <button disabled={busy} className="self-end rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">حفظ بيانات الطالب</button>
           </form>
 
-          <form onSubmit={submitComplaint} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
+          <form ref={messageFormRef} onSubmit={submitComplaint} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
             <h2 className="text-xl font-bold text-foreground">إرسال شكوى أو اقتراح</h2>
             <label className="space-y-2 text-sm text-foreground">نوع الرسالة
               <select value={kind} onChange={(event) => setKind(event.target.value as "complaint" | "suggestion")} className="h-11 w-full rounded-lg border border-input bg-background px-3">
@@ -594,7 +625,7 @@ function StudentPage() {
               </select>
             </label>
             <label className="space-y-2 text-sm text-foreground">عنوان الرسالة
-              <input value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              <input ref={subjectInputRef} value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
             </label>
             <label className="space-y-2 text-sm text-foreground">التفاصيل
               <textarea value={details} onChange={(event) => setDetails(event.target.value)} maxLength={5000} rows={5} required className="w-full rounded-lg border border-input bg-background p-3" />

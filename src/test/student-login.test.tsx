@@ -296,4 +296,16 @@ describe("student login page", () => {
     );
     expect(authRedirectErrorMessage("provider 'microsoft' is not supported")).toMatch(/Microsoft غير متاح حاليًا/);
   });
+
+  it("puts text dictated with speech-to-text into the message form after login", async () => {
+    window.sessionStorage.setItem("edusp:message-draft", JSON.stringify({ text: "عايز أسأل عن مواعيد الامتحانات", savedAt: Date.now() }));
+    await renderPage();
+    expect(screen.getByText(/لديك نص مسجَّل بالصوت جاهز للإرسال/)).toBeInTheDocument();
+
+    await act(async () => state.listener?.("SIGNED_IN", session()));
+    await screen.findByText(SIGNED_IN_TEXT);
+    expect(screen.getByLabelText("التفاصيل")).toHaveValue("عايز أسأل عن مواعيد الامتحانات");
+    expect(window.sessionStorage.getItem("edusp:message-draft")).toBeNull();
+    expect(await screen.findByText(/تم نقل النص الذي سجلته بالصوت/)).toBeInTheDocument();
+  });
 });
