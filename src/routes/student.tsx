@@ -331,7 +331,7 @@ function StudentPage() {
     try {
       const normalizedEmail = email.trim().toLowerCase();
       if (register) {
-        if (normalizedEmail.toLowerCase() === "admin@edusp-portal.app") {
+        if (normalizedEmail === "admin@edusp-portal.app") {
           setMessage("هذا البريد مخصص لإدارة الموقع ولا يمكن استخدامه لحساب طالب.");
           return;
         }
