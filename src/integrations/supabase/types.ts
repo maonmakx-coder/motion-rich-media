@@ -232,6 +232,7 @@ export type Database = {
           id: string
           kind: string
           notes: string
+          published: boolean
           updated_at: string
           year_index: number
         }
@@ -242,6 +243,7 @@ export type Database = {
           id?: string
           kind: string
           notes?: string
+          published?: boolean
           updated_at?: string
           year_index: number
         }
@@ -252,6 +254,7 @@ export type Database = {
           id?: string
           kind?: string
           notes?: string
+          published?: boolean
           updated_at?: string
           year_index?: number
         }
