@@ -7,12 +7,8 @@ import { departments, years } from "@/lib/site-data";
 import {
   authRedirectErrorMessage,
   emailAuthErrorMessage,
-  getAuthProviderSettings,
-  oauthAuthErrorMessage,
   readAuthRedirectError,
   readHashSessionTokens,
-  type AuthProviderSettings,
-  type OAuthProvider,
 } from "@/lib/student-auth";
 import { verifyStudentSignIn, type StudentSignInCheck } from "@/lib/student-auth.functions";
 import { hasMessageDraft, takeMessageDraft } from "@/lib/message-draft";
@@ -62,32 +58,6 @@ function metadataString(user: AuthUser, key: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-/** Official Google "G" mark. */
-function GoogleMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0">
-      <path fill="#4285F4" d="M23.49 12.27c0-.8-.07-1.57-.21-2.32H12v4.39h6.44a5.5 5.5 0 0 1-2.39 3.61v2.94h3.88c2.27-2.09 3.56-5.17 3.56-8.62z" />
-      <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.88-2.94c-1.07.72-2.44 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.95H1.27v3.03A12 12 0 0 0 12 24z" />
-      <path fill="#FBBC05" d="M5.27 13.2a7.2 7.2 0 0 1 0-4.4V5.77H1.27a12 12 0 0 0 0 10.46z" />
-      <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.6 4.59 1.82l3.44-3.44C17.94 1.17 15.22 0 12 0A12 12 0 0 0 1.27 5.77l4 3.03C6.22 5.96 8.87 4.76 12 4.76z" />
-    </svg>
-  );
-}
-
-/** Official Microsoft four-square logo. */
-function MicrosoftMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0">
-      <path fill="#F25022" d="M1 1h10.4v10.4H1z" />
-      <path fill="#7FBA00" d="M12.6 1H23v10.4H12.6z" />
-      <path fill="#00A4EF" d="M1 12.6h10.4V23H1z" />
-      <path fill="#FFB900" d="M12.6 12.6H23V23H12.6z" />
-    </svg>
-  );
-}
-
-const PROVIDER_LABEL: Record<OAuthProvider, string> = { google: "Google", azure: "Microsoft" };
-
 function StudentPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState("");
@@ -110,9 +80,6 @@ function StudentPage() {
   const [items, setItems] = useState<Complaint[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  // Which sign-in providers are enabled in Supabase Auth (null while checking).
-  const [providers, setProviders] = useState<AuthProviderSettings | null>(null);
-  const [providerName, setProviderName] = useState("email");
   const verifiedUserRef = useRef<string | null>(null);
   const pendingUserRef = useRef<string | null>(null);
 
@@ -219,7 +186,6 @@ function StudentPage() {
       verifiedUserRef.current = user.id;
       setUserId(user.id);
       setUserEmail(user.email ?? "");
-      setProviderName(typeof user.app_metadata?.provider === "string" ? user.app_metadata.provider : "email");
       setSessionExpiresAt(session.expires_at ?? null);
       setPassword("");
       const draft = takeMessageDraft();
@@ -280,17 +246,8 @@ function StudentPage() {
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
-    getAuthProviderSettings({ refresh: true })
-      .then((settings) => {
-        if (live) setProviders(settings);
-      })
-      .catch((error) => {
-        // Unknown status: keep the buttons usable; the click checks again.
-        console.error("Could not read enabled sign-in providers", error);
-      });
-
     // onAuthStateChange emits INITIAL_SESSION right away (including a session
-    // returned from Google, Microsoft or an email confirmation link), so it is
+    // returned from an email confirmation link), so it is
     // the single place the page reacts to sign-in and sign-out.
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       // Defer: Supabase calls must not run inside this callback.
@@ -355,42 +312,6 @@ function StudentPage() {
       console.error("Student email authentication failed", error);
       setMessage(emailAuthErrorMessage(error, register));
     } finally {
-      setBusy(false);
-    }
-  }
-
-  /**
-   * Real Google / Microsoft sign-in through Supabase Auth. Supabase opens the
-   * provider's own page (Google account chooser, Microsoft login), then returns
-   * to /student, where the server-side check confirms the verified email and
-   * blocks duplicate accounts before the student area opens. A Google or
-   * Microsoft login with an email already registered in the college is linked
-   * by Supabase to that same student account.
-   */
-  async function signInWithProvider(provider: OAuthProvider) {
-    setBusy(true);
-    setMessage("");
-    try {
-      const settings = await getAuthProviderSettings({ refresh: true }).catch(() => null);
-      if (settings) setProviders(settings);
-      if (settings && !settings[provider]) {
-        setMessage(`تسجيل الدخول باستخدام ${PROVIDER_LABEL[provider]} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`);
-        setBusy(false);
-        return;
-      }
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: {
-          redirectTo: `${window.location.origin}/student`,
-          scopes: "openid email profile",
-          queryParams: { prompt: "select_account" },
-        },
-      });
-      if (error) throw error;
-      // The browser is now on Google's / Microsoft's sign-in page.
-    } catch (error) {
-      console.error(`Student ${provider} sign-in failed`, error);
-      setMessage(oauthAuthErrorMessage(error, provider));
       setBusy(false);
     }
   }
@@ -497,7 +418,7 @@ function StudentPage() {
         <div className="mx-auto mt-8 w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
           <div className="space-y-2 text-center">
             <h2 className="text-xl font-bold text-foreground">تسجيل الدخول إلى حساب الطالب</h2>
-            <p className="text-sm leading-6 text-muted-foreground">استخدم حساب Google أو Microsoft أو البريد الإلكتروني المسجل في ملفك لدى الكلية.</p>
+            <p className="text-sm leading-6 text-muted-foreground">استخدم البريد الإلكتروني المسجل في ملفك لدى الكلية وكلمة المرور.</p>
           </div>
           {draftWaiting && (
             <p className="rounded-xl border border-gold/50 bg-gold/10 p-3 text-sm text-foreground">
@@ -505,31 +426,6 @@ function StudentPage() {
             </p>
           )}
           {message && <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
-
-          <div className="grid gap-3">
-            {(["google", "azure"] as const).map((provider) => {
-              const unavailable = providers !== null && !providers[provider];
-              return (
-                <button
-                  key={provider}
-                  type="button"
-                  disabled={busy || unavailable}
-                  onClick={() => void signInWithProvider(provider)}
-                  className="flex min-h-12 w-full flex-wrap items-center justify-center gap-x-3 gap-y-0.5 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
-                  <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
-                  {unavailable && <span className="w-full text-center text-xs font-normal text-muted-foreground">غير متاح حاليًا</span>}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            أو باستخدام البريد الإلكتروني
-            <span className="h-px flex-1 bg-border" />
-          </div>
 
           <form onSubmit={authenticate} className="space-y-4">
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted p-1">
@@ -582,7 +478,7 @@ function StudentPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-5">
             <div>
               <p className="font-semibold text-success">أنت مسجل الدخول. تظهر هنا رسائلك أنت فقط.</p>
-              <p className="mt-1 text-sm text-muted-foreground">{userEmail} · {providerName === "azure" ? "Microsoft" : providerName === "google" ? "Google" : "البريد الإلكتروني"}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{userEmail}</p>
               {sessionExpiresAt && <p className="mt-1 text-xs text-muted-foreground">انتهاء الجلسة: {new Date(sessionExpiresAt * 1000).toLocaleString("ar-EG")}</p>}
             </div>
             <div className="flex flex-wrap gap-2">

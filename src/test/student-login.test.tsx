@@ -13,7 +13,6 @@ const state = vi.hoisted(() => ({
 const auth = vi.hoisted(() => ({
   onAuthStateChange: vi.fn(),
   signInWithPassword: vi.fn(),
-  signInWithOAuth: vi.fn(),
   signUp: vi.fn(),
   signOut: vi.fn(),
   setSession: vi.fn(),
@@ -94,23 +93,7 @@ beforeEach(() => {
   verifyStudentSignIn.mockResolvedValue({ ok: true });
 });
 
-function mockProviders(external: Record<string, boolean>) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => ({ ok: true, json: async () => ({ external: { email: true, ...external }, disable_signup: false }) })),
-  );
-}
-
-beforeEach(() => {
-  vi.stubEnv("VITE_SUPABASE_URL", "https://project.supabase.co");
-  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "public-key");
-  auth.signInWithOAuth.mockResolvedValue({ data: {}, error: null });
-  mockProviders({ google: true, azure: true });
-});
-
 afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
   vi.clearAllMocks();
   window.history.replaceState({}, "", "/");
 });
@@ -135,18 +118,15 @@ describe("student auth helpers", () => {
 });
 
 describe("student login page", () => {
-  it("offers Google, Microsoft and email login plus account creation", async () => {
+  it("shows only email login and account creation, with no Google or Microsoft", async () => {
     await renderPage();
-    expect(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Google" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" })).toBeEnabled();
     expect(screen.getByText("دخول بالبريد الإلكتروني")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "إنشاء حساب جديد" })).toHaveLength(1);
     expect(screen.getByLabelText("البريد الإلكتروني")).toBeInTheDocument();
     expect(screen.getByLabelText("كلمة المرور")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "شرح الأيقونة: تسجيل الدخول بالبريد الإلكتروني" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "شرح الأيقونة: إنشاء حساب طالب جديد" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Google|Microsoft|OAuth|غير متاح/);
+    expect(screen.getByText("استخدم البريد الإلكتروني المسجل في ملفك لدى الكلية وكلمة المرور.")).toBeInTheDocument();
   });
-
   it("logs in with email and password and opens the student area", async () => {
     await renderPage();
     fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: " student@example.com " } });
@@ -155,7 +135,7 @@ describe("student login page", () => {
     fireEvent.click(screen.getByText("دخول بالبريد الإلكتروني"));
     await screen.findByText(SIGNED_IN_TEXT);
     expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: "student@example.com", password: "abc123" });
-    expect(screen.getByText("student@example.com · البريد الإلكتروني")).toBeInTheDocument();
+    expect(screen.getByText("student@example.com")).toBeInTheDocument();
   });
 
   it("shows a clear message for a wrong password", async () => {
@@ -237,64 +217,13 @@ describe("student login page", () => {
     expect(window.location.hash).toBe("");
   });
 
-  it("starts real Google sign-in through Supabase with the account chooser", async () => {
-    await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Google" }));
-    await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalled());
-    expect(auth.signInWithOAuth).toHaveBeenCalledWith({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/student`,
-        scopes: "openid email profile",
-        queryParams: { prompt: "select_account" },
-      },
-    });
-  });
-
-  it("starts real Microsoft sign-in through Supabase (azure provider)", async () => {
-    await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" }));
-    await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalled());
-    expect(auth.signInWithOAuth).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: "azure", options: expect.objectContaining({ redirectTo: `${window.location.origin}/student` }) }),
-    );
-  });
-
-  it("does not send students to a broken page when a provider is not enabled", async () => {
-    mockProviders({ google: false, azure: false });
-    await renderPage();
-    const google = screen.getByRole("button", { name: /تسجيل الدخول باستخدام Google/ });
-    expect(google).toBeDisabled();
-    expect(screen.getAllByText("غير متاح حاليًا")).toHaveLength(2);
-    expect(auth.signInWithOAuth).not.toHaveBeenCalled();
-    // Email login keeps working.
-    expect(screen.getByText("دخول بالبريد الإلكتروني").closest("button")).toBeEnabled();
-  });
-
-  it("opens the existing student account after Google returns and shows the method", async () => {
-    await renderPage();
-    const googleSession = session();
-    googleSession.user.app_metadata.provider = "google";
-    await act(async () => state.listener?.("SIGNED_IN", googleSession));
-    await screen.findByText(SIGNED_IN_TEXT);
-    expect(screen.getByText("student@example.com · Google")).toBeInTheDocument();
-    expect(verifyStudentSignIn).toHaveBeenCalled();
-  });
-
-  it("refuses a Google login that would duplicate an existing student account", async () => {
+  it("refuses a session that would duplicate an existing student account", async () => {
     verifyStudentSignIn.mockResolvedValue({ ok: false, reason: "duplicate" });
     await renderPage();
     await act(async () => state.listener?.("SIGNED_IN", session()));
     await screen.findByText(/هذا البريد مسجل بالفعل بحساب طالب/);
     expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(screen.queryByText(SIGNED_IN_TEXT)).not.toBeInTheDocument();
-  });
-
-  it("explains a disabled provider returned in the URL without technical details", () => {
-    expect(authRedirectErrorMessage("Unsupported provider: provider is not enabled")).toBe(
-      "تسجيل الدخول باستخدام Google غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.",
-    );
-    expect(authRedirectErrorMessage("provider 'microsoft' is not supported")).toMatch(/Microsoft غير متاح حاليًا/);
   });
 
   it("puts text dictated with speech-to-text into the message form after login", async () => {
