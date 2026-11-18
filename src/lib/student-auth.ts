@@ -1,3 +1,5 @@
+import { supabase } from "@/integrations/supabase/client";
+
 // Helpers for the student login page (/student): email/password plus
 // Google and Microsoft through Supabase Auth.
 //
@@ -102,11 +104,6 @@ export const NO_AUTH_PROVIDERS: AuthProviderSettings = {
 
 let cachedSettings: Promise<AuthProviderSettings> | null = null;
 
-function readEnv(name: "VITE_SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_KEY") {
-  const value = (import.meta.env as Record<string, string | undefined>)[name];
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
 export function parseAuthSettings(payload: unknown): AuthProviderSettings {
   if (typeof payload !== "object" || payload === null) return NO_AUTH_PROVIDERS;
   const record = payload as Record<string, unknown>;
@@ -124,8 +121,10 @@ export function parseAuthSettings(payload: unknown): AuthProviderSettings {
 }
 
 async function fetchAuthSettings(): Promise<AuthProviderSettings> {
-  const url = readEnv("VITE_SUPABASE_URL");
-  const key = readEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
+  // Use the same project URL and publishable key as the actual Auth client.
+  // This avoids provider detection drifting from the generated client config.
+  const url = supabase.supabaseUrl;
+  const key = supabase.supabaseKey;
   if (!url || !key) return NO_AUTH_PROVIDERS;
   const response = await fetch(`${url.replace(/\/+$/, "")}/auth/v1/settings`, {
     headers: { apikey: key },
