@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Security access rules
+- Allow visitor inserts into `page_views` only for known college paths and grant insertion of `path` alone, so callers cannot forge visit timestamps or identifiers.
+- Gate public `schedule_files` reads on `published`; retain the existing site-admin check for unpublished files, so draft metadata is not exposed.
