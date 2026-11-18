@@ -41,7 +41,7 @@ vi.mock("@/integrations/supabase/client", () => {
       insert: async () => ({ error: null }),
     };
   };
-  return { supabase: { auth, from, supabaseUrl: "https://project.supabase.co", supabaseKey: "public-key" } };
+  return { supabase: { auth, from } };
 });
 
 import { Route } from "@/routes/student";
@@ -104,6 +104,8 @@ function mockProviders(external: Record<string, boolean>) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("VITE_SUPABASE_URL", "https://project.supabase.co");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "public-key");
   auth.signInWithOAuth.mockResolvedValue({ data: {}, error: null });
   mockProviders({ google: true, azure: true });
 });
@@ -116,7 +118,7 @@ afterEach(() => {
 });
 
 describe("student auth helpers", () => {
-  it("loads provider status from the same configured Supabase project", async () => {
+  it("loads provider status using the public Supabase build settings injected by Lovable", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       json: async () => ({ external: { email: true, google: true, azure: false }, disable_signup: false }),
