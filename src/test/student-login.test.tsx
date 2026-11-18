@@ -260,15 +260,24 @@ describe("student login page", () => {
     );
   });
 
-  it("does not send students to a broken page when a provider is not enabled", async () => {
+  it("hides Google and Microsoft until they are enabled, so no broken button is shown", async () => {
     mockProviders({ google: false, azure: false });
     await renderPage();
-    const google = screen.getByRole("button", { name: /تسجيل الدخول باستخدام Google/ });
-    expect(google).toBeDisabled();
-    expect(screen.getAllByText("غير متاح حاليًا")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /Google/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Microsoft/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("غير متاح حاليًا")).not.toBeInTheDocument();
+    expect(screen.queryByText("أو باستخدام البريد الإلكتروني")).not.toBeInTheDocument();
+    expect(screen.getByText("استخدم البريد الإلكتروني المسجل في ملفك لدى الكلية وكلمة المرور.")).toBeInTheDocument();
     expect(auth.signInWithOAuth).not.toHaveBeenCalled();
     // Email login keeps working.
     expect(screen.getByText("دخول بالبريد الإلكتروني").closest("button")).toBeEnabled();
+  });
+
+  it("shows only the provider that is enabled", async () => {
+    mockProviders({ google: true, azure: false });
+    await renderPage();
+    expect(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Google" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Microsoft/ })).not.toBeInTheDocument();
   });
 
   it("opens the existing student account after Google returns and shows the method", async () => {

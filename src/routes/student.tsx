@@ -113,6 +113,7 @@ function StudentPage() {
   // Which sign-in providers are enabled in Supabase Auth (null while checking).
   const [providers, setProviders] = useState<AuthProviderSettings | null>(null);
   const [providerName, setProviderName] = useState("email");
+  const enabledProviders = (["google", "azure"] as const).filter((provider) => providers?.[provider] === true);
   const verifiedUserRef = useRef<string | null>(null);
   const pendingUserRef = useRef<string | null>(null);
 
@@ -497,7 +498,11 @@ function StudentPage() {
         <div className="mx-auto mt-8 w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
           <div className="space-y-2 text-center">
             <h2 className="text-xl font-bold text-foreground">تسجيل الدخول إلى حساب الطالب</h2>
-            <p className="text-sm leading-6 text-muted-foreground">استخدم حساب Google أو Microsoft أو البريد الإلكتروني المسجل في ملفك لدى الكلية.</p>
+            <p className="text-sm leading-6 text-muted-foreground">
+              {enabledProviders.length > 0
+                ? `استخدم حساب ${enabledProviders.map((provider) => PROVIDER_LABEL[provider]).join(" أو ")} أو البريد الإلكتروني المسجل في ملفك لدى الكلية.`
+                : "استخدم البريد الإلكتروني المسجل في ملفك لدى الكلية وكلمة المرور."}
+            </p>
           </div>
           {draftWaiting && (
             <p className="rounded-xl border border-gold/50 bg-gold/10 p-3 text-sm text-foreground">
@@ -506,30 +511,31 @@ function StudentPage() {
           )}
           {message && <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
 
-          <div className="grid gap-3">
-            {(["google", "azure"] as const).map((provider) => {
-              const unavailable = providers !== null && !providers[provider];
-              return (
-                <button
-                  key={provider}
-                  type="button"
-                  disabled={busy || unavailable}
-                  onClick={() => void signInWithProvider(provider)}
-                  className="flex min-h-12 w-full flex-wrap items-center justify-center gap-x-3 gap-y-0.5 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
-                  <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
-                  {unavailable && <span className="w-full text-center text-xs font-normal text-muted-foreground">غير متاح حاليًا</span>}
-                </button>
-              );
-            })}
-          </div>
+          {/* Google / Microsoft appear only once they are enabled in Supabase Auth, so students never see a button that cannot work. */}
+          {enabledProviders.length > 0 && (
+            <>
+              <div className="grid gap-3">
+                {enabledProviders.map((provider) => (
+                  <button
+                    key={provider}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void signInWithProvider(provider)}
+                    className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
+                    <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
+                  </button>
+                ))}
+              </div>
 
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            أو باستخدام البريد الإلكتروني
-            <span className="h-px flex-1 bg-border" />
-          </div>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                أو باستخدام البريد الإلكتروني
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            </>
+          )}
 
           <form onSubmit={authenticate} className="space-y-4">
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted p-1">
