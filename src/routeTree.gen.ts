@@ -18,6 +18,7 @@ import { Route as LibraryRouteImport } from './routes/library'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as SchedulesRouteImport } from './routes/schedules'
 import { Route as SignLanguageRouteImport } from './routes/sign-language'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as DepartmentsIndexRouteImport } from './routes/departments.index'
 import { Route as DepartmentsSlugRouteImport } from './routes/departments.$slug'
@@ -68,6 +69,11 @@ const SignLanguageRoute = SignLanguageRouteImport.update({
   path: '/sign-language',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StudentRoute = StudentRouteImport.update({
   id: '/student',
   path: '/student',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/news': typeof NewsRoute
   '/schedules': typeof SchedulesRoute
   '/sign-language': typeof SignLanguageRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/student': typeof StudentRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
@@ -114,6 +121,7 @@ export interface FileRoutesByTo {
   '/news': typeof NewsRoute
   '/schedules': typeof SchedulesRoute
   '/sign-language': typeof SignLanguageRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/student': typeof StudentRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments': typeof DepartmentsIndexRoute
@@ -130,6 +138,7 @@ export interface FileRoutesById {
   '/news': typeof NewsRoute
   '/schedules': typeof SchedulesRoute
   '/sign-language': typeof SignLanguageRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/student': typeof StudentRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
@@ -147,6 +156,7 @@ export interface FileRouteTypes {
     | '/news'
     | '/schedules'
     | '/sign-language'
+    | '/sitemap.xml'
     | '/student'
     | '/departments/$slug'
     | '/departments/'
@@ -162,6 +172,7 @@ export interface FileRouteTypes {
     | '/news'
     | '/schedules'
     | '/sign-language'
+    | '/sitemap.xml'
     | '/student'
     | '/departments/$slug'
     | '/departments'
@@ -177,6 +188,7 @@ export interface FileRouteTypes {
     | '/news'
     | '/schedules'
     | '/sign-language'
+    | '/sitemap.xml'
     | '/student'
     | '/departments/$slug'
     | '/departments/'
@@ -193,6 +205,7 @@ export interface RootRouteChildren {
   NewsRoute: typeof NewsRoute
   SchedulesRoute: typeof SchedulesRoute
   SignLanguageRoute: typeof SignLanguageRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StudentRoute: typeof StudentRoute
   DepartmentsSlugRoute: typeof DepartmentsSlugRoute
   DepartmentsIndexRoute: typeof DepartmentsIndexRoute
@@ -264,6 +277,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignLanguageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/student': {
       id: '/student'
       path: '/student'
@@ -305,6 +325,7 @@ const rootRouteChildren: RootRouteChildren = {
   NewsRoute: NewsRoute,
   SchedulesRoute: SchedulesRoute,
   SignLanguageRoute: SignLanguageRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   StudentRoute: StudentRoute,
   DepartmentsSlugRoute: DepartmentsSlugRoute,
   DepartmentsIndexRoute: DepartmentsIndexRoute,
