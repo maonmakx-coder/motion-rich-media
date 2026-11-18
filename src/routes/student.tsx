@@ -110,10 +110,20 @@ function StudentPage() {
   const [items, setItems] = useState<Complaint[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [canResendConfirmation, setCanResendConfirmation] = useState(false);
   // Which sign-in providers are enabled in Supabase Auth (null while checking).
   const [providers, setProviders] = useState<AuthProviderSettings | null>(null);
+  const [providersLoadError, setProvidersLoadError] = useState(false);
   const [providerName, setProviderName] = useState("email");
-  const enabledProviders = (["google", "azure"] as const).filter((provider) => providers?.[provider] === true);
+  const providerOptions = ["google", "azure"] as const;
+  const enabledProviders = providers
+    ? providerOptions.filter((provider) => providers[provider])
+    : providersLoadError
+      ? providerOptions
+      : [];
+  const unavailableProviders = providers
+    ? providerOptions.filter((provider) => !providers[provider])
+    : [];
   const verifiedUserRef = useRef<string | null>(null);
   const pendingUserRef = useRef<string | null>(null);
 
@@ -283,11 +293,16 @@ function StudentPage() {
 
     getAuthProviderSettings({ refresh: true })
       .then((settings) => {
-        if (live) setProviders(settings);
+        if (live) {
+          setProviders(settings);
+          setProvidersLoadError(false);
+        }
       })
       .catch((error) => {
-        // Unknown status: keep the buttons usable; the click checks again.
+        // If the public settings endpoint is temporarily unreachable, keep
+        // the real OAuth actions available; Supabase Auth remains authoritative.
         console.error("Could not read enabled sign-in providers", error);
+        if (live) setProvidersLoadError(true);
       });
 
     // onAuthStateChange emits INITIAL_SESSION right away (including a session
@@ -312,10 +327,11 @@ function StudentPage() {
     event.preventDefault();
     setBusy(true);
     setMessage("");
+    setCanResendConfirmation(false);
     try {
-      const normalizedEmail = email.trim();
+      const normalizedEmail = email.trim().toLowerCase();
       if (register) {
-        if (normalizedEmail.toLowerCase() === "admin@edusp-portal.app") {
+        if (normalizedEmail === "admin@edusp-portal.app") {
           setMessage("هذا البريد مخصص لإدارة الموقع ولا يمكن استخدامه لحساب طالب.");
           return;
         }
@@ -354,7 +370,38 @@ function StudentPage() {
       setMessage(register ? "تم إنشاء الحساب وتسجيل الدخول بنجاح." : "تم تسجيل الدخول بنجاح.");
     } catch (error) {
       console.error("Student email authentication failed", error);
+      const code =
+        typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+          ? error.code
+          : "";
+      setCanResendConfirmation(code === "email_not_confirmed" || (error instanceof Error && /email not confirmed/i.test(error.message)));
       setMessage(emailAuthErrorMessage(error, register));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendSignupConfirmation() {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setMessage("اكتب البريد الإلكتروني أولًا لإعادة إرسال رابط التأكيد.");
+      return;
+    }
+
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: normalizedEmail,
+        options: { emailRedirectTo: `${window.location.origin}/student` },
+      });
+      if (error) throw error;
+      setCanResendConfirmation(false);
+      setMessage("إذا كان البريد مسجلًا ويحتاج إلى التأكيد، فسيصلك رابط جديد. راجع صندوق الوارد والرسائل غير المرغوب فيها.");
+    } catch (error) {
+      console.error("Student confirmation email resend failed", error);
+      setMessage(emailAuthErrorMessage(error, false));
     } finally {
       setBusy(false);
     }
@@ -373,7 +420,12 @@ function StudentPage() {
     setMessage("");
     try {
       const settings = await getAuthProviderSettings({ refresh: true }).catch(() => null);
-      if (settings) setProviders(settings);
+      if (settings) {
+        setProviders(settings);
+        setProvidersLoadError(false);
+      } else {
+        setProvidersLoadError(true);
+      }
       if (settings && !settings[provider]) {
         setMessage(`تسجيل الدخول باستخدام ${PROVIDER_LABEL[provider]} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`);
         setBusy(false);
@@ -383,7 +435,8 @@ function StudentPage() {
         provider,
         options: {
           redirectTo: `${window.location.origin}/student`,
-          scopes: "openid email profile",
+          // Supabase's Azure provider requires the email scope.
+          scopes: provider === "azure" ? "email" : "openid email profile",
           queryParams: { prompt: "select_account" },
         },
       });
@@ -510,8 +563,28 @@ function StudentPage() {
             </p>
           )}
           {message && <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
+          {canResendConfirmation && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void resendSignupConfirmation()}
+              className="w-full rounded-lg border border-border px-4 py-2 text-sm font-semibold text-primary hover:bg-muted disabled:opacity-50"
+            >
+              إعادة إرسال رابط تأكيد البريد الإلكتروني
+            </button>
+          )}
+          {unavailableProviders.length > 0 && (
+            <p className="rounded-xl border border-border bg-muted p-3 text-sm text-muted-foreground">
+              تسجيل الدخول باستخدام {unavailableProviders.map((provider) => PROVIDER_LABEL[provider]).join(" و")} غير مفعّل حاليًا في Supabase Auth. استخدم البريد الإلكتروني أو اطلب من مسؤول الموقع تفعيل المزوّد.
+            </p>
+          )}
+          {providersLoadError && (
+            <p className="rounded-xl border border-border bg-muted p-3 text-sm text-muted-foreground">
+              تعذر قراءة حالة تسجيل الدخول عبر Google وMicrosoft الآن. يمكنك تجربة الأزرار؛ وسيظهر لك تنبيه واضح إذا لم يكن المزوّد مفعّلًا.
+            </p>
+          )}
 
-          {/* Google / Microsoft appear only once they are enabled in Supabase Auth, so students never see a button that cannot work. */}
+          {/* OAuth buttons call the real Supabase Auth provider flow. */}
           {enabledProviders.length > 0 && (
             <>
               <div className="grid gap-3">

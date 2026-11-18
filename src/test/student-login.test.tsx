@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authRedirectErrorMessage, readAuthRedirectError, readHashSessionTokens } from "@/lib/student-auth";
+import { authRedirectErrorMessage, getAuthProviderSettings, readAuthRedirectError, readHashSessionTokens } from "@/lib/student-auth";
 
 type Listener = (event: string, session: unknown) => void;
 
@@ -17,6 +17,7 @@ const auth = vi.hoisted(() => ({
   signUp: vi.fn(),
   signOut: vi.fn(),
   setSession: vi.fn(),
+  resend: vi.fn(),
 }));
 
 const profileUpdate = vi.hoisted(() => vi.fn());
@@ -40,7 +41,7 @@ vi.mock("@/integrations/supabase/client", () => {
       insert: async () => ({ error: null }),
     };
   };
-  return { supabase: { auth, from } };
+  return { supabase: { auth, from, supabaseUrl: "https://project.supabase.co", supabaseKey: "public-key" } };
 });
 
 import { Route } from "@/routes/student";
@@ -91,6 +92,7 @@ beforeEach(() => {
   auth.signUp.mockResolvedValue({ data: { user: { id: "new", identities: [{}] }, session: null }, error: null });
   auth.signOut.mockResolvedValue({ error: null });
   auth.setSession.mockResolvedValue({ data: {}, error: null });
+  auth.resend.mockResolvedValue({ data: {}, error: null });
   verifyStudentSignIn.mockResolvedValue({ ok: true });
 });
 
@@ -102,8 +104,6 @@ function mockProviders(external: Record<string, boolean>) {
 }
 
 beforeEach(() => {
-  vi.stubEnv("VITE_SUPABASE_URL", "https://project.supabase.co");
-  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "public-key");
   auth.signInWithOAuth.mockResolvedValue({ data: {}, error: null });
   mockProviders({ google: true, azure: true });
 });
@@ -116,6 +116,24 @@ afterEach(() => {
 });
 
 describe("student auth helpers", () => {
+  it("loads provider status from the same configured Supabase project", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ external: { email: true, google: true, azure: false }, disable_signup: false }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAuthProviderSettings({ refresh: true })).resolves.toEqual({
+      google: true,
+      azure: false,
+      email: true,
+      signupDisabled: false,
+    });
+    expect(fetchMock).toHaveBeenCalledWith("https://project.supabase.co/auth/v1/settings", {
+      headers: { apikey: "public-key" },
+    });
+  });
+
   it("reads errors from the query string or the hash", () => {
     expect(readAuthRedirectError({ search: "?error=access_denied", hash: "" })).toBe("access_denied");
     expect(readAuthRedirectError({ search: "", hash: "#error_description=Email+link+is+invalid+or+has+expired" })).toBe(
@@ -149,7 +167,7 @@ describe("student login page", () => {
 
   it("logs in with email and password and opens the student area", async () => {
     await renderPage();
-    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: " student@example.com " } });
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: " Student@Example.COM " } });
     // Older accounts may have shorter passwords; login must not block them.
     fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "abc123" } });
     fireEvent.click(screen.getByText("دخول بالبريد الإلكتروني"));
@@ -208,9 +226,28 @@ describe("student login page", () => {
     expect(screen.queryByText(SIGNED_IN_TEXT)).not.toBeInTheDocument();
   });
 
-  it("creates a new account with a confirmation link back to /student", async () => {
+  it("lets an unconfirmed student request a fresh signup confirmation link", async () => {
+    auth.signInWithPassword.mockResolvedValue({
+      data: {},
+      error: Object.assign(new Error("Email not confirmed"), { code: "email_not_confirmed" }),
+    });
     await renderPage();
-    fillAndSubmitRegistration("new@example.com");
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: " Student@Example.COM " } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "password123" } });
+    fireEvent.click(screen.getByText("دخول بالبريد الإلكتروني"));
+    await screen.findByRole("button", { name: "إعادة إرسال رابط تأكيد البريد الإلكتروني" });
+    fireEvent.click(screen.getByRole("button", { name: "إعادة إرسال رابط تأكيد البريد الإلكتروني" }));
+    await screen.findByText(/إذا كان البريد مسجلًا ويحتاج إلى التأكيد/);
+    expect(auth.resend).toHaveBeenCalledWith({
+      type: "signup",
+      email: "student@example.com",
+      options: { emailRedirectTo: `${window.location.origin}/student` },
+    });
+  });
+
+  it("creates a new account with a normalized email and a confirmation link back to /student", async () => {
+    await renderPage();
+    fillAndSubmitRegistration(" New@Example.COM ");
     await screen.findByText(/تم إنشاء الحساب. راجع بريدك الإلكتروني/);
     expect(auth.signUp).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -251,13 +288,18 @@ describe("student login page", () => {
     });
   });
 
-  it("starts real Microsoft sign-in through Supabase (azure provider)", async () => {
+  it("starts real Microsoft sign-in through Supabase with the required email scope", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" }));
     await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalled());
-    expect(auth.signInWithOAuth).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: "azure", options: expect.objectContaining({ redirectTo: `${window.location.origin}/student` }) }),
-    );
+    expect(auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider: "azure",
+      options: {
+        redirectTo: `${window.location.origin}/student`,
+        scopes: "email",
+        queryParams: { prompt: "select_account" },
+      },
+    });
   });
 
   it("hides Google and Microsoft until they are enabled, so no broken button is shown", async () => {
@@ -265,12 +307,24 @@ describe("student login page", () => {
     await renderPage();
     expect(screen.queryByRole("button", { name: /Google/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Microsoft/ })).not.toBeInTheDocument();
-    expect(screen.queryByText("غير متاح حاليًا")).not.toBeInTheDocument();
+    expect(screen.getByText(/Google وMicrosoft غير مفعّل حاليًا في Supabase Auth/)).toBeInTheDocument();
     expect(screen.queryByText("أو باستخدام البريد الإلكتروني")).not.toBeInTheDocument();
     expect(screen.getByText("استخدم البريد الإلكتروني المسجل في ملفك لدى الكلية وكلمة المرور.")).toBeInTheDocument();
     expect(auth.signInWithOAuth).not.toHaveBeenCalled();
     // Email login keeps working.
     expect(screen.getByText("دخول بالبريد الإلكتروني").closest("button")).toBeEnabled();
+  });
+
+  it("keeps real OAuth buttons available when the provider-settings endpoint is unreachable", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network unavailable")));
+    await renderPage();
+    expect(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Google" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" }));
+    await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "azure" }),
+    ));
+    expect(screen.getByText(/تعذر قراءة حالة تسجيل الدخول عبر Google وMicrosoft/)).toBeInTheDocument();
   });
 
   it("shows only the provider that is enabled", async () => {
