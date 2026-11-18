@@ -1,8 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LiveTranscriber } from "@/components/site/LiveTranscriber";
 import type { BrowserRecognition } from "@/hooks/use-live-transcription";
+import { buildSessionTranscript, cleanSpeechText, mergeTranscript } from "@/lib/transcript";
+
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+
+import { LiveTranscriber } from "@/components/site/LiveTranscriber";
 
 class FakeRecognition implements BrowserRecognition {
   static instances: FakeRecognition[] = [];
@@ -36,86 +41,157 @@ class FakeRecognition implements BrowserRecognition {
     this.running = false;
     this.onend?.();
   }
-  /** Sends results; each entry is [text, isFinal]. */
-  speak(resultIndex: number, results: Array<[string, boolean]>) {
+  /** Sends the session's full result list; each entry is [text, isFinal]. */
+  speak(results: Array<[string, boolean]>, resultIndex = 0) {
     const list = results.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal }));
     this.onresult?.({ resultIndex, results: list });
   }
 }
 
 const rec = () => FakeRecognition.instances.at(-1)!;
-const output = () => document.querySelector("[aria-live='polite']")!.textContent ?? "";
+const output = () => (document.querySelector("[aria-live='polite']")!.textContent ?? "").replace(/\s+/g, " ").trim();
+const startListening = () => fireEvent.click(screen.getByRole("button", { name: /ابدأ الاستماع/ }));
 
 beforeEach(() => {
   vi.useFakeTimers();
   FakeRecognition.instances = [];
+  window.sessionStorage.clear();
   (window as unknown as { webkitSpeechRecognition: unknown }).webkitSpeechRecognition = FakeRecognition;
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.clearAllMocks();
   delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
 });
 
+describe("transcript helpers", () => {
+  it("cleans spacing and invisible marks without changing words", () => {
+    expect(cleanSpeechText("  أهلا\u200f   بيكم  ")).toBe("أهلا بيكم");
+  });
+
+  it("collapses Android-style cumulative results into one copy", () => {
+    const results = [
+      Object.assign([{ transcript: "أهلا" }], { isFinal: true }),
+      Object.assign([{ transcript: "أهلا بيكم" }], { isFinal: true }),
+      Object.assign([{ transcript: "أهلا بيكم في الكلية" }], { isFinal: true }),
+    ];
+    expect(buildSessionTranscript(results)).toEqual({ final: "أهلا بيكم في الكلية", interim: "" });
+  });
+
+  it("drops a phrase delivered twice and a guess that repeats confirmed words", () => {
+    const results = [
+      Object.assign([{ transcript: "محاضرة اليوم" }], { isFinal: true }),
+      Object.assign([{ transcript: "محاضرة اليوم" }], { isFinal: true }),
+      Object.assign([{ transcript: "محاضرة اليوم الساعة عشرة" }], { isFinal: false }),
+    ];
+    expect(buildSessionTranscript(results)).toEqual({ final: "محاضرة اليوم", interim: "الساعة عشرة" });
+  });
+
+  it("keeps words people really repeat", () => {
+    const results = [
+      Object.assign([{ transcript: "لا" }], { isFinal: true }),
+      Object.assign([{ transcript: "لا" }], { isFinal: true }),
+    ];
+    expect(buildSessionTranscript(results).final).toBe("لا لا");
+    expect(mergeTranscript("شكرا جدا", "جدا")).toBe("شكرا جدا جدا");
+  });
+
+  it("removes overlap at a session boundary, ignoring spelling variants", () => {
+    expect(mergeTranscript("رايح الكلية بكرة", "الكليه بكره الصبح")).toBe("رايح الكلية بكرة الصبح");
+  });
+});
+
 describe("live speech-to-text", () => {
-  it("uses continuous Egyptian Arabic recognition with interim results", () => {
+  it("uses continuous Egyptian Arabic recognition with live results", () => {
     render(<LiveTranscriber />);
     expect(rec().lang).toBe("ar-EG");
     expect(rec().continuous).toBe(true);
     expect(rec().interimResults).toBe(true);
   });
 
-  it("shows words while they are spoken and keeps confirmed phrases", () => {
+  it("shows words while they are spoken, keeps confirmed phrases and never glues words", () => {
     render(<LiveTranscriber />);
-    fireEvent.click(screen.getByRole("button", { name: /ابدأ الاستماع/ }));
+    startListening();
     expect(screen.getByRole("button", { name: /إيقاف مؤقت/ })).toBeInTheDocument();
 
-    act(() => rec().speak(0, [["أهلا", false]]));
-    expect(output()).toContain("أهلا"); // appears before the phrase is final
+    act(() => rec().speak([["أهلا", false]]));
+    expect(output()).toBe("أهلا");
 
-    act(() => rec().speak(0, [["أهلا بيكم", true]]));
-    act(() => rec().speak(1, [["أهلا بيكم", true], ["في الكلية", false]]));
-    expect(output()).toContain("أهلا بيكم في الكلية");
+    act(() => rec().speak([["أهلا بيكم", true], ["في الكلية", false]]));
+    expect(output()).toBe("أهلا بيكم في الكلية");
   });
 
-  it("restarts by itself when the browser ends the session, without losing words", () => {
+  it("writes Android cumulative results only once", () => {
     render(<LiveTranscriber />);
-    fireEvent.click(screen.getByRole("button", { name: /ابدأ الاستماع/ }));
-    act(() => rec().speak(0, [["الجملة الأولى", true], ["نص لم يكتمل", false]]));
+    startListening();
+    act(() => rec().speak([["النهارده", true]]));
+    act(() => rec().speak([["النهارده", true], ["النهارده عندنا محاضرة", true]], 1));
+    act(() => rec().speak([["النهارده", true], ["النهارده عندنا محاضرة", true], ["النهارده عندنا محاضرة مهمة", true]], 2));
+    expect(output()).toBe("النهارده عندنا محاضرة مهمة");
+  });
+
+  it("restarts by itself, keeps confirmed words and adds no unconfirmed guesses", () => {
+    render(<LiveTranscriber />);
+    startListening();
+    act(() => rec().speak([["الجملة الأولى", true], ["كلمة غير مؤكدة", false]]));
 
     act(() => rec().end()); // e.g. Chrome's silence / 60 s limit
     act(() => vi.advanceTimersByTime(100));
     expect(rec().starts).toBe(2);
     expect(rec().running).toBe(true);
-    expect(output()).toContain("الجملة الأولى");
-    expect(output()).toContain("نص لم يكتمل");
+    expect(output()).toBe("الجملة الأولى");
 
-    act(() => rec().speak(0, [["الجملة الثانية", true]]));
-    expect(output()).toContain("الجملة الأولى نص لم يكتمل الجملة الثانية");
+    act(() => rec().speak([["الجملة الثانية", true]]));
+    expect(output()).toBe("الجملة الأولى الجملة الثانية");
   });
 
-  it("pauses and resumes while keeping the text", () => {
+  it("pauses (keeping the last words spoken) and resumes", () => {
     render(<LiveTranscriber />);
-    fireEvent.click(screen.getByRole("button", { name: /ابدأ الاستماع/ }));
-    act(() => rec().speak(0, [["قبل الإيقاف", true]]));
+    startListening();
+    act(() => rec().speak([["قبل", true], ["الإيقاف", false]]));
 
     fireEvent.click(screen.getByRole("button", { name: /إيقاف مؤقت/ }));
     act(() => vi.advanceTimersByTime(200));
     expect(rec().running).toBe(false);
     expect(screen.getByText("متوقف مؤقتًا")).toBeInTheDocument();
+    expect(output()).toBe("قبل الإيقاف");
 
     fireEvent.click(screen.getByRole("button", { name: /استكمال الاستماع/ }));
-    act(() => rec().speak(0, [["بعد الاستكمال", true]]));
-    expect(output()).toContain("قبل الإيقاف بعد الاستكمال");
+    act(() => rec().speak([["بعد الاستكمال", true]]));
+    expect(output()).toBe("قبل الإيقاف بعد الاستكمال");
 
     fireEvent.click(screen.getByRole("button", { name: /إيقاف مؤقت/ }));
     fireEvent.click(screen.getByRole("button", { name: /مسح/ }));
-    expect(output()).toContain("سيظهر النص هنا");
+    expect(output()).toBe("سيظهر النص هنا...");
+  });
+
+  it("stops and sends the text to the student portal message form", async () => {
+    render(<LiveTranscriber />);
+    startListening();
+    act(() => rec().speak([["عايز أسأل عن", true], ["مواعيد الامتحانات", false]]));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /إيقاف وإرسال النص/ }));
+      await Promise.resolve();
+    });
+    expect(rec().running).toBe(false);
+    expect(navigate).toHaveBeenCalledWith({ to: "/student" });
+    const draft = JSON.parse(window.sessionStorage.getItem("edusp:message-draft") ?? "{}");
+    expect(draft.text).toBe("عايز أسأل عن مواعيد الامتحانات");
+  });
+
+  it("switches to Modern Standard Arabic, but not while listening", () => {
+    render(<LiveTranscriber />);
+    fireEvent.click(screen.getByRole("radio", { name: "العربية الفصحى" }));
+    expect(rec().lang).toBe("ar-SA");
+    startListening();
+    expect(screen.getByRole("radio", { name: "اللهجة المصرية" })).toBeDisabled();
   });
 
   it("explains a blocked microphone and stops retrying", () => {
     render(<LiveTranscriber />);
-    fireEvent.click(screen.getByRole("button", { name: /ابدأ الاستماع/ }));
+    startListening();
     act(() => {
       rec().onerror?.({ error: "not-allowed" });
       rec().end();
