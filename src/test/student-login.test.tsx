@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authRedirectErrorMessage, readAuthRedirectError, readHashSessionTokens } from "@/lib/student-auth";
+import { authRedirectErrorMessage, getAuthProviderSettings, readAuthRedirectError, readHashSessionTokens } from "@/lib/student-auth";
 
 type Listener = (event: string, session: unknown) => void;
 
@@ -116,6 +116,24 @@ afterEach(() => {
 });
 
 describe("student auth helpers", () => {
+  it("loads provider status from the same configured Supabase project", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ external: { email: true, google: true, azure: false }, disable_signup: false }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAuthProviderSettings({ refresh: true })).resolves.toEqual({
+      google: true,
+      azure: false,
+      email: true,
+      signupDisabled: false,
+    });
+    expect(fetchMock).toHaveBeenCalledWith("https://project.supabase.co/auth/v1/settings", {
+      headers: { apikey: "public-key" },
+    });
+  });
+
   it("reads errors from the query string or the hash", () => {
     expect(readAuthRedirectError({ search: "?error=access_denied", hash: "" })).toBe("access_denied");
     expect(readAuthRedirectError({ search: "", hash: "#error_description=Email+link+is+invalid+or+has+expired" })).toBe(
