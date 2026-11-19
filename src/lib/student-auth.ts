@@ -1,4 +1,19 @@
-// Helpers for the student login page (/student): email and password.
+// Helpers for the student login page (/student).
+
+export function studentOAuthOptions(provider: "google" | "azure", origin: string) {
+  return {
+    provider,
+    options: {
+      redirectTo: `${new URL(origin).origin}/student`,
+      ...(provider === "azure" ? { scopes: "email" } : {}),
+      queryParams: { prompt: "select_account" },
+    },
+  };
+}
+
+export function hasOlderStudentProfile(profiles: { created_at: string }[], createdAt: string) {
+  return profiles.some((profile) => new Date(profile.created_at).getTime() < new Date(createdAt).getTime());
+}
 
 /** Reads an error that Supabase appended to the return URL (e.g. an email confirmation link). */
 export function readAuthRedirectError(location: { search: string; hash: string }) {

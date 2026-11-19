@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
 const auth = vi.hoisted(() => ({
   onAuthStateChange: vi.fn(),
   signInWithPassword: vi.fn(),
+  signInWithOAuth: vi.fn(),
   signUp: vi.fn(),
   signOut: vi.fn(),
   setSession: vi.fn(),
@@ -89,6 +90,7 @@ beforeEach(() => {
     return { data: {}, error: null };
   });
   auth.signUp.mockResolvedValue({ data: { user: { id: "new", identities: [{}] }, session: null }, error: null });
+  auth.signInWithOAuth.mockResolvedValue({ data: {}, error: null });
   auth.signOut.mockResolvedValue({ error: null });
   auth.setSession.mockResolvedValue({ data: {}, error: null });
   auth.resend.mockResolvedValue({ data: {}, error: null });
@@ -120,14 +122,29 @@ describe("student auth helpers", () => {
 });
 
 describe("student login page", () => {
-  it("shows only email login and account creation, with no Google or Microsoft", async () => {
+  it("retains email login and account creation", async () => {
     await renderPage();
     expect(screen.getByText("دخول بالبريد الإلكتروني")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "إنشاء حساب جديد" })).toHaveLength(1);
     expect(screen.getByLabelText("البريد الإلكتروني")).toBeInTheDocument();
     expect(screen.getByLabelText("كلمة المرور")).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/Google|Microsoft|OAuth|Supabase|غير متاح|غير مفعّل/);
     expect(screen.getByText("استخدم البريد الإلكتروني المسجل في ملفك لدى الكلية وكلمة المرور.")).toBeInTheDocument();
+  });
+  it.each([['Google', 'google'], ['Microsoft', 'azure']] as const)("starts real Supabase %s OAuth with a public return URL", async (name, provider) => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: `تسجيل الدخول باستخدام ${name}` }));
+    expect(auth.signInWithOAuth).toHaveBeenCalledWith({
+      provider,
+      options: { redirectTo: `${window.location.origin}/student`, queryParams: { prompt: 'select_account' }, ...(provider === 'azure' ? { scopes: 'email' } : {}) },
+    });
+  });
+
+  it('reports a disabled provider instead of claiming success', async () => {
+    auth.signInWithOAuth.mockResolvedValue({ data: {}, error: new Error('Unsupported provider: provider is not enabled') });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول باستخدام Google' }));
+    await screen.findByText(/Google غير مفعّل حاليًا/);
+    expect(screen.queryByText(SIGNED_IN_TEXT)).not.toBeInTheDocument();
   });
   it("logs in with email and password and opens the student area", async () => {
     await renderPage();
