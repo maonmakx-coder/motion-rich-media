@@ -97,26 +97,7 @@ beforeEach(() => {
   verifyStudentSignIn.mockResolvedValue({ ok: true });
 });
 
-/** Supabase Auth's public settings, as the live project returns them. */
-function mockProviderSettings(external: { google: boolean; azure: boolean } | "unreachable") {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => {
-      if (external === "unreachable") throw new TypeError("Failed to fetch");
-      return { ok: true, json: async () => ({ external: { email: true, ...external } }) };
-    }),
-  );
-}
-
-beforeEach(() => {
-  vi.stubEnv("VITE_SUPABASE_URL", "https://project.supabase.co");
-  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "public-key");
-  mockProviderSettings({ google: true, azure: true });
-});
-
 afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
   vi.clearAllMocks();
   window.history.replaceState({}, "", "/");
 });
@@ -152,31 +133,18 @@ describe("student login page", () => {
   it.each([['Google', 'google'], ['Microsoft', 'azure']] as const)("starts real Supabase %s OAuth with a public return URL", async (name, provider) => {
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: `تسجيل الدخول باستخدام ${name}` }));
-    await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalled());
     expect(auth.signInWithOAuth).toHaveBeenCalledWith({
       provider,
       options: { redirectTo: `${window.location.origin}/student`, queryParams: { prompt: 'select_account' }, ...(provider === 'azure' ? { scopes: 'email' } : {}) },
     });
   });
 
-  it.each([['Google', { google: false, azure: true }], ['Microsoft', { google: true, azure: false }]] as const)(
-    "keeps the student on the page when %s is not enabled (no raw Supabase error page)",
-    async (name, external) => {
-      mockProviderSettings(external);
-      await renderPage();
-      fireEvent.click(screen.getByRole('button', { name: `تسجيل الدخول باستخدام ${name}` }));
-      await screen.findByText(new RegExp(`${name} غير مفعّل حاليًا`));
-      // signInWithOAuth would navigate to Supabase's JSON error page, so it must not run.
-      expect(auth.signInWithOAuth).not.toHaveBeenCalled();
-      expect(fetch).toHaveBeenCalledWith("https://project.supabase.co/auth/v1/settings", { headers: { apikey: "public-key" } });
-    },
-  );
-
-  it('still tries the provider when its status cannot be read', async () => {
-    mockProviderSettings("unreachable");
+  it('reports a disabled provider instead of claiming success', async () => {
+    auth.signInWithOAuth.mockResolvedValue({ data: {}, error: new Error('Unsupported provider: provider is not enabled') });
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول باستخدام Google' }));
-    await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalled());
+    await screen.findByText(/Google غير مفعّل حاليًا/);
+    expect(screen.queryByText(SIGNED_IN_TEXT)).not.toBeInTheDocument();
   });
   it("logs in with email and password and opens the student area", async () => {
     await renderPage();

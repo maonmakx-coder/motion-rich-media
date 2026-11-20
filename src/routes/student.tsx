@@ -10,7 +10,6 @@ import {
   emailAuthErrorMessage,
   readAuthRedirectError,
   readHashSessionTokens,
-  fetchOAuthProviderStatus,
   studentOAuthOptions,
 } from "@/lib/student-auth";
 import { verifyStudentSignIn, type StudentSignInCheck } from "@/lib/student-auth.functions";
@@ -338,20 +337,12 @@ function StudentPage() {
     setBusy(true);
     setMessage("");
     setCanResendConfirmation(false);
-    const name = provider === "google" ? "Google" : "Microsoft";
-    const disabledMessage = `تسجيل الدخول باستخدام ${name} غير مفعّل حاليًا. يجب على مسؤول الموقع إكمال إعداد الخدمة؛ يمكنك الدخول بالبريد الإلكتروني.`;
     try {
-      // Check first: a disabled provider would otherwise send the student to
-      // Supabase's raw "Unsupported provider" error page.
-      const status = await fetchOAuthProviderStatus();
-      if (status && !status[provider]) {
-        setMessage(disabledMessage);
-        return;
-      }
       const { error } = await supabase.auth.signInWithOAuth(studentOAuthOptions(provider, window.location.origin));
       if (error) {
+        const name = provider === "google" ? "Google" : "Microsoft";
         setMessage(/not enabled|unsupported provider|provider.*disabled/i.test(error.message)
-          ? disabledMessage
+          ? `تسجيل الدخول باستخدام ${name} غير مفعّل حاليًا. يجب على مسؤول الموقع إكمال إعداد الخدمة؛ يمكنك الدخول بالبريد الإلكتروني.`
           : `تعذر بدء تسجيل الدخول باستخدام ${name}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`);
       }
     } catch {
