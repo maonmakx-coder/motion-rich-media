@@ -60,11 +60,26 @@
 `window.location.origin + "/student"`
 ولذلك يجب أن يكون هذا العنوان مسموحًا في Supabase URL Configuration لكل بيئة مستخدمة.
 
-## 4. Microsoft
+## 4. Microsoft (Azure)
 
-لا يتغير مسار Microsoft ضمن هذا الإصلاح: يستخدم زر Microsoft مزود Supabase باسم `azure` عندما يكون مفعّلًا، ويظل بديل Lovable Cloud الحالي متاحًا له على الموقع المنشور إذا لم يكن Azure مفعّلًا في Supabase. هذا البديل خاص بـ Microsoft فقط. في الحالتين يظل عنوان الرجوع إلى `/student` كما هو. يستخدم Supabase نفس Callback:
+في Microsoft Entra ID → App registrations → تطبيق الموقع → Authentication → Web، أضف عنوان الرجوع التالي:
 
 `https://qlmtzfazxtrayeukireu.supabase.co/auth/v1/callback`
+
+هذا هو **Supabase Callback URI** ويجب أن يبقى داخل إعداد Web Redirect URI في Microsoft Entra. لا تضعه في خانة Azure Tenant URL في Supabase.
+
+في Supabase → Authentication → Sign In / Providers → Azure:
+- Azure: Enabled.
+- Client ID: قيمة Application (client) ID من Microsoft Entra.
+- Client Secret: قيمة Secret Value من Microsoft Entra، وليس Secret ID.
+- **Azure Tenant URL:** إذا كان التطبيق يسمح بحسابات العمل/المدرسة والحسابات الشخصية معًا، اترك الحقل فارغًا ليستخدم Supabase المستأجر الافتراضي `common`، أو اضبطه على `https://login.microsoftonline.com/common`.
+
+**مهم:** لا تضع رابط Supabase Callback داخل Azure Tenant URL. سجلات المشروع أظهرت أن مسار `/callback/oauth2/v2.0/authorize` يرجع 404؛ وهذا يحدث عندما يُضمّن جزء `/callback` خطأً في عنوان مستأجر Microsoft. إذا كان تطبيق Entra مخصصًا لمؤسسة واحدة فقط، استخدم `https://login.microsoftonline.com/<tenant-id>` بدلًا من `common`.
+
+عنوان رجوع الطالب بعد نجاح OAuth مختلف عن Callback. يجب أن يبقى في Supabase → URL Configuration:
+`https://motion-rich-media.lovable.app/student`
+
+ويجب السماح أيضًا بنطاق معاينة Lovable المستخدم فعليًا إذا كنت تختبر من Preview.
 
 احتفظ بإعدادات Microsoft Entra ID وClient ID وClient Secret الحالية كما هي.
 
