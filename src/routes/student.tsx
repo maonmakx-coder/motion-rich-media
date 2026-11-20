@@ -2,19 +2,19 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { departments, years } from "@/lib/site-data";
 import {
   authRedirectErrorMessage,
   emailAuthErrorMessage,
-  getAuthProviderSettings,
-  oauthAuthErrorMessage,
   readAuthRedirectError,
   readHashSessionTokens,
-  type AuthProviderSettings,
-  type OAuthProvider,
+  fetchOAuthProviderStatus,
+  studentOAuthOptions,
 } from "@/lib/student-auth";
 import { verifyStudentSignIn, type StudentSignInCheck } from "@/lib/student-auth.functions";
+import { hasMessageDraft, takeMessageDraft } from "@/lib/message-draft";
 
 type Complaint = {
   id: string;
@@ -36,7 +36,14 @@ type StudentProfile = {
 export const Route = createFileRoute("/student")({
   staticData: { sitemap: "exclude-subtree" },
   head: () => ({
-    meta: [{ title: "حساب الطالب والشكاوى | كلية التربية النوعية – جامعة الإسكندرية" }],
+    meta: [
+      { title: "حساب الطالب والشكاوى | كلية التربية النوعية – جامعة الإسكندرية" },
+      { name: "description", content: "تسجيل دخول الطلاب وبياناتهم الشخصية ومتابعة الشكاوى والاقتراحات." },
+      { property: "og:title", content: "حساب الطالب | كلية التربية النوعية – جامعة الإسكندرية" },
+      { property: "og:description", content: "بوابة الطالب وبياناته الشخصية ورسائله إلى إدارة الكلية." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
   }),
   component: StudentPage,
 });
@@ -61,32 +68,6 @@ function metadataString(user: AuthUser, key: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-/** Official Google "G" mark. */
-function GoogleMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0">
-      <path fill="#4285F4" d="M23.49 12.27c0-.8-.07-1.57-.21-2.32H12v4.39h6.44a5.5 5.5 0 0 1-2.39 3.61v2.94h3.88c2.27-2.09 3.56-5.17 3.56-8.62z" />
-      <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.88-2.94c-1.07.72-2.44 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.95H1.27v3.03A12 12 0 0 0 12 24z" />
-      <path fill="#FBBC05" d="M5.27 13.2a7.2 7.2 0 0 1 0-4.4V5.77H1.27a12 12 0 0 0 0 10.46z" />
-      <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.6 4.59 1.82l3.44-3.44C17.94 1.17 15.22 0 12 0A12 12 0 0 0 1.27 5.77l4 3.03C6.22 5.96 8.87 4.76 12 4.76z" />
-    </svg>
-  );
-}
-
-/** Official Microsoft four-square logo. */
-function MicrosoftMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0">
-      <path fill="#F25022" d="M1 1h10.4v10.4H1z" />
-      <path fill="#7FBA00" d="M12.6 1H23v10.4H12.6z" />
-      <path fill="#00A4EF" d="M1 12.6h10.4V23H1z" />
-      <path fill="#FFB900" d="M12.6 12.6H23V23H12.6z" />
-    </svg>
-  );
-}
-
-const PROVIDER_LABEL: Record<OAuthProvider, string> = { google: "Google", azure: "Microsoft" };
-
 function StudentPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState("");
@@ -100,13 +81,16 @@ function StudentPage() {
   const [kind, setKind] = useState<"complaint" | "suggestion">("complaint");
   const [subject, setSubject] = useState("");
   const [details, setDetails] = useState("");
+  // Text dictated with the speech-to-text tool, waiting to be sent to the administration.
+  const [draftWaiting, setDraftWaiting] = useState(false);
+  const [draftApplied, setDraftApplied] = useState(false);
+  const messageFormRef = useRef<HTMLFormElement>(null);
+  const subjectInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [items, setItems] = useState<Complaint[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  // Which sign-in providers are enabled in Supabase Auth (null while checking).
-  const [providers, setProviders] = useState<AuthProviderSettings | null>(null);
-  const [providerName, setProviderName] = useState("email");
+  const [canResendConfirmation, setCanResendConfirmation] = useState(false);
   const verifiedUserRef = useRef<string | null>(null);
   const pendingUserRef = useRef<string | null>(null);
 
@@ -213,9 +197,14 @@ function StudentPage() {
       verifiedUserRef.current = user.id;
       setUserId(user.id);
       setUserEmail(user.email ?? "");
-      setProviderName(typeof user.app_metadata?.provider === "string" ? user.app_metadata.provider : "email");
       setSessionExpiresAt(session.expires_at ?? null);
       setPassword("");
+      const draft = takeMessageDraft();
+      if (draft) {
+        setDetails((current) => (current.trim() ? `${current.trim()}\n${draft}` : draft).slice(0, 5000));
+        setDraftWaiting(false);
+        setDraftApplied(true);
+      }
       try {
         await loadComplaints();
       } catch (complaintsError) {
@@ -231,6 +220,20 @@ function StudentPage() {
       pendingUserRef.current = null;
     }
   }
+
+  useEffect(() => {
+    setDraftWaiting(hasMessageDraft());
+  }, []);
+
+  // Show the student where the dictated text went.
+  useEffect(() => {
+    if (!draftApplied || !userId) return;
+    setMessage("تم نقل النص الذي سجلته بالصوت إلى خانة «التفاصيل». اكتب عنوانًا للرسالة ثم اضغط «إرسال إلى الإدارة».");
+    const form = messageFormRef.current;
+    if (form && typeof form.scrollIntoView === "function") form.scrollIntoView({ behavior: "smooth", block: "center" });
+    subjectInputRef.current?.focus({ preventScroll: true });
+    setDraftApplied(false);
+  }, [draftApplied, userId]);
 
   useEffect(() => {
     let live = true;
@@ -254,17 +257,8 @@ function StudentPage() {
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
-    getAuthProviderSettings({ refresh: true })
-      .then((settings) => {
-        if (live) setProviders(settings);
-      })
-      .catch((error) => {
-        // Unknown status: keep the buttons usable; the click checks again.
-        console.error("Could not read enabled sign-in providers", error);
-      });
-
     // onAuthStateChange emits INITIAL_SESSION right away (including a session
-    // returned from Google, Microsoft or an email confirmation link), so it is
+    // returned from an email confirmation link), so it is
     // the single place the page reacts to sign-in and sign-out.
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       // Defer: Supabase calls must not run inside this callback.
@@ -285,10 +279,11 @@ function StudentPage() {
     event.preventDefault();
     setBusy(true);
     setMessage("");
+    setCanResendConfirmation(false);
     try {
-      const normalizedEmail = email.trim();
+      const normalizedEmail = email.trim().toLowerCase();
       if (register) {
-        if (normalizedEmail.toLowerCase() === "admin@edusp-portal.app") {
+        if (normalizedEmail === "admin@edusp-portal.app") {
           setMessage("هذا البريد مخصص لإدارة الموقع ولا يمكن استخدامه لحساب طالب.");
           return;
         }
@@ -327,44 +322,67 @@ function StudentPage() {
       setMessage(register ? "تم إنشاء الحساب وتسجيل الدخول بنجاح." : "تم تسجيل الدخول بنجاح.");
     } catch (error) {
       console.error("Student email authentication failed", error);
+      const code =
+        typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+          ? error.code
+          : "";
+      setCanResendConfirmation(code === "email_not_confirmed" || (error instanceof Error && /email not confirmed/i.test(error.message)));
       setMessage(emailAuthErrorMessage(error, register));
     } finally {
       setBusy(false);
     }
   }
 
-  /**
-   * Real Google / Microsoft sign-in through Supabase Auth. Supabase opens the
-   * provider's own page (Google account chooser, Microsoft login), then returns
-   * to /student, where the server-side check confirms the verified email and
-   * blocks duplicate accounts before the student area opens. A Google or
-   * Microsoft login with an email already registered in the college is linked
-   * by Supabase to that same student account.
-   */
-  async function signInWithProvider(provider: OAuthProvider) {
+  async function authenticateWithProvider(provider: "google" | "azure") {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    setCanResendConfirmation(false);
+    const name = provider === "google" ? "Google" : "Microsoft";
+    const disabledMessage = `تسجيل الدخول باستخدام ${name} غير مفعّل حاليًا. يجب على مسؤول الموقع إكمال إعداد الخدمة؛ يمكنك الدخول بالبريد الإلكتروني.`;
+    try {
+      // Check first: a disabled provider would otherwise send the student to
+      // Supabase's raw "Unsupported provider" error page.
+      const status = await fetchOAuthProviderStatus();
+      if (status && !status[provider]) {
+        setMessage(disabledMessage);
+        return;
+      }
+      const { error } = await supabase.auth.signInWithOAuth(studentOAuthOptions(provider, window.location.origin));
+      if (error) {
+        setMessage(/not enabled|unsupported provider|provider.*disabled/i.test(error.message)
+          ? disabledMessage
+          : `تعذر بدء تسجيل الدخول باستخدام ${name}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`);
+      }
+    } catch {
+      setMessage("تعذر الاتصال بخدمة تسجيل الدخول. تحقق من اتصال الإنترنت وحاول مرة أخرى.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendSignupConfirmation() {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setMessage("اكتب البريد الإلكتروني أولًا لإعادة إرسال رابط التأكيد.");
+      return;
+    }
+
     setBusy(true);
     setMessage("");
     try {
-      const settings = await getAuthProviderSettings({ refresh: true }).catch(() => null);
-      if (settings) setProviders(settings);
-      if (settings && !settings[provider]) {
-        setMessage(`تسجيل الدخول باستخدام ${PROVIDER_LABEL[provider]} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`);
-        setBusy(false);
-        return;
-      }
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: {
-          redirectTo: `${window.location.origin}/student`,
-          scopes: "openid email profile",
-          queryParams: { prompt: "select_account" },
-        },
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: normalizedEmail,
+        options: { emailRedirectTo: `${window.location.origin}/student` },
       });
       if (error) throw error;
-      // The browser is now on Google's / Microsoft's sign-in page.
+      setCanResendConfirmation(false);
+      setMessage("إذا كان البريد مسجلًا ويحتاج إلى التأكيد، فسيصلك رابط جديد. راجع صندوق الوارد والرسائل غير المرغوب فيها.");
     } catch (error) {
-      console.error(`Student ${provider} sign-in failed`, error);
-      setMessage(oauthAuthErrorMessage(error, provider));
+      console.error("Student confirmation email resend failed", error);
+      setMessage(emailAuthErrorMessage(error, false));
+    } finally {
       setBusy(false);
     }
   }
@@ -471,35 +489,34 @@ function StudentPage() {
         <div className="mx-auto mt-8 w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
           <div className="space-y-2 text-center">
             <h2 className="text-xl font-bold text-foreground">تسجيل الدخول إلى حساب الطالب</h2>
-            <p className="text-sm leading-6 text-muted-foreground">استخدم حساب Google أو Microsoft أو البريد الإلكتروني المسجل في ملفك لدى الكلية.</p>
+            <p className="text-sm leading-6 text-muted-foreground">استخدم البريد الإلكتروني المسجل في ملفك لدى الكلية وكلمة المرور.</p>
           </div>
+          {draftWaiting && (
+            <p className="rounded-xl border border-gold/50 bg-gold/10 p-3 text-sm text-foreground">
+              لديك نص مسجَّل بالصوت جاهز للإرسال. سجّل الدخول وسيظهر في نموذج رسالتك إلى إدارة الكلية.
+            </p>
+          )}
           {message && <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
-
-          <div className="grid gap-3">
-            {(["google", "azure"] as const).map((provider) => {
-              const unavailable = providers !== null && !providers[provider];
-              return (
-                <button
-                  key={provider}
-                  type="button"
-                  disabled={busy || unavailable}
-                  onClick={() => void signInWithProvider(provider)}
-                  className="flex min-h-12 w-full flex-wrap items-center justify-center gap-x-3 gap-y-0.5 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
-                  <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
-                  {unavailable && <span className="w-full text-center text-xs font-normal text-muted-foreground">غير متاح حاليًا</span>}
-                </button>
-              );
-            })}
+          <div className="space-y-3">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void authenticateWithProvider("google")} className="provider-sign-in h-11 w-full gap-2.5 px-3 [&_svg]:size-[18px]">
+              <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+              تسجيل الدخول باستخدام Google
+            </Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void authenticateWithProvider("azure")} className="provider-sign-in h-11 w-full gap-2.5 px-3 [&_svg]:size-[18px]">
+              <svg aria-hidden="true" viewBox="0 0 21 21"><path fill="#f25022" d="M0 0h10v10H0z"/><path fill="#7fba00" d="M11 0h10v10H11z"/><path fill="#00a4ef" d="M0 11h10v10H0z"/><path fill="#ffb900" d="M11 11h10v10H11z"/></svg>
+              تسجيل الدخول باستخدام Microsoft
+            </Button>
           </div>
-
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            أو باستخدام البريد الإلكتروني
-            <span className="h-px flex-1 bg-border" />
-          </div>
-
+          {canResendConfirmation && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void resendSignupConfirmation()}
+              className="w-full rounded-lg border border-border px-4 py-2 text-sm font-semibold text-primary hover:bg-muted disabled:opacity-50"
+            >
+              إعادة إرسال رابط تأكيد البريد الإلكتروني
+            </button>
+          )}
           <form onSubmit={authenticate} className="space-y-4">
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted p-1">
               <button type="button" onClick={() => setRegister(false)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${!register ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-background/60"}`}>تسجيل الدخول</button>
@@ -551,7 +568,7 @@ function StudentPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-5">
             <div>
               <p className="font-semibold text-success">أنت مسجل الدخول. تظهر هنا رسائلك أنت فقط.</p>
-              <p className="mt-1 text-sm text-muted-foreground">{userEmail} · {providerName === "azure" ? "Microsoft" : providerName === "google" ? "Google" : "البريد الإلكتروني"}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{userEmail}</p>
               {sessionExpiresAt && <p className="mt-1 text-xs text-muted-foreground">انتهاء الجلسة: {new Date(sessionExpiresAt * 1000).toLocaleString("ar-EG")}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -586,7 +603,7 @@ function StudentPage() {
             <button disabled={busy} className="self-end rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">حفظ بيانات الطالب</button>
           </form>
 
-          <form onSubmit={submitComplaint} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
+          <form ref={messageFormRef} onSubmit={submitComplaint} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
             <h2 className="text-xl font-bold text-foreground">إرسال شكوى أو اقتراح</h2>
             <label className="space-y-2 text-sm text-foreground">نوع الرسالة
               <select value={kind} onChange={(event) => setKind(event.target.value as "complaint" | "suggestion")} className="h-11 w-full rounded-lg border border-input bg-background px-3">
@@ -594,7 +611,7 @@ function StudentPage() {
               </select>
             </label>
             <label className="space-y-2 text-sm text-foreground">عنوان الرسالة
-              <input value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              <input ref={subjectInputRef} value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
             </label>
             <label className="space-y-2 text-sm text-foreground">التفاصيل
               <textarea value={details} onChange={(event) => setDetails(event.target.value)} maxLength={5000} rows={5} required className="w-full rounded-lg border border-input bg-background p-3" />
