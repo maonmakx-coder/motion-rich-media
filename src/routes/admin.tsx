@@ -6,6 +6,7 @@ import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
 import { IconTutorialManager } from "@/components/admin/IconTutorialManager";
+import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
 
 type AdminScheduleLecture = {
   id: string;
@@ -1018,6 +1019,8 @@ function AdminPage() {
 
           <IconTutorialManager videos={videos} onRefresh={refreshVideos} />
 
+          <SignPageVideosManager videos={videos} onRefresh={refreshVideos} />
+
           <button type="button" aria-expanded={databasePanelOpen} aria-controls="admin-database-panel" onClick={() => setDatabasePanelOpen((open) => !open)} className="flex w-full items-center gap-4 rounded-2xl border-2 border-primary/40 bg-card p-5 text-right shadow-soft transition hover:border-primary hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"><Database className="size-8" aria-hidden="true" /></span>
             <span className="min-w-0 flex-1"><span className="block text-lg font-bold text-foreground">قاعدة بيانات الموقع – Database</span><span className="mt-1 block text-sm text-muted-foreground">افتح السجلات الحقيقية للمستخدمين والطلاب والشكاوى ومحتوى الموقع</span></span>
@@ -1383,9 +1386,9 @@ function AdminPage() {
               <h2 className="text-xl font-bold text-foreground">إدارة فيديوهات لغة الإشارة الخاصة بالكلمات والجمل</h2>
               <p className="mt-1 text-sm text-muted-foreground">هذه المكتبة مخصصة لفيديوهات شرح الكلمات والجمل في صفحة الصم وضعاف السمع. أما فيديوهات شرح أيقونات الموقع فتدار في لوحة «إدارة المحتوى» أعلاه.</p>
             </div>
-            {Object.keys(videos).filter((videoKey) => !videoKey.startsWith("icon-tutorial:")).length === 0 ? (
+            {Object.keys(videos).filter((videoKey) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:")).length === 0 ? (
               <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد فيديوهات كلمات أو جمل محفوظة حتى الآن.</p>
-            ) : Object.entries(videos).filter(([videoKey]) => !videoKey.startsWith("icon-tutorial:")).map(([videoKey, video]) => {
+            ) : Object.entries(videos).filter(([videoKey]) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:")).map(([videoKey, video]) => {
               const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
               return (
                 <article key={videoKey} className="grid gap-3 rounded-xl border border-border p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
