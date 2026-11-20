@@ -6,7 +6,7 @@ import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
 
 const TEXT_BLOCKS =
-  "h1,h2,h3,h4,h5,h6,p,li,dt,dd,blockquote,figcaption,th,td,label,legend,summary,caption,a,span,strong,em,b,i,small,time,code,div,section,article,header,footer";
+  "h1,h2,h3,h4,h5,h6,p,li,dt,dd,blockquote,figcaption,th,td,label,legend,summary,caption,a,span,strong,em,b,i,small,time,code,div,section,article,header,footer,button,input,select,textarea";
 const SEMANTIC_TEXT_BLOCKS =
   "h1,h2,h3,h4,h5,h6,p,li,dt,dd,blockquote,figcaption,th,td,label,legend,summary,caption,a,span,strong,em,b,i,small,time,code";
 
@@ -70,14 +70,27 @@ export function SignLanguageAssist() {
     root.querySelectorAll("[data-sign-language-action]").forEach((button) => button.remove());
 
     const applyTextOverrides = () => {
+      const isControl = (element: HTMLElement) =>
+        ["BUTTON", "INPUT", "SELECT", "TEXTAREA"].includes(element.tagName);
+      const getElementLabel = (element: HTMLElement) => {
+        if (["INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)) {
+          const associatedLabel = element.closest("label")?.textContent;
+          return (associatedLabel || element.getAttribute("aria-label") || element.getAttribute("placeholder") || element.getAttribute("title") || "").replace(/\s+/g, " ").trim();
+        }
+        return (element.textContent || element.getAttribute("aria-label") || element.getAttribute("title") || "").replace(/\s+/g, " ").trim();
+      };
+
       const blocks = Array.from(root.querySelectorAll<HTMLElement>(TEXT_BLOCKS)).filter((element) => {
         if (
           element.closest(
-            "button,script,style,textarea,input,select,[aria-hidden='true']",
+            "script,style,[aria-hidden='true'],[data-sign-language-action],[data-sign-language-toggle],[data-sign-language-panel],[data-sign-language-inline-video],[data-icon-tutorial-panel]",
           )
         ) {
           return false;
         }
+        // Keep a control as one explainable target; skip nested spans/icons inside it.
+        if (!isControl(element) && element.parentElement?.closest("button")) return false;
+        if (element.matches('[aria-label^="شرح الأيقونة"]')) return false;
 
         const isLayoutContainer = /^(DIV|SECTION|ARTICLE|HEADER|FOOTER)$/.test(element.tagName);
         if (
@@ -90,19 +103,91 @@ export function SignLanguageAssist() {
         }
 
         if (element.parentElement?.closest(SEMANTIC_TEXT_BLOCKS)) return false;
-        return (element.textContent ?? "").replace(/\s+/g, " ").trim().length > 0;
+        return Boolean(getElementLabel(element));
       });
 
+      const expectedVideoKeys = new Set<string>();
       blocks.forEach((element, index) => {
         const key = makeVideoKey(pathname, element.tagName, index);
         const override = content[key];
+        const video = videos[key];
+
         if (
           override?.kind === "text" &&
+          !isControl(element) &&
           element.children.length === 0 &&
           element.textContent !== override.value
         ) {
           element.textContent = override.value;
         }
+
+        if (!video?.video_path) return;
+        expectedVideoKeys.add(key);
+        const existingAction = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-sign-language-action]"))
+          .find((action) => action.dataset["signVideoKey"] === key);
+        if (existingAction) return;
+
+        const videoPath = video.video_path;
+        const videoLabel = video.label || getElementLabel(element);
+        const action = document.createElement("button");
+        action.type = "button";
+        action.dataset["signLanguageAction"] = "";
+        action.dataset["signVideoKey"] = key;
+        action.className = "my-1 inline-flex items-center gap-1 rounded-lg border border-primary/40 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
+        action.textContent = "شاهد الفيديو";
+        action.setAttribute("aria-label", `شاهد فيديو لغة الإشارة: ${videoLabel}`);
+        action.addEventListener("click", () => {
+          root.querySelectorAll("[data-sign-language-inline-video]").forEach((panel) => panel.remove());
+
+          const panel = document.createElement("section");
+          panel.dataset["signLanguageInlineVideo"] = "";
+          panel.dir = "rtl";
+          panel.className = "my-3 w-full rounded-2xl border border-border bg-card p-3 shadow-soft sm:p-4";
+
+          const heading = document.createElement("div");
+          heading.className = "mb-3 flex items-center justify-between gap-3";
+          const title = document.createElement("h3");
+          title.className = "text-sm font-bold text-foreground";
+          title.textContent = videoLabel;
+
+          const close = document.createElement("button");
+          close.type = "button";
+          close.className = "rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted";
+          close.textContent = "إغلاق الفيديو";
+
+          const player = document.createElement("video");
+          player.src = mediaUrl("sign-videos", videoPath);
+          player.controls = true;
+          player.autoplay = true;
+          player.playsInline = true;
+          player.preload = "metadata";
+          player.className = "aspect-video max-h-[60vh] w-full rounded-xl bg-black";
+
+          close.addEventListener("click", () => {
+            player.pause();
+            panel.remove();
+          });
+          heading.append(title, close);
+          panel.append(heading, player);
+
+          const panelAnchor = action.parentElement === element ? element : action;
+          panelAnchor.insertAdjacentElement("afterend", panel);
+          void player.play().catch((error: unknown) => {
+            console.warn("Browser prevented automatic playback; use the video play control.", error);
+          });
+        });
+
+        // Keep the action on the same heading/text line when the target supports
+        // inline content; otherwise place it immediately after that exact target.
+        if (/^(H[1-6]|P|LI|TD|TH|FIGCAPTION)$/.test(element.tagName) && element.children.length === 0) {
+          element.appendChild(action);
+        } else {
+          element.insertAdjacentElement("afterend", action);
+        }
+      });
+
+      root.querySelectorAll<HTMLButtonElement>("[data-sign-language-action]").forEach((action) => {
+        if (!expectedVideoKeys.has(action.dataset["signVideoKey"] || "")) action.remove();
       });
     };
 
@@ -128,7 +213,7 @@ export function SignLanguageAssist() {
       if (frame) window.cancelAnimationFrame(frame);
       root.querySelectorAll("[data-sign-language-action]").forEach((button) => button.remove());
     };
-  }, [pathname, content]);
+  }, [pathname, content, videos]);
 
   useEffect(() => {
     if (!open) return;
@@ -142,9 +227,12 @@ export function SignLanguageAssist() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  const pageVideos = Object.entries(videos).filter(
-    ([key, video]) => key.startsWith(`${pathname}:`) || video.page === pathname,
+  const matchingPageVideos = Object.entries(videos).filter(
+    ([key, video]) => Boolean(video.video_path) && (key.startsWith(`${pathname}:`) || video.page === pathname),
   );
+  const pageVideos = pathname === "/sign-language" && matchingPageVideos.length === 0
+    ? Object.entries(videos).filter(([, video]) => Boolean(video.video_path))
+    : matchingPageVideos;
   const selectedVideo = selectedKey ? videos[selectedKey] : undefined;
   const videoUrl = selectedVideo?.video_path
     ? mediaUrl("sign-videos", selectedVideo.video_path)
@@ -159,9 +247,30 @@ export function SignLanguageAssist() {
     <>
       <button
         type="button"
-        onClick={() => {
+        data-sign-language-toggle=""
+        onClick={async () => {
+          if (open) {
+            setOpen(false);
+            setSelectedKey(null);
+            return;
+          }
+
           setSelectedKey(null);
-          setOpen((value) => !value);
+          setOpen(true);
+          try {
+            const latest = await getPublicSiteData();
+            setVideos(latest.videos);
+            setContent(latest.content);
+            const matches = Object.entries(latest.videos).filter(
+              ([key, video]) => Boolean(video.video_path) && (key.startsWith(`${pathname}:`) || video.page === pathname),
+            );
+            const available = pathname === "/sign-language" && matches.length === 0
+              ? Object.entries(latest.videos).filter(([, video]) => Boolean(video.video_path))
+              : matches;
+            if (available.length === 1) setSelectedKey(available[0]![0]);
+          } catch (error) {
+            console.error("Unable to refresh sign-language videos", error);
+          }
         }}
         aria-expanded={open}
         aria-controls={open ? "sign-language-panel" : undefined}

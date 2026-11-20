@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Database, Search, Download, RefreshCw, Users } from "lucide-react";
 import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "@/lib/admin.functions";
+import { verifyAdminMagicLink } from "@/lib/admin-auth";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
@@ -381,15 +382,17 @@ function AdminPage() {
     try {
       const result = await adminLogin({ data: { passcode } });
       if (!result.ok) {
-        setMessage(result.error === "locked" ? "تم إيقاف المحاولة مؤقتًا بسبب محاولات دخول غير صحيحة." : "بيانات الدخول غير صحيحة أو إعدادات الخادم غير مكتملة.");
+        const loginMessages = {
+          locked: "تم إيقاف المحاولة مؤقتًا بسبب محاولات دخول غير صحيحة.",
+          invalid: "رمز دخول الإدارة غير صحيح.",
+          server: "إعدادات تسجيل دخول الإدارة على الخادم غير مكتملة. تحقق من إعداد ADMIN_PASSCODES واتصال Supabase.",
+        } as const;
+        setMessage(loginMessages[result.error]);
         return;
       }
-      const { error } = await supabase.auth.setSession({
-        access_token: result.access_token,
-        refresh_token: result.refresh_token,
-      });
-      if (error || !(await verifySession())) {
-        await supabase.auth.signOut();
+      const verified = await verifyAdminMagicLink(result.token_hash);
+      if (!verified || !(await verifySession())) {
+        await supabase.auth.signOut({ scope: "local" });
         setMessage("تعذر التحقق من صلاحية الأدمن.");
         return;
       }
@@ -1092,6 +1095,7 @@ function AdminPage() {
             </label>
             <label className="space-y-2 text-sm text-foreground">مفتاح داخلي فريد (اختياري)
               <input value={key} onChange={(event) => setKey(event.target.value)} placeholder="يُنشأ تلقائيًا عند تركه فارغًا" className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              <span className="block text-xs leading-5 text-muted-foreground">لربط فيديو بعنصر محدد داخل الصفحة، استخدم مفتاح العنصر بهذا الشكل: مسار الصفحة:نوع العنصر:ترتيبه، مثل /library:p:0. اتركه فارغًا لعرض الفيديو ضمن فيديوهات الصفحة عمومًا.</span>
             </label>
             <label className="space-y-2 text-sm text-foreground">صفحة العرض
               <input value={page} onChange={(event) => setPage(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3" required />

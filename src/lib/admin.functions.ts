@@ -1,28 +1,21 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
-import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { matchesAdminPasscode } from "@/lib/admin-passcode";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { Database } from "@/integrations/supabase/types";
 
 const ADMIN_EMAIL = "admin@edusp-portal.app";
 const MAX_IP_FAILS = 5;
 const MAX_GLOBAL_FAILS = 40;
 const WINDOW_MS = 15 * 60 * 1000;
 
-function safeEqual(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
 export type AdminLoginResult =
-  | { ok: true; access_token: string; refresh_token: string }
+  | { ok: true; token_hash: string }
   | { ok: false; error: "invalid" | "locked" | "server"; remaining?: number };
 
-// Public endpoint: verifies the admin passcode on the server (stored as a secret, never in the
-// browser), rate-limits wrong attempts, then returns a real session for the single admin account.
+// The browser sends only the passcode. The server validates it against the private
+// ADMIN_PASSCODES setting, then creates a one-time Supabase magic-link token for the
+// already-existing, verified site-admin account. No second password is required.
 export const adminLogin = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ passcode: z.string().trim().min(1).max(64) }).parse(d))
   .handler(async ({ data }): Promise<AdminLoginResult> => {
@@ -33,59 +26,60 @@ export const adminLogin = createServerFn({ method: "POST" })
       supabaseAdmin.from("admin_login_attempts").select("id", { count: "exact", head: true }).eq("ip", ip).eq("success", false).gte("created_at", since),
       supabaseAdmin.from("admin_login_attempts").select("id", { count: "exact", head: true }).eq("success", false).gte("created_at", since),
     ]);
+
+    if (ipFails.error || allFails.error) {
+      console.error("admin rate-limit lookup failed", ipFails.error?.message, allFails.error?.message);
+      return { ok: false, error: "server" };
+    }
+
     const fails = ipFails.count ?? 0;
     if (fails >= MAX_IP_FAILS || (allFails.count ?? 0) >= MAX_GLOBAL_FAILS) return { ok: false, error: "locked" };
 
-    const codes = (process.env["ADMIN_PASSCODES"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    const match = codes.some((c) => safeEqual(c, data.passcode));
-    await supabaseAdmin.from("admin_login_attempts").insert({ ip, success: match });
-    if (!match) return { ok: false, error: "invalid", remaining: Math.max(0, MAX_IP_FAILS - fails - 1) };
-
-    const password = process.env["ADMIN_ACCOUNT_PASSWORD"];
-    const url = process.env["SUPABASE_URL"];
-    const key = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? process.env["SUPABASE_ANON_KEY"] ?? "";
-    if (!password || !url || !key) return { ok: false, error: "server" };
-    const anon = createClient<Database>(url, key, {
-      auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-      global: {
-        fetch: (input, init) => {
-          const h = new Headers(init?.headers);
-          if (key.startsWith("sb_") && h.get("Authorization") === `Bearer ${key}`) h.delete("Authorization");
-          h.set("apikey", key);
-          return fetch(input, { ...init, headers: h });
-        },
-      },
-    });
-
-    let signed = await anon.auth.signInWithPassword({ email: ADMIN_EMAIL, password });
-    if (signed.error || !signed.data.session) {
-      const created = await supabaseAdmin.auth.admin.createUser({
-        email: ADMIN_EMAIL,
-        password,
-        email_confirm: true,
-        user_metadata: { full_name: "مدير الموقع" },
-      });
-      if (created.error) {
-        // Never take over an existing account that already owns the reserved admin email.
-        console.error("admin account setup failed", created.error.message);
-        return { ok: false, error: "server" };
-      }
-      signed = await anon.auth.signInWithPassword({ email: ADMIN_EMAIL, password });
-    }
-    const session = signed.data.session;
-    if (!session) {
-      console.error("admin sign-in failed", signed.error?.message);
+    const configuredPasscodes = process.env["ADMIN_PASSCODES"];
+    if (!configuredPasscodes?.split(",").some((code) => code.trim().length > 0)) {
+      console.error("admin login configuration is missing ADMIN_PASSCODES");
       return { ok: false, error: "server" };
     }
+
+    const match = matchesAdminPasscode(data.passcode, configuredPasscodes);
+    const { error: attemptError } = await supabaseAdmin.from("admin_login_attempts").insert({ ip, success: match });
+    if (attemptError) {
+      console.error("admin login attempt could not be recorded", attemptError.message);
+      return { ok: false, error: "server" };
+    }
+    if (!match) return { ok: false, error: "invalid", remaining: Math.max(0, MAX_IP_FAILS - fails - 1) };
+
+    const { data: users, error: usersError } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (usersError) {
+      console.error("admin account lookup failed", usersError.message);
+      return { ok: false, error: "server" };
+    }
+    const adminUser = users.users.find((user) => user.email?.toLowerCase() === ADMIN_EMAIL);
+    if (!adminUser || !adminUser.email_confirmed_at) {
+      console.error("the configured site administrator account is missing or unverified");
+      return { ok: false, error: "server" };
+    }
+
+    const { data: link, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+      type: "magiclink",
+      email: ADMIN_EMAIL,
+    });
+    const tokenHash = link?.properties?.hashed_token;
+    if (linkError || !tokenHash || link.user?.id !== adminUser.id || link.user?.email?.toLowerCase() !== ADMIN_EMAIL) {
+      console.error("admin one-time session token generation failed", linkError?.message);
+      return { ok: false, error: "server" };
+    }
+
     const { error: roleGrantError } = await supabaseAdmin.from("user_roles").upsert(
-      { user_id: session.user.id, role: "admin" },
+      { user_id: adminUser.id, role: "admin" },
       { onConflict: "user_id,role", ignoreDuplicates: true },
     );
     if (roleGrantError) {
-      console.error("admin role provisioning failed", roleGrantError.message);
+      console.error("admin role verification failed", roleGrantError.message);
       return { ok: false, error: "server" };
     }
-    return { ok: true, access_token: session.access_token, refresh_token: session.refresh_token };
+
+    return { ok: true, token_hash: tokenHash };
   });
 
 // Admin only: permanently delete a user account.
