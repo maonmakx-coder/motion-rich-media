@@ -1,39 +1,4 @@
-// Helpers for the student login page (/student).
-
-export function studentOAuthOptions(provider: "google" | "azure", origin: string) {
-  return {
-    provider,
-    options: {
-      redirectTo: `${new URL(origin).origin}/student`,
-      ...(provider === "azure" ? { scopes: "email" } : {}),
-      queryParams: { prompt: "select_account" },
-    },
-  };
-}
-
-/**
- * Which OAuth providers are enabled in Supabase Auth, read from the project's
- * public settings endpoint. signInWithOAuth never reports a disabled provider:
- * it just sends the browser to Supabase, which then shows a raw JSON error page.
- * Returns null when the status cannot be read (the sign-in is then attempted).
- */
-export async function fetchOAuthProviderStatus(): Promise<{ google: boolean; azure: boolean } | null> {
-  const url = import.meta.env["VITE_SUPABASE_URL"] as string | undefined;
-  const key = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] as string | undefined;
-  if (!url || !key) return null;
-  try {
-    const response = await fetch(`${url.replace(/\/+$/, "")}/auth/v1/settings`, { headers: { apikey: key } });
-    if (!response.ok) return null;
-    const body = (await response.json()) as { external?: Record<string, unknown> };
-    return { google: body.external?.["google"] === true, azure: body.external?.["azure"] === true };
-  } catch {
-    return null;
-  }
-}
-
-export function hasOlderStudentProfile(profiles: { created_at: string }[], createdAt: string) {
-  return profiles.some((profile) => new Date(profile.created_at).getTime() < new Date(createdAt).getTime());
-}
+// Helpers for the student login page (/student): email and password only.
 
 /** Reads an error that Supabase appended to the return URL (e.g. an email confirmation link). */
 export function readAuthRedirectError(location: { search: string; hash: string }) {
@@ -54,7 +19,7 @@ export function readAuthRedirectError(location: { search: string; hash: string }
   }
 }
 
-/** Message for an error returned to /student by an email confirmation link. */
+/** Message for an error returned from an email confirmation or reset link. */
 export function authRedirectErrorMessage(description: string) {
   const text = description.toLowerCase();
   if (text.includes("expired") || text.includes("invalid")) {

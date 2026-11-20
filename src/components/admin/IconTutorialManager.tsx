@@ -268,7 +268,7 @@ export function IconTutorialManager({ videos, onRefresh }: IconTutorialManagerPr
         <div>
           <p className="flex items-center gap-2 text-sm font-semibold text-gold"><CircleHelp className="size-4" /> إدارة المحتوى التعليمي</p>
           <h2 className="mt-1 text-2xl font-bold text-foreground">لوحة تحكم إدارة فيديوهات شرح الأيقونات</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">ارفع فيديو لغة الإشارة المصرية، وحدد الأيقونة التي يشرحها. يظهر كل فيديو محفوظ في صفحة «لغة الإشارة»، ويظهر أيضًا عند زر المساعدة بجوار الأداة داخل صفحات الموقع (أدوات أعلى الموقع تُشرح في صفحة «لغة الإشارة»).</p>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">ارفع فيديو لغة الإشارة المصرية، وحدد الأيقونة التي يشرحها. سيظهر زر المساعدة بجوار الأداة المناسبة في الموقع، ويفتح الفيديو داخل الصفحة دون نقل الزائر إلى موقع آخر.</p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-xs font-bold text-primary"><Video className="size-4" /> مكتبة دائمة</span>
       </div>
