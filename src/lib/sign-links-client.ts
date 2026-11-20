@@ -1,0 +1,113 @@
+// Browser-side helpers for linking the administrator's sign-language videos to site content.
+// Every write is checked again by the server functions and by Supabase RLS / storage policies.
+import { supabase } from "@/integrations/supabase/client";
+import { saveSignVideo, unlinkSignVideo } from "@/lib/admin.functions";
+import { SIGN_LIBRARY_GROUP, SIGN_LIBRARY_PREFIX, SIGN_PAGES_GROUP, type LibraryVideo } from "@/lib/sign-pages";
+
+const ADMIN_EMAIL = "admin@edusp-portal.app";
+
+/** True only for the signed-in site administrator (checked against user_roles). */
+export async function isSiteAdmin() {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  if (user?.email?.toLowerCase() !== ADMIN_EMAIL) return false;
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle();
+  return Boolean(role);
+}
+
+/** A clear frame from the middle of the video as a JPEG cover. */
+export async function captureCover(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = url;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error("timeout")), 15000);
+      video.addEventListener("error", () => reject(new Error("decode")), { once: true });
+      video.addEventListener("loadedmetadata", () => {
+        const done = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+        const target = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(1, video.duration / 2) : 0;
+        if (target > 0) {
+          video.addEventListener("seeked", done, { once: true });
+          video.currentTime = target;
+        } else {
+          video.addEventListener("loadeddata", done, { once: true });
+        }
+      }, { once: true });
+    });
+    if (!video.videoWidth || !video.videoHeight) throw new Error("no frame");
+    const scale = Math.min(1, 960 / video.videoWidth);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no blob"))), "image/jpeg", 0.86));
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function validateSignVideo(file: File) {
+  if (!file.name.toLowerCase().endsWith(".mp4") || (file.type && file.type !== "video/mp4")) return "يسمح برفع فيديو MP4 فقط.";
+  if (file.size > 50 * 1024 * 1024) return "الحد الأقصى لحجم الفيديو 50 ميجابايت.";
+  if (file.size === 0) return "ملف الفيديو فارغ.";
+  return null;
+}
+
+/** Uploads a new video into the sign-language video library and returns it. */
+export async function uploadLibraryVideo(file: File, title: string): Promise<LibraryVideo> {
+  const invalid = validateSignVideo(file);
+  if (invalid) throw new Error(invalid);
+  const videoPath = `sign-library/${crypto.randomUUID()}.mp4`;
+  let coverPath: string | null = null;
+  const { error: uploadError } = await supabase.storage.from("sign-videos").upload(videoPath, file, { contentType: "video/mp4", upsert: false });
+  if (uploadError) throw uploadError;
+  try {
+    try {
+      const cover = await captureCover(file);
+      const path = `sign-library-covers/${crypto.randomUUID()}.jpg`;
+      const { error: coverError } = await supabase.storage.from("site-media").upload(path, cover, { contentType: "image/jpeg", upsert: false });
+      if (!coverError) coverPath = path;
+    } catch (error) {
+      console.warn("Cover could not be created", error);
+    }
+    const sourceKey = `${SIGN_LIBRARY_PREFIX}${crypto.randomUUID()}`;
+    await saveSignVideo({
+      data: { key: sourceKey, label: title.trim(), description: "", lesson: "مكتبة الفيديوهات", page: SIGN_LIBRARY_GROUP, video_path: videoPath, file_name: file.name, thumbnail_path: coverPath },
+    });
+    return { videoPath, label: title.trim(), fileName: file.name, thumbnailPath: coverPath, sourceKey };
+  } catch (error) {
+    await supabase.storage.from("sign-videos").remove([videoPath]);
+    if (coverPath) await supabase.storage.from("site-media").remove([coverPath]);
+    throw error;
+  }
+}
+
+/** Links a library video to content (the stored file is shared, not copied). */
+export async function linkVideo(key: string, title: string, lesson: string, source: LibraryVideo) {
+  await saveSignVideo({
+    data: {
+      key,
+      label: title.trim() || source.label,
+      description: "",
+      lesson: lesson.slice(0, 200) || "عام",
+      page: SIGN_PAGES_GROUP,
+      video_path: source.videoPath,
+      file_name: source.fileName,
+      thumbnail_path: source.thumbnailPath,
+    },
+  });
+}
+
+/** Removes a link; the video stays in the library. */
+export async function unlinkVideo(key: string) {
+  return unlinkSignVideo({ data: { key } });
+}

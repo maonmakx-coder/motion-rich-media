@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
@@ -70,6 +70,13 @@ export const adminLogin = createServerFn({ method: "POST" })
     return { ok: true, access_token: session.access_token, refresh_token: session.refresh_token };
   });
 
+// One stored video file can be linked to several places (a library video linked to many page
+// elements), so a file is removed from storage only when no other sign_videos row still uses it.
+async function isFileShared(db: SupabaseClient<Database>, column: "video_path" | "thumbnail_path", path: string, exceptKey: string) {
+  const { count, error } = await db.from("sign_videos").select("key", { count: "exact", head: true }).eq(column, path).neq("key", exceptKey);
+  return Boolean(error) || (count ?? 0) > 0; // when unsure, keep the file
+}
+
 // Admin only: permanently delete a user account.
 export const deleteUserAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -123,10 +130,10 @@ export const saveSignVideo = createServerFn({ method: "POST" })
         : previous?.thumbnail_path ?? null,
     }, { onConflict: "key" });
     if (error) throw new Error("تعذر حفظ بيانات الفيديو");
-    if (previous?.video_path && previous.video_path !== data.video_path) {
+    if (previous?.video_path && previous.video_path !== data.video_path && !(await isFileShared(context.supabase, "video_path", previous.video_path, data.key))) {
       await context.supabase.storage.from("sign-videos").remove([previous.video_path]);
     }
-    if (data.thumbnail_path !== undefined && previous?.thumbnail_path && previous.thumbnail_path !== data.thumbnail_path) {
+    if (data.thumbnail_path !== undefined && previous?.thumbnail_path && previous.thumbnail_path !== data.thumbnail_path && !(await isFileShared(context.supabase, "thumbnail_path", previous.thumbnail_path, data.key))) {
       await context.supabase.storage.from("site-media").remove([previous.thumbnail_path]);
     }
     return { ok: true };
@@ -147,17 +154,48 @@ export const deleteSignVideo = createServerFn({ method: "POST" })
     const { data: row, error: readError } = await context.supabase
       .from("sign_videos").select("video_path,thumbnail_path").eq("key", data.key).maybeSingle();
     if (readError) throw new Error("تعذر قراءة بيانات الفيديو");
-    if (row?.video_path) {
+    if (row?.video_path && !(await isFileShared(context.supabase, "video_path", row.video_path, data.key))) {
       const { error: storageError } = await context.supabase.storage.from("sign-videos").remove([row.video_path]);
       if (storageError) throw new Error("تعذر حذف ملف الفيديو من التخزين");
     }
-    if (row?.thumbnail_path) {
+    if (row?.thumbnail_path && !(await isFileShared(context.supabase, "thumbnail_path", row.thumbnail_path, data.key))) {
       const { error: thumbnailError } = await context.supabase.storage.from("site-media").remove([row.thumbnail_path]);
       if (thumbnailError) throw new Error("تعذر حذف صورة الفيديو المصغرة");
     }
     const { error } = await context.supabase.from("sign_videos").delete().eq("key", data.key);
     if (error) throw new Error("تعذر حذف بيانات الفيديو");
     return { ok: true };
+  });
+
+// Admin only: remove a sign-language link from a page element without losing the video. When the
+// link is the last place its video is used, the record is moved to the video library instead.
+export const unlinkSignVideo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ key: z.string().trim().min(1).max(300) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
+    const { data: role, error: roleError } = await context.supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
+    if (!data.key.startsWith("sign:")) throw new Error("يمكن إلغاء ربط فيديوهات الصفحات والعناصر فقط");
+    const { data: row, error: readError } = await context.supabase.from("sign_videos").select("video_path").eq("key", data.key).maybeSingle();
+    if (readError) throw new Error("تعذر قراءة بيانات الفيديو");
+    if (!row) return { ok: true, keptInLibrary: false };
+    if (!row.video_path || (await isFileShared(context.supabase, "video_path", row.video_path, data.key))) {
+      const { error } = await context.supabase.from("sign_videos").delete().eq("key", data.key);
+      if (error) throw new Error("تعذر إلغاء الربط");
+      return { ok: true, keptInLibrary: false };
+    }
+    const { error } = await context.supabase
+      .from("sign_videos")
+      .update({ key: `sign-library:${crypto.randomUUID()}`, page: "sign-library", lesson: "مكتبة الفيديوهات" })
+      .eq("key", data.key);
+    if (error) throw new Error("تعذر إلغاء الربط");
+    return { ok: true, keptInLibrary: true };
   });
 
 

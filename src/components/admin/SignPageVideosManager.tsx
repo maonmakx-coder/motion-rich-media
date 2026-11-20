@@ -1,0 +1,281 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { CheckCircle2, CircleDashed, FileVideo, Hand, Link2, Play, RefreshCw, Unlink, Upload, X } from "lucide-react";
+import { mediaUrl } from "@/lib/media";
+import type { SignVideoRow } from "@/lib/site.functions";
+import {
+  SIGN_PAGES,
+  SITE_WIDE,
+  WHOLE_PAGE_LESSON,
+  libraryVideos,
+  normalizeSectionTitle,
+  pageCoverage,
+  pageTitle,
+  pageVideoKey,
+  sectionTitlesFromHtml,
+  targetVideoKey,
+  videosForPage,
+  type LibraryVideo,
+  type PageVideo,
+} from "@/lib/sign-pages";
+import { linkVideo, unlinkVideo, uploadLibraryVideo, validateSignVideo } from "@/lib/sign-links-client";
+
+const WHOLE_PAGE = "__page__";
+const OTHER_TEXT = "__other__";
+
+type Props = { videos: Record<string, SignVideoRow>; onRefresh: () => Promise<void> };
+
+/** Admin: link the administrator's own sign-language videos to each page of the site and its content. */
+export function SignPageVideosManager({ videos, onRefresh }: Props) {
+  const [path, setPath] = useState(SIGN_PAGES[0]!.path);
+  const [sections, setSections] = useState<string[]>([]);
+  const [scanState, setScanState] = useState<"idle" | "loading" | "done" | "failed">("idle");
+  const [target, setTarget] = useState(WHOLE_PAGE);
+  const [otherText, setOtherText] = useState("");
+  const [phrase, setPhrase] = useState(false);
+  const [siteWide, setSiteWide] = useState(false);
+  const [source, setSource] = useState<"library" | "upload">("upload");
+  const [selected, setSelected] = useState("");
+  const [title, setTitle] = useState("");
+  const [titleEdited, setTitleEdited] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [inputVersion, setInputVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+
+  const coverage = useMemo(() => pageCoverage(videos), [videos]);
+  const found = useMemo(() => videosForPage(videos, path), [videos, path]);
+  const library = useMemo(() => libraryVideos(videos), [videos]);
+  const text = target === WHOLE_PAGE ? null : normalizeSectionTitle(target === OTHER_TEXT ? otherText : target);
+  const key = text ? targetVideoKey(siteWide ? SITE_WIDE : path, text, phrase) : pageVideoKey(path);
+  const existing = videos[key]?.video_path ? videos[key] : null;
+
+  // Read the page's current section headings, so links follow the page as it is now.
+  useEffect(() => {
+    let cancelled = false;
+    setScanState("loading");
+    fetch(path, { headers: { accept: "text/html" } })
+      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
+      .then((html) => {
+        if (cancelled) return;
+        setSections(sectionTitlesFromHtml(html));
+        setScanState("done");
+      })
+      .catch((error) => {
+        console.warn("Page sections could not be read", error);
+        if (!cancelled) {
+          setSections([]);
+          setScanState("failed");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [path]);
+
+  useEffect(() => {
+    if (titleEdited) return;
+    setTitle(text ? `شرح «${text}»` : `شرح صفحة ${pageTitle(path)}`);
+  }, [text, path, titleEdited]);
+
+  function choosePage(nextPath: string) {
+    setPath(nextPath);
+    setTarget(WHOLE_PAGE);
+    setOtherText("");
+    setPhrase(false);
+    setSiteWide(false);
+    setTitleEdited(false);
+    setFile(null);
+    setInputVersion((value) => value + 1);
+    setMessage(null);
+    setPreviewKey(null);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    if (target === OTHER_TEXT && !text) return setMessage({ tone: "error", text: "اكتب النص أو الكلمة كما تظهر في الصفحة." });
+    if (!title.trim()) return setMessage({ tone: "error", text: "اكتب عنوانًا للفيديو." });
+    const picked = library.find((video) => video.videoPath === selected) ?? null;
+    if (source === "library" && !picked) return setMessage({ tone: "error", text: "اختر فيديو من مكتبة الفيديوهات." });
+    if (source === "upload") {
+      if (!file) return setMessage({ tone: "error", text: "اختر فيديو لغة الإشارة بصيغة MP4." });
+      const invalid = validateSignVideo(file);
+      if (invalid) return setMessage({ tone: "error", text: invalid });
+    }
+
+    setBusy(true);
+    setMessage(null);
+    try {
+      const video: LibraryVideo = source === "upload" ? await uploadLibraryVideo(file!, title) : picked!;
+      await linkVideo(key, title, text ?? WHOLE_PAGE_LESSON, video);
+      setMessage({ tone: "success", text: existing ? "تم استبدال الفيديو المرتبط. الفيديو السابق باقٍ في المكتبة." : `تم ربط الفيديو ${text ? `بـ«${text}»` : `بصفحة ${pageTitle(path)}`}.` });
+      setFile(null);
+      setInputVersion((value) => value + 1);
+      await onRefresh();
+    } catch (error) {
+      console.error("Sign page video save failed", error);
+      setMessage({ tone: "error", text: "تعذر رفع الفيديو أو حفظ الربط. تحقق من الاتصال وصلاحية المسؤول ثم حاول مرة أخرى." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unlink(video: PageVideo) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await unlinkVideo(video.key);
+      if (previewKey === video.key) setPreviewKey(null);
+      await onRefresh();
+      setMessage({ tone: "success", text: `تم إلغاء ربط «${video.title}». الفيديو باقٍ في مكتبة الفيديوهات.` });
+    } catch (error) {
+      console.error("Sign page video unlink failed", error);
+      setMessage({ tone: "error", text: "تعذر إلغاء الربط. حاول مرة أخرى." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const own = [...(found.page ? [found.page] : []), ...[...found.targets, ...found.phrases].filter((video) => !video.siteWide)];
+  const everywhere = [...found.targets, ...found.phrases].filter((video) => video.siteWide);
+
+  const renderLink = (video: PageVideo) => {
+    const missing = video.target !== null && !video.phrase && !video.siteWide && scanState === "done" && sections.length > 0 && !sections.includes(video.target);
+    return (
+      <li key={video.key} className="space-y-2 rounded-xl border border-border bg-background p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-semibold text-foreground">{video.title}</p>
+            <p className="text-xs text-muted-foreground">{video.target === null ? "شرح الصفحة كاملة" : video.phrase ? `كلمة أو عبارة: «${video.target}»` : `النص: «${video.target}»`}</p>
+            {missing && <p className="mt-1 text-xs font-semibold text-gold">قد لا يكون هذا النص ظاهرًا الآن في الصفحة؛ الربط محفوظ، ويمكنك ربط الفيديو بالنص الجديد.</p>}
+          </div>
+          <div className="flex gap-1.5">
+            <button type="button" onClick={() => setPreviewKey(previewKey === video.key ? null : video.key)} aria-label={`${previewKey === video.key ? "إخفاء" : "تشغيل"} ${video.title}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted">
+              {previewKey === video.key ? <X className="size-3.5" /> : <Play className="size-3.5" />} {previewKey === video.key ? "إخفاء" : "تشغيل"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => void unlink(video)} aria-label={`إلغاء ربط ${video.title}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50">
+              <Unlink className="size-3.5" /> إلغاء الربط
+            </button>
+          </div>
+        </div>
+        {previewKey === video.key && video.row.video_path && (
+          <video src={mediaUrl("sign-videos", video.row.video_path)} controls autoPlay playsInline className="aspect-video w-full max-w-xl rounded-lg bg-black" />
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <section aria-labelledby="sign-pages-title" className="space-y-6 rounded-2xl border-2 border-primary/25 bg-card p-5 shadow-soft sm:p-6">
+      <div>
+        <p className="flex items-center gap-2 text-sm font-semibold text-gold"><Hand className="size-4" /> لغة الإشارة في كل الموقع</p>
+        <h2 id="sign-pages-title" className="mt-1 text-2xl font-bold text-foreground">ربط فيديوهات لغة الإشارة بمحتوى الموقع</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+          اربط فيديوهات لغة الإشارة الحقيقية من مكتبتك بأي صفحة أو عنوان أو نص أو كلمة. شرح الصفحة يعمل من زر «لغة الإشارة» الثابت بجانب الشاشة، وكل نص مرتبط يظهر بجانبه زر «لغة الإشارة» خاص به.
+        </p>
+        <p className="mt-2 flex max-w-3xl items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm leading-6 text-foreground">
+          <Link2 className="mt-1 size-4 shrink-0 text-primary" />
+          لربط فيديو بأي زر أو خانة إدخال أو جدول أو بطاقة أو كلمة: افتح الصفحة في الموقع وأنت مسجّل كمسؤول، واضغط «ربط الفيديوهات» في الزر الجانبي، ثم اضغط على العنصر نفسه واختر الفيديو.
+        </p>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-border">
+        <table className="w-full min-w-[560px] text-right text-sm">
+          <caption className="sr-only">حالة فيديوهات لغة الإشارة لكل صفحة</caption>
+          <thead className="bg-muted text-foreground"><tr><th className="p-3">الصفحة</th><th className="p-3">شرح الصفحة كاملة</th><th className="p-3">نصوص وعناصر مرتبطة</th><th className="p-3"><span className="sr-only">إجراء</span></th></tr></thead>
+          <tbody>
+            {coverage.map((page) => (
+              <tr key={page.path} className={page.path === path ? "border-t border-border bg-primary/5" : "border-t border-border"}>
+                <td className="p-3"><span className="font-semibold text-foreground">{page.title}</span> <span className="text-xs text-muted-foreground" dir="ltr">{page.path}</span></td>
+                <td className="p-3">{page.hasPageVideo ? <span className="inline-flex items-center gap-1 font-semibold text-success"><CheckCircle2 className="size-4" /> موجود</span> : <span className="inline-flex items-center gap-1 text-muted-foreground"><CircleDashed className="size-4" /> لا يوجد</span>}</td>
+                <td className="p-3 text-foreground">{page.sectionCount}</td>
+                <td className="p-3"><button type="button" onClick={() => choosePage(page.path)} aria-label={`إدارة فيديوهات صفحة ${page.title}`} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted">{page.path === path ? "الصفحة المختارة" : "اختيار"}</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-5 md:grid-cols-2" aria-label="ربط فيديو لغة إشارة بصفحة أو نص">
+        <label className="space-y-2 text-sm font-semibold text-foreground">
+          الصفحة
+          <select value={path} onChange={(event) => choosePage(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+            {SIGN_PAGES.map((page) => <option key={page.path} value={page.path}>{page.title}</option>)}
+          </select>
+        </label>
+        <label className="space-y-2 text-sm font-semibold text-foreground">
+          ما الذي يشرحه الفيديو
+          <select value={target} onChange={(event) => { setTarget(event.target.value); setPhrase(false); setMessage(null); }} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+            <option value={WHOLE_PAGE}>الصفحة كاملة</option>
+            {sections.map((heading) => <option key={heading} value={heading}>{videos[targetVideoKey(path, heading)]?.video_path ? "✓ " : ""}القسم: {heading}</option>)}
+            <option value={OTHER_TEXT}>نص أو كلمة أخرى (اكتبها)</option>
+          </select>
+          <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
+            {scanState === "loading" ? <><RefreshCw className="size-3 animate-spin" /> جارٍ قراءة أقسام الصفحة...</> : scanState === "failed" ? "تعذر قراءة أقسام الصفحة؛ يمكنك كتابة النص." : `أقسام الصفحة الحالية: ${sections.length}`}
+          </span>
+        </label>
+        {target === OTHER_TEXT && (
+          <div className="space-y-2 md:col-span-2">
+            <label className="block space-y-2 text-sm font-semibold text-foreground">
+              النص كما يظهر في الصفحة (عنوان، زر، تعليمات، خانة...)
+              <input value={otherText} onChange={(event) => setOtherText(event.target.value)} maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+            </label>
+            <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={phrase} onChange={(event) => setPhrase(event.target.checked)} /> كلمة أو عبارة: اعرض الزر بجانب أي نص يحتويها</label>
+          </div>
+        )}
+        {target !== WHOLE_PAGE && (
+          <label className="flex items-center gap-2 text-sm text-foreground md:col-span-2"><input type="checkbox" checked={siteWide} onChange={(event) => setSiteWide(event.target.checked)} /> اعرضه في كل صفحات الموقع (مثل أزرار وروابط أعلى الموقع)</label>
+        )}
+        <fieldset className="space-y-2 md:col-span-2">
+          <legend className="mb-1 text-sm font-semibold text-foreground">مصدر الفيديو</legend>
+          <div className="flex flex-wrap gap-2 text-sm">
+            <label className="flex items-center gap-2 rounded-lg border border-border px-3 py-2"><input type="radio" name="sign-page-source" checked={source === "upload"} onChange={() => setSource("upload")} /> رفع فيديو جديد إلى المكتبة</label>
+            <label className="flex items-center gap-2 rounded-lg border border-border px-3 py-2"><input type="radio" name="sign-page-source" checked={source === "library"} onChange={() => setSource("library")} /> من مكتبة الفيديوهات ({library.length})</label>
+          </div>
+        </fieldset>
+        {source === "library" ? (
+          <label className="space-y-2 text-sm font-semibold text-foreground md:col-span-2">
+            فيديو من المكتبة
+            <select value={selected} onChange={(event) => setSelected(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+              <option value="">اختر فيديو...</option>
+              {library.map((video) => <option key={video.videoPath} value={video.videoPath}>{video.label}</option>)}
+            </select>
+          </label>
+        ) : (
+          <label className="space-y-2 text-sm font-semibold text-foreground">
+            فيديو لغة الإشارة (MP4 حتى 50 ميجابايت)
+            <input key={inputVersion} type="file" accept="video/mp4,.mp4" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="block w-full rounded-lg border border-dashed border-input bg-muted/40 p-2 text-sm" />
+          </label>
+        )}
+        <label className="space-y-2 text-sm font-semibold text-foreground">
+          عنوان الفيديو
+          <input value={title} onChange={(event) => { setTitle(event.target.value); setTitleEdited(true); }} maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
+        </label>
+        {existing && <p className="rounded-lg bg-gold/10 p-3 text-sm text-foreground md:col-span-2">لهذا الجزء فيديو مرتبط بالفعل («{existing.label}»). الحفظ يستبدل الربط، ويبقى الفيديو السابق في المكتبة.</p>}
+        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+          <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-60">
+            {source === "upload" ? <Upload className="size-4" /> : <Link2 className="size-4" />} {busy ? "جارٍ الحفظ..." : source === "upload" ? "رفع الفيديو وربطه" : "ربط الفيديو"}
+          </button>
+          {message && <p role={message.tone === "error" ? "alert" : "status"} className={message.tone === "error" ? "text-sm font-semibold text-destructive" : "text-sm font-semibold text-success"}>{message.text}</p>}
+        </div>
+      </form>
+
+      <div className="space-y-3">
+        <h3 className="flex items-center gap-2 font-bold text-foreground"><FileVideo className="size-5 text-primary" /> روابط صفحة {pageTitle(path)}</h3>
+        {own.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">لم يُربط فيديو بهذه الصفحة أو محتواها بعد.</p>
+        ) : (
+          <ul className="space-y-2">{own.map(renderLink)}</ul>
+        )}
+        {everywhere.length > 0 && (
+          <>
+            <h3 className="pt-2 font-bold text-foreground">روابط تظهر في كل صفحات الموقع</h3>
+            <ul className="space-y-2">{everywhere.map(renderLink)}</ul>
+          </>
+        )}
+        {found.other.length > 0 && <p className="text-xs text-muted-foreground">تظهر أيضًا في زر «لغة الإشارة» لهذه الصفحة {found.other.length} فيديوهات محفوظة سابقًا (تدار من قسم فيديوهات الكلمات والجمل).</p>}
+      </div>
+    </section>
+  );
+}
