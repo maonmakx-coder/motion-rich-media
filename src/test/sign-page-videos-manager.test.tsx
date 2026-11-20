@@ -12,7 +12,7 @@ vi.mock("@/lib/sign-links-client", () => ({
 
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
 
-const pageHtml = `<html><body><main id="main"><h1>الجداول</h1><h2>الجداول الدراسية</h2><h2>مواعيد المحاضرات</h2></main></body></html>`;
+const pageHtml = `<html><body><header><nav><a href="/news">الأخبار</a></nav></header><main id="main"><h1>الجداول</h1><h2>الجداول الدراسية</h2><h2>مواعيد المحاضرات</h2><button>إظهار كل الجداول</button></main></body></html>`;
 const mp4 = () => new File([new Uint8Array(2048)], "schedules.mp4", { type: "video/mp4" });
 const row = (key: string, label: string, video_path = `sign-library/${label}.mp4`): SignVideoRow => ({ key, label, page: "sign-pages", description: "", lesson: "", video_path, file_name: "v.mp4", thumbnail_path: null });
 const uploaded = { videoPath: "sign-library/new.mp4", label: "جديد", fileName: "schedules.mp4", thumbnailPath: null, sourceKey: "sign-library:new" };
@@ -36,10 +36,10 @@ beforeEach(() => {
 });
 
 describe("admin: linking sign-language videos to pages and content", () => {
-  it("reads the chosen page's sections and links a newly uploaded video to one of them", async () => {
+  it("reads everything on the chosen page and links a newly uploaded video to one element", async () => {
     await renderManager();
     fireEvent.change(screen.getByLabelText("الصفحة"), { target: { value: "/schedules" } });
-    await waitFor(() => expect(screen.getByText("أقسام الصفحة الحالية: 2")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("عناصر الصفحة الحالية: 5")).toBeInTheDocument());
     expect(fetch).toHaveBeenLastCalledWith("/schedules", expect.anything());
 
     fireEvent.change(screen.getByLabelText(/ما الذي يشرحه الفيديو/), { target: { value: "مواعيد المحاضرات" } });
@@ -66,6 +66,29 @@ describe("admin: linking sign-language videos to pages and content", () => {
     });
     expect(links.uploadLibraryVideo).not.toHaveBeenCalled();
     expect(links.linkVideo).toHaveBeenCalledWith("sign:/news", "شرح صفحة الأخبار والإعلانات", "الصفحة كاملة", expect.objectContaining({ videoPath: "admin/yalla.mp4", sourceKey: "deaf-support:term:1" }));
+  });
+
+  it("links a button of the page, and menu items for every page", async () => {
+    await renderManager({ "sign-library:1": row("sign-library:1", "شرح") });
+    fireEvent.change(screen.getByLabelText("الصفحة"), { target: { value: "/schedules" } });
+    await waitFor(() => expect(screen.getByText("عناصر الصفحة الحالية: 5")).toBeInTheDocument());
+    const picker = screen.getByLabelText(/ما الذي يشرحه الفيديو/);
+    expect(screen.getByRole("option", { name: "زر: إظهار كل الجداول" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /من مكتبة الفيديوهات/ }));
+    fireEvent.change(screen.getByLabelText("فيديو من المكتبة"), { target: { value: "sign-library/شرح.mp4" } });
+
+    fireEvent.change(picker, { target: { value: "إظهار كل الجداول" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "ربط الفيديو" }));
+    });
+    expect(links.linkVideo.mock.calls[0]![0]).toBe("sign:/schedules#إظهار كل الجداول");
+
+    fireEvent.change(picker, { target: { value: "الأخبار" } });
+    expect(screen.getByLabelText(/اعرضه في كل صفحات الموقع/)).toBeChecked();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "ربط الفيديو" }));
+    });
+    expect(links.linkVideo.mock.calls[1]![0]).toBe("sign:*#الأخبار");
   });
 
   it("links a typed word for every page of the site", async () => {

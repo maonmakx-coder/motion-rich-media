@@ -4,17 +4,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { saveSignVideo, unlinkSignVideo } from "@/lib/admin.functions";
 import { SIGN_LIBRARY_GROUP, SIGN_LIBRARY_PREFIX, SIGN_PAGES_GROUP, type LibraryVideo } from "@/lib/sign-pages";
 
-const ADMIN_EMAIL = "admin@edusp-portal.app";
-
-/** True only for the signed-in site administrator (checked against user_roles). */
-export async function isSiteAdmin() {
-  const { data } = await supabase.auth.getSession();
-  const user = data.session?.user;
-  if (user?.email?.toLowerCase() !== ADMIN_EMAIL) return false;
-  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle();
-  return Boolean(role);
-}
-
 /** A clear frame from the middle of the video as a JPEG cover. */
 export async function captureCover(file: File): Promise<Blob> {
   const url = URL.createObjectURL(file);

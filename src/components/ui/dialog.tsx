@@ -29,14 +29,29 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+// The site's sign-language buttons and video window can be used over any window without closing it.
+const isSignLanguageUi = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest("[data-sign-language-ui]"));
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, onPointerDownOutside, onFocusOutside, onInteractOutside, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      onPointerDownOutside={(event) => {
+        if (isSignLanguageUi(event.target)) event.preventDefault();
+        onPointerDownOutside?.(event);
+      }}
+      onFocusOutside={(event) => {
+        if (isSignLanguageUi(event.target)) event.preventDefault();
+        onFocusOutside?.(event);
+      }}
+      onInteractOutside={(event) => {
+        if (isSignLanguageUi(event.target)) event.preventDefault();
+        onInteractOutside?.(event);
+      }}
       className={cn(
         "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-lg",
         className,

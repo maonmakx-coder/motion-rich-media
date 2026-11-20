@@ -259,19 +259,6 @@ export function findLinkableElements(root: ParentNode): LinkableElement[] {
   return found;
 }
 
-/** The element a click on `node` refers to, then its larger containers (for choosing what to link). */
-export function linkableChain(node: Element | null, limit = 4): LinkableElement[] {
-  const chain: LinkableElement[] = [];
-  let current = node?.closest(LINKABLE_SELECTOR) ?? null;
-  while (current && chain.length < limit) {
-    if (current.closest(IGNORED_AREAS)) break;
-    const text = elementSignText(current);
-    if (text && !chain.some((item) => item.text === text)) chain.push({ element: current as HTMLElement, kind: linkableKind(current), text });
-    current = current.parentElement?.closest(LINKABLE_SELECTOR) ?? null;
-  }
-  return chain;
-}
-
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /** True when `text` contains `phrase` as whole words (not inside a longer word). */
@@ -329,6 +316,25 @@ export function findSectionHeadings(root: ParentNode) {
     headings.push({ element, title });
   });
   return headings;
+}
+
+export type PageItem = { kind: LinkableKind; text: string; area: "top" | "page" | "bottom" };
+
+/**
+ * Everything on a page a video can be linked to, read from its server-rendered HTML (admin panel):
+ * the header and main menu, the page's headings, texts, buttons, fields, tables..., and the footer.
+ */
+export function pageItemsFromHtml(html: string): PageItem[] {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const seen = new Set<string>();
+  const items: PageItem[] = [];
+  for (const { element, kind, text } of findLinkableElements(doc.body)) {
+    if (seen.has(text)) continue;
+    seen.add(text);
+    const area = element.closest("#main") ? "page" : element.closest("footer") ? "bottom" : "top";
+    items.push({ kind, text, area });
+  }
+  return items;
 }
 
 /** Section headings found in the server-rendered HTML of a page (used by the admin panel). */
