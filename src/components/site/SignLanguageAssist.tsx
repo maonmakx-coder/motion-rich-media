@@ -75,9 +75,9 @@ export function SignLanguageAssist() {
       const getElementLabel = (element: HTMLElement) => {
         if (["INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)) {
           const associatedLabel = element.closest("label")?.textContent;
-          return (associatedLabel || element.getAttribute("aria-label") || element.getAttribute("placeholder") || element.getAttribute("title") || "").replace(/\\s+/g, " ").trim();
+          return (associatedLabel || element.getAttribute("aria-label") || element.getAttribute("placeholder") || element.getAttribute("title") || "").replace(/\s+/g, " ").trim();
         }
-        return (element.textContent || element.getAttribute("aria-label") || element.getAttribute("title") || "").replace(/\\s+/g, " ").trim();
+        return (element.textContent || element.getAttribute("aria-label") || element.getAttribute("title") || "").replace(/\s+/g, " ").trim();
       };
 
       const blocks = Array.from(root.querySelectorAll<HTMLElement>(TEXT_BLOCKS)).filter((element) => {
