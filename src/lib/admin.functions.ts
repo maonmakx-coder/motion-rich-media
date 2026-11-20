@@ -77,7 +77,7 @@ export const adminLogin = createServerFn({ method: "POST" })
       email: ADMIN_EMAIL,
     });
     const tokenHash = link?.properties?.hashed_token;
-    if (linkError || !tokenHash || link.user?.id !== adminUser.id || link.user.email?.toLowerCase() !== ADMIN_EMAIL) {
+    if (linkError || !tokenHash || link.user?.id !== adminUser.id || link.user?.email?.toLowerCase() !== ADMIN_EMAIL) {
       console.error("admin one-time session token generation failed", linkError?.message);
       return { ok: false, error: "server" };
     }
