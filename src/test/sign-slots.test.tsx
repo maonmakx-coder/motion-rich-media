@@ -1,0 +1,124 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SignVideoRow } from "@/lib/site.functions";
+
+const router = vi.hoisted(() => ({ pathname: "/departments" }));
+vi.mock("@tanstack/react-router", () => ({
+  useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => string }) => select({ location: { pathname: router.pathname } }),
+  Link: ({ children, className, params }: { children: React.ReactNode; className?: string; params?: { slug?: string } }) => (
+    <a href={`/departments/${params?.slug ?? ""}`} className={className}>{children}</a>
+  ),
+}));
+
+const site = vi.hoisted(() => ({ videos: {} as Record<string, SignVideoRow> }));
+vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ videos: site.videos, content: {} }) }));
+
+import { DeptCard } from "@/components/site/DeptCard";
+import { SignSlotButton } from "@/components/site/SignSlotButton";
+import { departments } from "@/lib/site-data";
+import { findLinkableElements, findSlotVideo, matchTargets, slotVideoKeys, videosForPage } from "@/lib/sign-pages";
+
+const row = (key: string, label: string, overrides: Partial<SignVideoRow> = {}): SignVideoRow => ({
+  key, label, page: "sign-pages", description: "", lesson: "", video_path: `sign-library/${encodeURIComponent(label)}.mp4`, file_name: "v.mp4", thumbnail_path: null, ...overrides,
+});
+
+const department = departments[0]!;
+
+async function click(button: HTMLElement) {
+  await act(async () => {
+    fireEvent.click(button);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+beforeEach(() => {
+  router.pathname = "/departments";
+  site.videos = {};
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+});
+
+describe("«لغة الإشارة» inside each department card", () => {
+  it("keeps the card (image, name, «استكشف القسم») and adds a small button inside it, outside the card link", () => {
+    render(<DeptCard d={department} />);
+    const link = screen.getByRole("link");
+    expect(within(link).getByRole("img", { name: department.name })).toBeInTheDocument();
+    expect(within(link).getByRole("heading", { name: department.name })).toBeInTheDocument();
+    expect(within(link).getByText(/استكشف القسم/)).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: `لغة الإشارة: شرح قسم ${department.name}` });
+    expect(link.contains(button)).toBe(false); // no button inside a link
+    expect(button.querySelector(".lucide-hand")).not.toBeNull();
+    expect(button.querySelector(".lucide-play")).not.toBeNull();
+    expect(button.className).toContain("absolute");
+  });
+
+  it("plays the department's video linked from the admin panel", async () => {
+    site.videos = { [`sign:/departments#${department.name}`]: row(`sign:/departments#${department.name}`, "شرح القسم") };
+    render(<DeptCard d={department} />);
+    await click(screen.getByRole("button", { name: /لغة الإشارة: شرح قسم/ }));
+    const window = screen.getByRole("dialog");
+    expect(window.querySelector("video")?.getAttribute("src")).toContain(encodeURIComponent(encodeURIComponent("شرح القسم")));
+    expect(window.querySelector("video")).toHaveAttribute("autoplay");
+  });
+
+  it("also uses the department page's own explanation, on any page (e.g. the home page)", async () => {
+    router.pathname = "/";
+    site.videos = { [`sign:/departments/${department.slug}`]: row(`sign:/departments/${department.slug}`, "شرح صفحة القسم") };
+    render(<DeptCard d={department} />);
+    await click(screen.getByRole("button", { name: /لغة الإشارة: شرح قسم/ }));
+    expect(screen.getByRole("dialog").querySelector("video")).not.toBeNull();
+  });
+
+  it("says the video is not available yet when none is linked", async () => {
+    render(<DeptCard d={department} />);
+    await click(screen.getByRole("button", { name: /لغة الإشارة: شرح قسم/ }));
+    expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent("فيديو لغة الإشارة غير متوفر حاليًا لهذا الجزء.");
+    expect(screen.getByRole("dialog").querySelector("video")).toBeNull();
+  });
+
+  it("covers every department of the site", () => {
+    render(<>{departments.map((d) => <DeptCard key={d.slug} d={d} />)}</>);
+    expect(screen.getAllByRole("button", { name: /^لغة الإشارة: شرح قسم / })).toHaveLength(departments.length);
+  });
+});
+
+describe("«لغة الإشارة» buttons in cards (terms, lecture table)", () => {
+  it("opens only the video: the card under it does not flip or open", async () => {
+    const onCard = vi.fn();
+    render(
+      <div onClick={onCard}>
+        <SignSlotButton text="المحاضرة" label="شرح مصطلح «المحاضرة»" matchLabels />
+      </div>,
+    );
+    await click(screen.getByRole("button", { name: "لغة الإشارة: شرح مصطلح «المحاضرة»" }));
+    expect(onCard).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("uses a word video already saved in the library under the same name", async () => {
+    router.pathname = "/deaf-support";
+    site.videos = { "deaf-support:term:1": row("deaf-support:term:1", "المحاضرة", { page: "/deaf-support" }) };
+    render(<SignSlotButton text="المحاضرة" matchLabels />);
+    await click(screen.getByRole("button", { name: "لغة الإشارة: شرح «المحاضرة»" }));
+    expect(screen.getByRole("dialog").querySelector("video")).not.toBeNull();
+  });
+
+  it("is listed for linking in the admin panel, and the automatic button is not added twice", () => {
+    render(
+      <main>
+        <h3>الجدول</h3>
+        <SignSlotButton text="الجدول" />
+        <p>راجع الجدول قبل الامتحان</p>
+      </main>,
+    );
+    expect(findLinkableElements(document.body).filter((item) => item.kind === "slot").map((item) => item.text)).toEqual(["الجدول"]);
+    const videos = videosForPage({ "sign:/x#الجدول": row("sign:/x#الجدول", "a"), "sign:/x#~الجدول": row("sign:/x#~الجدول", "b") }, "/x");
+    expect(matchTargets(document.body, videos.targets, videos.phrases)).toEqual([]);
+  });
+
+  it("looks up this page, extra places, then every page", () => {
+    expect(slotVideoKeys("/", "تكنولوجيا التعليم", ["sign:/departments#تكنولوجيا التعليم"])).toEqual(["sign:/#تكنولوجيا التعليم", "sign:/departments#تكنولوجيا التعليم", "sign:*#تكنولوجيا التعليم"]);
+    const videos = { "sign:*#المقرر": row("sign:*#المقرر", "المقرر") };
+    expect(findSlotVideo(videos, slotVideoKeys("/deaf-support", "المقرر"), "المقرر")?.key).toBe("sign:*#المقرر");
+    expect(findSlotVideo({}, slotVideoKeys("/deaf-support", "المقرر"), "المقرر", true)).toBeNull();
+  });
+});

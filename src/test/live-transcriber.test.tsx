@@ -2,16 +2,21 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LiveTranscriber } from "@/components/site/LiveTranscriber";
-import type { BrowserRecognition } from "@/hooks/use-live-transcription";
+import { TRANSCRIPT_STORAGE_KEY, type BrowserRecognition } from "@/hooks/use-live-transcription";
+import { buildSessionTranscript, mergeTranscript } from "@/lib/transcript";
 
+type StartBehaviour = "ok" | "throw" | "refuse" | "silent";
+
+/** Imitates the browser's SpeechRecognition, including sessions that end on silence. */
 class FakeRecognition implements BrowserRecognition {
   static instances: FakeRecognition[] = [];
+  /** How the next start() calls behave (then "ok"). */
+  static plan: StartBehaviour[] = [];
   lang = "";
   continuous = false;
   interimResults = false;
   maxAlternatives = 0;
   running = false;
-  starts = 0;
   onstart: (() => void) | null = null;
   onresult: BrowserRecognition["onresult"] = null;
   onerror: BrowserRecognition["onerror"] = null;
@@ -20,9 +25,15 @@ class FakeRecognition implements BrowserRecognition {
     FakeRecognition.instances.push(this);
   }
   start() {
-    if (this.running) throw new Error("already started");
+    const behaviour = FakeRecognition.plan.shift() ?? "ok";
+    if (behaviour === "throw") throw new Error("InvalidStateError");
+    if (behaviour === "silent") return; // never reports onstart
+    if (behaviour === "refuse") {
+      this.onerror?.({ error: "not-allowed" });
+      this.onend?.();
+      return;
+    }
     this.running = true;
-    this.starts++;
     this.onstart?.();
   }
   stop() {
@@ -31,24 +42,29 @@ class FakeRecognition implements BrowserRecognition {
   abort() {
     this.end();
   }
+  /** The browser ends the session (silence, time limit...). */
   end() {
     if (!this.running) return;
     this.running = false;
     this.onend?.();
   }
-  /** Sends results; each entry is [text, isFinal]. */
-  speak(resultIndex: number, results: Array<[string, boolean]>) {
-    const list = results.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal }));
-    this.onresult?.({ resultIndex, results: list });
+  /** The full result list of this session; each entry is [text, isFinal]. */
+  speak(results: Array<[string, boolean]>, resultIndex = 0) {
+    this.onresult?.({ resultIndex, results: results.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal })) });
   }
 }
 
 const rec = () => FakeRecognition.instances.at(-1)!;
-const output = () => document.querySelector("[aria-live='polite']")!.textContent ?? "";
+const text = () => (document.querySelector("[aria-live='polite']")!.textContent ?? "").replace(/\s+/g, " ").trim();
+const status = () => screen.getByRole("status").textContent ?? "";
+const press = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
 beforeEach(() => {
   vi.useFakeTimers();
   FakeRecognition.instances = [];
+  FakeRecognition.plan = [];
+  window.sessionStorage.clear();
   (window as unknown as { webkitSpeechRecognition: unknown }).webkitSpeechRecognition = FakeRecognition;
 });
 
@@ -57,72 +73,140 @@ afterEach(() => {
   delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
 });
 
-describe("live speech-to-text", () => {
-  it("uses continuous Egyptian Arabic recognition with interim results", () => {
+describe("transcript helpers", () => {
+  it("collapses Android-style cumulative results into one copy", () => {
+    const results = ["أهلا", "أهلا بيكم", "أهلا بيكم في الكلية"].map((transcript) => Object.assign([{ transcript }], { isFinal: true }));
+    expect(buildSessionTranscript(results)).toEqual({ final: "أهلا بيكم في الكلية", interim: "" });
+  });
+
+  it("joins sessions without repeating the words at the boundary, and keeps words people repeat", () => {
+    expect(mergeTranscript("رايح الكلية بكرة", "الكليه بكره الصبح")).toBe("رايح الكلية بكرة الصبح");
+    expect(mergeTranscript("شكرا جدا", "جدا")).toBe("شكرا جدا جدا");
+  });
+});
+
+describe("listening continues until «إيقاف الاستماع»", () => {
+  it("starts listening with continuous Arabic recognition", () => {
     render(<LiveTranscriber />);
+    press(/ابدأ الاستماع/);
     expect(rec().lang).toBe("ar-EG");
     expect(rec().continuous).toBe(true);
     expect(rec().interimResults).toBe(true);
+    expect(status()).toMatch(/يستمع الآن/);
+    expect(screen.getByRole("button", { name: /إيقاف الاستماع/ })).toBeInTheDocument();
   });
 
-  it("shows words while they are spoken and keeps confirmed phrases", () => {
+  it("does not stop on silence: the same session goes on and all words are kept", () => {
     render(<LiveTranscriber />);
-    fireEvent.click(screen.getByRole("button", { name: /ابدأ الاستماع/ }));
-    expect(screen.getByRole("button", { name: /إيقاف مؤقت/ })).toBeInTheDocument();
+    press(/ابدأ الاستماع/);
+    act(() => rec().speak([["أهلا بيكم", true]]));
 
-    act(() => rec().speak(0, [["أهلا", false]]));
-    expect(output()).toContain("أهلا"); // appears before the phrase is final
-
-    act(() => rec().speak(0, [["أهلا بيكم", true]]));
-    act(() => rec().speak(1, [["أهلا بيكم", true], ["في الكلية", false]]));
-    expect(output()).toContain("أهلا بيكم في الكلية");
+    for (const [i, phrase] of ["في الكلية", "النهارده عندنا محاضرة", "الساعة عشرة"].entries()) {
+      act(() => rec().end()); // the browser closes the session after a few seconds of silence
+      expect(status()).toMatch(/يستمع الآن/); // never shown as stopped
+      expect(screen.queryByRole("button", { name: /ابدأ الاستماع|استكمال/ })).not.toBeInTheDocument();
+      wait(300);
+      expect(FakeRecognition.instances).toHaveLength(i + 2); // a new session was opened by itself
+      expect(rec().running).toBe(true);
+      act(() => rec().speak([[phrase, true]]));
+    }
+    expect(text()).toBe("أهلا بيكم في الكلية النهارده عندنا محاضرة الساعة عشرة");
   });
 
-  it("restarts by itself when the browser ends the session, without losing words", () => {
+  it("keeps words that were still being recognised when the silence ended the session", () => {
     render(<LiveTranscriber />);
-    fireEvent.click(screen.getByRole("button", { name: /ابدأ الاستماع/ }));
-    act(() => rec().speak(0, [["الجملة الأولى", true], ["نص لم يكتمل", false]]));
+    press(/ابدأ الاستماع/);
+    act(() => rec().speak([["عايز أسأل", true], ["عن الجدول", false]]));
+    act(() => rec().onerror?.({ error: "no-speech" }));
+    act(() => rec().end());
+    wait(300);
+    act(() => rec().speak([["الأسبوع الجاي", true]]));
+    expect(text()).toBe("عايز أسأل عن الجدول الأسبوع الجاي");
+  });
 
-    act(() => rec().end()); // e.g. Chrome's silence / 60 s limit
-    act(() => vi.advanceTimersByTime(100));
-    expect(rec().starts).toBe(2);
+  it("keeps trying when the browser is not ready to listen again, and never loses text", () => {
+    render(<LiveTranscriber />);
+    press(/ابدأ الاستماع/);
+    act(() => rec().speak([["الجملة الأولى", true]]));
+    FakeRecognition.plan = ["throw", "silent"];
+    act(() => rec().end());
+    wait(300); // restart throws
+    wait(2600); // the check notices it never started and tries again (no onstart)
+    wait(2600); // and again: this time it starts
     expect(rec().running).toBe(true);
-    expect(output()).toContain("الجملة الأولى");
-    expect(output()).toContain("نص لم يكتمل");
-
-    act(() => rec().speak(0, [["الجملة الثانية", true]]));
-    expect(output()).toContain("الجملة الأولى نص لم يكتمل الجملة الثانية");
+    expect(status()).toMatch(/يستمع الآن/);
+    act(() => rec().speak([["الجملة الثانية", true]]));
+    expect(text()).toBe("الجملة الأولى الجملة الثانية");
   });
 
-  it("pauses and resumes while keeping the text", () => {
+  it("retries an automatic restart the browser refuses, and only then asks to continue — text kept", () => {
     render(<LiveTranscriber />);
-    fireEvent.click(screen.getByRole("button", { name: /ابدأ الاستماع/ }));
-    act(() => rec().speak(0, [["قبل الإيقاف", true]]));
-
-    fireEvent.click(screen.getByRole("button", { name: /إيقاف مؤقت/ }));
-    act(() => vi.advanceTimersByTime(200));
-    expect(rec().running).toBe(false);
-    expect(screen.getByText("متوقف مؤقتًا")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /استكمال الاستماع/ }));
-    act(() => rec().speak(0, [["بعد الاستكمال", true]]));
-    expect(output()).toContain("قبل الإيقاف بعد الاستكمال");
-
-    fireEvent.click(screen.getByRole("button", { name: /إيقاف مؤقت/ }));
-    fireEvent.click(screen.getByRole("button", { name: /مسح/ }));
-    expect(output()).toContain("سيظهر النص هنا");
+    press(/ابدأ الاستماع/);
+    act(() => rec().speak([["كلام مهم", true]]));
+    FakeRecognition.plan = ["refuse"];
+    act(() => rec().end());
+    wait(300);
+    wait(1100);
+    expect(rec().running).toBe(true); // second try worked
+    FakeRecognition.plan = ["refuse", "refuse", "refuse", "refuse"];
+    act(() => rec().end());
+    for (let i = 0; i < 6; i++) wait(1100);
+    expect(status()).toMatch(/اضغط «متابعة الاستماع»/);
+    expect(text()).toBe("كلام مهم");
   });
 
-  it("explains a blocked microphone and stops retrying", () => {
+  it("waits for the person to allow the microphone on the first start (no restarts meanwhile)", () => {
+    FakeRecognition.plan = ["silent"];
     render(<LiveTranscriber />);
-    fireEvent.click(screen.getByRole("button", { name: /ابدأ الاستماع/ }));
-    act(() => {
-      rec().onerror?.({ error: "not-allowed" });
-      rec().end();
-    });
-    act(() => vi.advanceTimersByTime(200));
-    expect(rec().starts).toBe(1);
-    expect(screen.getByText(/السماح للموقع باستخدام الميكروفون/)).toBeInTheDocument();
+    press(/ابدأ الاستماع/);
+    wait(10000);
+    expect(FakeRecognition.instances).toHaveLength(1);
+    expect(status()).toMatch(/جارٍ تشغيل الميكروفون/);
+  });
+
+  it("explains a blocked microphone on the first start", () => {
+    FakeRecognition.plan = ["refuse"];
+    render(<LiveTranscriber />);
+    press(/ابدأ الاستماع/);
+    expect(status()).toMatch(/السماح للموقع باستخدام الميكروفون/);
+    wait(5000);
+    expect(FakeRecognition.instances).toHaveLength(1); // no retry loop
+  });
+
+  it("stops only when asked, keeps the text, and continues the same text afterwards", () => {
+    render(<LiveTranscriber />);
+    press(/ابدأ الاستماع/);
+    act(() => rec().speak([["قبل", true], ["الإيقاف", false]]));
+    press(/إيقاف الاستماع/);
+    wait(5000);
+    expect(FakeRecognition.instances).toHaveLength(1); // no restart after stopping
+    expect(status()).toMatch(/تم إيقاف الاستماع — النص محفوظ/);
+    expect(text()).toBe("قبل الإيقاف");
+
+    press(/استكمال الاستماع/);
+    act(() => rec().speak([["بعد الاستكمال", true]]));
+    expect(text()).toBe("قبل الإيقاف بعد الاستكمال");
+  });
+
+  it("saves the text for this tab, so a reload does not lose it; «مسح» clears it", () => {
+    const first = render(<LiveTranscriber />);
+    press(/ابدأ الاستماع/);
+    act(() => rec().speak([["نص محفوظ", true], ["ومؤقت", false]]));
+    expect(window.sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY)).toBe("نص محفوظ ومؤقت");
+    first.unmount();
+
+    render(<LiveTranscriber />);
+    expect(text()).toBe("نص محفوظ ومؤقت");
+    press(/مسح/);
+    expect(window.sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY)).toBeNull();
+  });
+
+  it("writes Android cumulative results only once", () => {
+    render(<LiveTranscriber />);
+    press(/ابدأ الاستماع/);
+    act(() => rec().speak([["النهارده", true]]));
+    act(() => rec().speak([["النهارده", true], ["النهارده عندنا محاضرة", true]], 1));
+    expect(text()).toBe("النهارده عندنا محاضرة");
   });
 
   it("explains when the browser has no speech recognition", () => {

@@ -15,8 +15,8 @@ import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { signTerms } from "@/lib/site-data";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
-import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { LiveTranscriber } from "@/components/site/LiveTranscriber";
+import { SignSlotButton } from "@/components/site/SignSlotButton";
 
 export const Route = createFileRoute("/deaf-support")({
   staticData: { sitemap: true },
@@ -221,7 +221,6 @@ function SignVideos() {
                         <Play className="size-5 fill-current" />
                         {playing ? "إخفاء الفيديو" : "مشاهدة الفيديو"}
                       </button>
-                      <div className="mt-2 flex justify-end"><IconTutorialButton tutorialId="deaf-support.watch-video" label="مشاهدة فيديو لغة الإشارة" /></div>
                     </div>
                   </article>
                 </StaggerItem>
@@ -251,12 +250,16 @@ function Glossary() {
             const on = flipped === t.term;
             return (
               <StaggerItem key={t.term}>
-                <button onClick={() => setFlipped(on ? null : t.term)} className="relative h-40 w-full [perspective:1000px]" aria-pressed={on}>
-                  <motion.div animate={{ rotateY: on ? 180 : 0 }} transition={{ duration: 0.6 }} className="relative h-full w-full [transform-style:preserve-3d]">
-                    <div className="absolute inset-0 grid place-items-center rounded-2xl bg-card p-4 text-xl font-bold text-primary shadow-soft [backface-visibility:hidden]">{t.term}</div>
-                    <div className="absolute inset-0 grid place-items-center rounded-2xl bg-gradient-sea p-4 text-center text-sm text-primary-foreground shadow-lift [backface-visibility:hidden] [transform:rotateY(180deg)]">{t.hint}</div>
-                  </motion.div>
-                </button>
+                <div className="relative">
+                  <button onClick={() => setFlipped(on ? null : t.term)} className="relative h-40 w-full [perspective:1000px]" aria-pressed={on}>
+                    <motion.div animate={{ rotateY: on ? 180 : 0 }} transition={{ duration: 0.6 }} className="relative h-full w-full [transform-style:preserve-3d]">
+                      <div className="absolute inset-0 grid place-items-center rounded-2xl bg-card p-4 text-xl font-bold text-primary shadow-soft [backface-visibility:hidden]">{t.term}</div>
+                      <div className="absolute inset-0 grid place-items-center rounded-2xl bg-gradient-sea p-4 text-center text-sm text-primary-foreground shadow-lift [backface-visibility:hidden] [transform:rotateY(180deg)]">{t.hint}</div>
+                    </motion.div>
+                  </button>
+                  {/* The term's own sign-language video, in the card's corner (not over its name). */}
+                  <SignSlotButton text={t.term} label={`شرح مصطلح «${t.term}»`} matchLabels className="absolute left-2 top-2 z-10" />
+                </div>
               </StaggerItem>
             );
           })}
