@@ -22,6 +22,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as DepartmentsIndexRouteImport } from './routes/departments.index'
 import { Route as DepartmentsSlugRouteImport } from './routes/departments.$slug'
+import { Route as SignLanguageWatchVideoKeyRouteImport } from './routes/sign-language_.watch.$videoKey'
 import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -89,6 +90,12 @@ const DepartmentsSlugRoute = DepartmentsSlugRouteImport.update({
   path: '/departments/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignLanguageWatchVideoKeyRoute =
+  SignLanguageWatchVideoKeyRouteImport.update({
+    id: '/sign-language_/watch/$videoKey',
+    path: '/sign-language/watch/$videoKey',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
   id: '/api/public/media/$',
   path: '/api/public/media/$',
@@ -109,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/student': typeof StudentRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
+  '/sign-language/watch/$videoKey': typeof SignLanguageWatchVideoKeyRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRoutesByTo {
@@ -125,6 +133,7 @@ export interface FileRoutesByTo {
   '/student': typeof StudentRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments': typeof DepartmentsIndexRoute
+  '/sign-language/watch/$videoKey': typeof SignLanguageWatchVideoKeyRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRoutesById {
@@ -142,6 +151,7 @@ export interface FileRoutesById {
   '/student': typeof StudentRoute
   '/departments/$slug': typeof DepartmentsSlugRoute
   '/departments/': typeof DepartmentsIndexRoute
+  '/sign-language_/watch/$videoKey': typeof SignLanguageWatchVideoKeyRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRouteTypes {
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/student'
     | '/departments/$slug'
     | '/departments/'
+    | '/sign-language/watch/$videoKey'
     | '/api/public/media/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -176,6 +187,7 @@ export interface FileRouteTypes {
     | '/student'
     | '/departments/$slug'
     | '/departments'
+    | '/sign-language/watch/$videoKey'
     | '/api/public/media/$'
   id:
     | '__root__'
@@ -192,6 +204,7 @@ export interface FileRouteTypes {
     | '/student'
     | '/departments/$slug'
     | '/departments/'
+    | '/sign-language_/watch/$videoKey'
     | '/api/public/media/$'
   fileRoutesById: FileRoutesById
 }
@@ -209,6 +222,7 @@ export interface RootRouteChildren {
   StudentRoute: typeof StudentRoute
   DepartmentsSlugRoute: typeof DepartmentsSlugRoute
   DepartmentsIndexRoute: typeof DepartmentsIndexRoute
+  SignLanguageWatchVideoKeyRoute: typeof SignLanguageWatchVideoKeyRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
 
@@ -305,6 +319,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DepartmentsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sign-language_/watch/$videoKey': {
+      id: '/sign-language_/watch/$videoKey'
+      path: '/sign-language/watch/$videoKey'
+      fullPath: '/sign-language/watch/$videoKey'
+      preLoaderRoute: typeof SignLanguageWatchVideoKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/media/$': {
       id: '/api/public/media/$'
       path: '/api/public/media/$'
@@ -329,6 +350,7 @@ const rootRouteChildren: RootRouteChildren = {
   StudentRoute: StudentRoute,
   DepartmentsSlugRoute: DepartmentsSlugRoute,
   DepartmentsIndexRoute: DepartmentsIndexRoute,
+  SignLanguageWatchVideoKeyRoute: SignLanguageWatchVideoKeyRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
 export const routeTree = rootRouteImport
