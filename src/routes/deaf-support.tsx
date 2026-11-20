@@ -287,7 +287,10 @@ function Tools() {
         <Reveal from="right">
           <div className="h-full rounded-3xl border border-border bg-card p-8 shadow-soft">
             <BellRing className="size-12 text-alert" />
-            <h3 className="mt-4 text-2xl font-bold text-primary">التنبيهات المرئية</h3>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <h3 className="text-2xl font-bold text-primary">التنبيهات المرئية</h3>
+              <IconTutorialButton tutorialId="deaf-support.visual-alert" label="التنبيه المرئي" />
+            </div>
             <p className="mt-2 text-muted-foreground">كل الإعلانات العاجلة تظهر بوميض لوني وشريط متحرك أعلى الصفحة بدلاً من الأصوات.</p>
             <Button variant="gold" size="lg" className="mt-6 rounded-full" onClick={triggerAlert}>جرّب التنبيه المرئي</Button>
           </div>
@@ -295,7 +298,10 @@ function Tools() {
         <Reveal from="left">
           <div className="h-full rounded-3xl bg-gradient-sea p-8 text-primary-foreground shadow-lift">
             <Mic className="size-12 text-gold" />
-            <h3 className="mt-4 text-2xl font-bold">تحويل الكلام إلى نص</h3>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <h3 className="text-2xl font-bold">تحويل الكلام إلى نص</h3>
+              <IconTutorialButton tutorialId="deaf-support.speech-to-text" label="تحويل الكلام إلى نص" className="grid size-8 shrink-0 place-items-center rounded-full text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground" />
+            </div>
             <p className="mt-2 text-primary-foreground/80">اطلب من المتحدث أن يتكلم قرب الجهاز، وسيظهر كلامه مكتوباً أمامك مباشرة.</p>
             <LiveTranscriber />
           </div>

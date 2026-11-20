@@ -230,6 +230,23 @@
   }
 }
 
+/* Provider brand colors are fixed, independent of the college palette. */
+.provider-sign-in {
+  --provider-background: #FFFFFF;
+  --provider-border: #747775;
+  --provider-text: #1F1F1F;
+  background: var(--provider-background);
+  border: 1px solid var(--provider-border);
+  color: var(--provider-text);
+  font-weight: 500;
+}
+.dark .provider-sign-in {
+  --provider-background: #131314;
+  --provider-border: #8E918F;
+  --provider-text: #E3E3E3;
+}
+.provider-sign-in:hover { background: var(--provider-background); color: var(--provider-text); }
+
 @utility text-gradient-gold {
   background: var(--gradient-gold);
   -webkit-background-clip: text;

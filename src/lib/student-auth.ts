@@ -1,10 +1,39 @@
-// Helpers for the student login page (/student): email/password plus
-// Google and Microsoft through Supabase Auth.
-//
-// signInWithOAuth sends the browser straight to Supabase's /authorize page,
-// which shows a raw JSON error if the provider is not enabled. The page first
-// reads the project's public auth settings so a provider that is not enabled
-// is shown as unavailable instead.
+// Helpers for the student login page (/student).
+
+export function studentOAuthOptions(provider: "google" | "azure", origin: string) {
+  return {
+    provider,
+    options: {
+      redirectTo: `${new URL(origin).origin}/student`,
+      ...(provider === "azure" ? { scopes: "email" } : {}),
+      queryParams: { prompt: "select_account" },
+    },
+  };
+}
+
+/**
+ * Which OAuth providers are enabled in Supabase Auth, read from the project's
+ * public settings endpoint. signInWithOAuth never reports a disabled provider:
+ * it just sends the browser to Supabase, which then shows a raw JSON error page.
+ * Returns null when the status cannot be read (the sign-in is then attempted).
+ */
+export async function fetchOAuthProviderStatus(): Promise<{ google: boolean; azure: boolean } | null> {
+  const url = import.meta.env["VITE_SUPABASE_URL"] as string | undefined;
+  const key = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] as string | undefined;
+  if (!url || !key) return null;
+  try {
+    const response = await fetch(`${url.replace(/\/+$/, "")}/auth/v1/settings`, { headers: { apikey: key } });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { external?: Record<string, unknown> };
+    return { google: body.external?.["google"] === true, azure: body.external?.["azure"] === true };
+  } catch {
+    return null;
+  }
+}
+
+export function hasOlderStudentProfile(profiles: { created_at: string }[], createdAt: string) {
+  return profiles.some((profile) => new Date(profile.created_at).getTime() < new Date(createdAt).getTime());
+}
 
 /** Reads an error that Supabase appended to the return URL (e.g. an email confirmation link). */
 export function readAuthRedirectError(location: { search: string; hash: string }) {
@@ -25,16 +54,9 @@ export function readAuthRedirectError(location: { search: string; hash: string }
   }
 }
 
-/** Message for an error returned to /student by a sign-in redirect or email link. */
+/** Message for an error returned to /student by an email confirmation link. */
 export function authRedirectErrorMessage(description: string) {
   const text = description.toLowerCase();
-  if (text.includes("provider") && (text.includes("not enabled") || text.includes("not supported") || text.includes("unsupported"))) {
-    const name = text.includes("azure") || text.includes("microsoft") ? "Microsoft" : "Google";
-    return `تسجيل الدخول باستخدام ${name} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`;
-  }
-  if (text.includes("access_denied") || text.includes("cancel")) {
-    return "تم إلغاء تسجيل الدخول.";
-  }
   if (text.includes("expired") || text.includes("invalid")) {
     return "انتهت صلاحية رابط التأكيد. سجّل الدخول مرة أخرى أو اطلب رابطًا جديدًا.";
   }
@@ -82,78 +104,4 @@ export function readHashSessionTokens(hash: string) {
   const access_token = params.get("access_token");
   const refresh_token = params.get("refresh_token");
   return access_token && refresh_token ? { access_token, refresh_token } : null;
-}
-
-export type OAuthProvider = "google" | "azure";
-
-export type AuthProviderSettings = {
-  google: boolean;
-  azure: boolean;
-  email: boolean;
-  signupDisabled: boolean;
-};
-
-export const NO_AUTH_PROVIDERS: AuthProviderSettings = {
-  google: false,
-  azure: false,
-  email: true,
-  signupDisabled: false,
-};
-
-let cachedSettings: Promise<AuthProviderSettings> | null = null;
-
-function readEnv(name: "VITE_SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_KEY") {
-  const value = (import.meta.env as Record<string, string | undefined>)[name];
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-export function parseAuthSettings(payload: unknown): AuthProviderSettings {
-  if (typeof payload !== "object" || payload === null) return NO_AUTH_PROVIDERS;
-  const record = payload as Record<string, unknown>;
-  const external =
-    typeof record["external"] === "object" && record["external"] !== null
-      ? (record["external"] as Record<string, unknown>)
-      : {};
-  return {
-    google: external["google"] === true,
-    azure: external["azure"] === true,
-    // Email login is the baseline; only hide it if the project explicitly says so.
-    email: external["email"] !== false,
-    signupDisabled: record["disable_signup"] === true,
-  };
-}
-
-async function fetchAuthSettings(): Promise<AuthProviderSettings> {
-  const url = readEnv("VITE_SUPABASE_URL");
-  const key = readEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
-  if (!url || !key) return NO_AUTH_PROVIDERS;
-  const response = await fetch(`${url.replace(/\/+$/, "")}/auth/v1/settings`, {
-    headers: { apikey: key },
-  });
-  if (!response.ok) throw new Error(`AUTH_SETTINGS_HTTP_${response.status}`);
-  return parseAuthSettings(await response.json());
-}
-
-/** Enabled sign-in providers for this Supabase project (cached per page load). */
-export function getAuthProviderSettings(options: { refresh?: boolean } = {}) {
-  if (!cachedSettings || options.refresh) {
-    cachedSettings = fetchAuthSettings().catch((error) => {
-      cachedSettings = null;
-      throw error;
-    });
-  }
-  return cachedSettings;
-}
-
-/** Student-facing message for a Google/Microsoft sign-in that could not start. */
-export function oauthAuthErrorMessage(error: unknown, provider: OAuthProvider) {
-  const text = error instanceof Error ? error.message.toLowerCase() : "";
-  const name = provider === "google" ? "Google" : "Microsoft";
-  if (text.includes("provider is not enabled") || text.includes("unsupported provider")) {
-    return `تسجيل الدخول باستخدام ${name} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`;
-  }
-  if (text.includes("failed to fetch") || text.includes("network") || text.includes("timeout")) {
-    return "تعذر الاتصال بخدمة تسجيل الدخول. تحقق من الإنترنت ثم حاول مرة أخرى.";
-  }
-  return `تعذر بدء تسجيل الدخول باستخدام ${name}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`;
 }

@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   validate:
-    name: Typecheck, lint, tests, and build
+    name: Typecheck, lint, tests, build, and Worker dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,12 +43,15 @@ jobs:
       - name: Production build
         run: pnpm build
 
+      - name: Validate Cloudflare Worker bundle
+        run: pnpm exec wrangler deploy --dry-run
+
       - name: Archive production build
         uses: actions/upload-artifact@v4
         with:
           name: college-portal-build
           path: |
-            .output/
+            dist/
             .wrangler/deploy/config.json
           if-no-files-found: error
           include-hidden-files: true
