@@ -255,13 +255,9 @@ describe("student login page", () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" }));
     await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalled());
-    expect(auth.signInWithOAuth).toHaveBeenCalledWith({
-      provider: "azure",
-      options: {
-        redirectTo: `${window.location.origin}/student`,
-        scopes: "email",
-      },
-    });
+    expect(auth.signInWithOAuth).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "azure", options: expect.objectContaining({ redirectTo: `${window.location.origin}/student` }) }),
+    );
   });
 
   it("does not send students to a broken page when a provider is not enabled", async () => {

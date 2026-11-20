@@ -356,10 +356,8 @@ function StudentPage() {
         provider,
         options: {
           redirectTo: `${window.location.origin}/student`,
-          // Supabase's Azure provider requires the email scope specifically.
-          scopes: provider === "azure" ? "email" : "openid email profile",
-          // Ask Google to show its account chooser; keep Microsoft's OIDC request minimal.
-          ...(provider === "google" ? { queryParams: { prompt: "select_account" } } : {}),
+          scopes: "openid email profile",
+          queryParams: { prompt: "select_account" },
         },
       });
       if (error) throw error;
