@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Hand, Play, RefreshCw, Video } from "lucide-react";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
@@ -16,7 +16,7 @@ function SignLanguagePage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
 
-  async function loadVideos() {
+  const loadVideos = useCallback(async () => {
     setLoading(true);
     setMessage("");
     try {
@@ -35,11 +35,11 @@ function SignLanguagePage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void loadVideos();
-  }, []);
+  }, [loadVideos]);
 
   return (
     <main dir="rtl" className="min-h-screen bg-background py-12">
