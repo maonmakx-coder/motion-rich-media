@@ -142,16 +142,9 @@ export function SignLanguageAssist() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  // The floating sign-language button is a global library entry, so always
-  // show every saved video instead of filtering by the page currently open.
-  const pageVideos = Object.entries(videos)
-    .filter(([, video]) => Boolean(video.video_path))
-    .sort(
-      ([, left], [, right]) =>
-        left.page.localeCompare(right.page, "ar") ||
-        left.lesson.localeCompare(right.lesson, "ar") ||
-        left.label.localeCompare(right.label, "ar"),
-    );
+  const pageVideos = Object.entries(videos).filter(
+    ([key, video]) => key.startsWith(`${pathname}:`) || video.page === pathname,
+  );
   const selectedVideo = selectedKey ? videos[selectedKey] : undefined;
   const videoUrl = selectedVideo?.video_path
     ? mediaUrl("sign-videos", selectedVideo.video_path)
@@ -256,7 +249,7 @@ export function SignLanguageAssist() {
                         {video.label || "شرح بلغة الإشارة"}
                       </span>
                       <span className="mt-1 block text-xs text-muted-foreground">
-                        {video.page === "icon-tutorials" ? "شرح استخدام الموقع" : "فيديو لغة الإشارة"}
+                        {video.video_path ? "اضغط لمشاهدة الفيديو" : "الفيديو غير متاح حاليًا"}
                       </span>
                     </span>
                     <Hand className="size-5 shrink-0 text-primary" aria-hidden="true" />
