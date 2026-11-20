@@ -382,7 +382,12 @@ function AdminPage() {
     try {
       const result = await adminLogin({ data: { passcode } });
       if (!result.ok) {
-        setMessage(result.error === "locked" ? "تم إيقاف المحاولة مؤقتًا بسبب محاولات دخول غير صحيحة." : "بيانات الدخول غير صحيحة أو إعدادات الخادم غير مكتملة.");
+        const loginMessages = {
+          locked: "تم إيقاف المحاولة مؤقتًا بسبب محاولات دخول غير صحيحة.",
+          invalid: "رمز دخول الإدارة غير صحيح.",
+          server: "إعدادات تسجيل دخول الإدارة على الخادم غير مكتملة. تحقق من إعداد ADMIN_PASSCODES واتصال Supabase.",
+        } as const;
+        setMessage(loginMessages[result.error]);
         return;
       }
       const verified = await verifyAdminMagicLink(result.token_hash);
