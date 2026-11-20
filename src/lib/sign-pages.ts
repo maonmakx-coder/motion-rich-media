@@ -67,6 +67,10 @@ export function targetVideoKey(scope: string, text: string, phrase = false) {
   return `${SIGN_KEY_PREFIX}${where}#${phrase ? "~" : ""}${normalizeSectionTitle(text)}`;
 }
 
+/** The explanation video under the lecture table («مشاهدة الفيديو»), uploaded from «المسؤول». */
+export const SCHEDULE_VIDEO_TEXT = "جدول المحاضرات";
+export const SCHEDULE_VIDEO_KEY = targetVideoKey("/schedules", SCHEDULE_VIDEO_TEXT);
+
 /** Kept for links saved for section headings: same format as an exact-text link. */
 export function sectionVideoKey(path: string, heading: string) {
   return targetVideoKey(path, heading);

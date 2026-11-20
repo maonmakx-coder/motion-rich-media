@@ -60,23 +60,35 @@ export type LibraryDetails = { category?: string; description?: string; publishe
  */
 export const SIGN_CONTENT_GROUP = "sign-content";
 
-/** Uploads a new video into the sign-language video library and returns it. */
-export async function uploadLibraryVideo(file: File, title: string, details: LibraryDetails = {}): Promise<LibraryVideo> {
+/** Saves a cover picture taken from the video; null when the browser cannot make one. */
+export async function uploadCover(file: File): Promise<string | null> {
+  try {
+    const cover = await captureCover(file);
+    const path = `sign-library-covers/${crypto.randomUUID()}.jpg`;
+    const { error } = await supabase.storage.from("site-media").upload(path, cover, { contentType: "image/jpeg", upsert: false });
+    return error ? null : path;
+  } catch (error) {
+    console.warn("Cover could not be created", error);
+    return null;
+  }
+}
+
+/** Stores a video file in the sign-language videos storage and returns its path. */
+export async function uploadVideoFile(file: File, folder = "sign-library") {
   const invalid = validateSignVideo(file);
   if (invalid) throw new Error(invalid);
-  const videoPath = `sign-library/${crypto.randomUUID()}.mp4`;
+  const videoPath = `${folder}/${crypto.randomUUID()}.mp4`;
+  const { error } = await supabase.storage.from("sign-videos").upload(videoPath, file, { contentType: "video/mp4", upsert: false });
+  if (error) throw error;
+  return videoPath;
+}
+
+/** Uploads a new video into the sign-language video library and returns it. */
+export async function uploadLibraryVideo(file: File, title: string, details: LibraryDetails = {}): Promise<LibraryVideo> {
+  const videoPath = await uploadVideoFile(file);
   let coverPath: string | null = null;
-  const { error: uploadError } = await supabase.storage.from("sign-videos").upload(videoPath, file, { contentType: "video/mp4", upsert: false });
-  if (uploadError) throw uploadError;
   try {
-    try {
-      const cover = await captureCover(file);
-      const path = `sign-library-covers/${crypto.randomUUID()}.jpg`;
-      const { error: coverError } = await supabase.storage.from("site-media").upload(path, cover, { contentType: "image/jpeg", upsert: false });
-      if (!coverError) coverPath = path;
-    } catch (error) {
-      console.warn("Cover could not be created", error);
-    }
+    coverPath = await uploadCover(file);
     const sourceKey = `${SIGN_LIBRARY_PREFIX}${crypto.randomUUID()}`;
     await saveSignVideo({
       data: {
@@ -117,4 +129,23 @@ export async function linkVideo(key: string, title: string, lesson: string, sour
 /** Removes a link; the video stays in the library. */
 export async function unlinkVideo(key: string) {
   return unlinkSignVideo({ data: { key } });
+}
+
+/**
+ * Uploads a video straight to one place on the site (for example the explanation under the
+ * lecture table). A video already there is replaced; its old file is removed when nothing else uses it.
+ */
+export async function uploadSlotVideo(key: string, title: string, lesson: string, file: File) {
+  const videoPath = await uploadVideoFile(file, "sign-pages");
+  let coverPath: string | null = null;
+  try {
+    coverPath = await uploadCover(file);
+    await saveSignVideo({
+      data: { key, label: title.trim(), description: "", lesson: lesson.slice(0, 200) || "عام", page: SIGN_PAGES_GROUP, video_path: videoPath, file_name: file.name, thumbnail_path: coverPath },
+    });
+  } catch (error) {
+    await supabase.storage.from("sign-videos").remove([videoPath]);
+    if (coverPath) await supabase.storage.from("site-media").remove([coverPath]);
+    throw error;
+  }
 }

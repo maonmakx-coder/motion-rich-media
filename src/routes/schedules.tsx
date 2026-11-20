@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Filter } from "lucide-react";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { SignSlotButton } from "@/components/site/SignSlotButton";
+import { SCHEDULE_VIDEO_TEXT } from "@/lib/sign-pages";
 import heroImg from "@/assets/dept-edu.jpg";
 import { PageHero } from "@/components/site/PageHero";
 import { departments, years } from "@/lib/site-data";
@@ -257,9 +258,9 @@ function SchedulesPage() {
             </div>
           )}
         </div>
-        <div className="mt-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-          <SignSlotButton text="جدول المحاضرات" label="شرح جدول المحاضرات" />
-          <span aria-hidden="true">شرح جدول المحاضرات بلغة الإشارة</span>
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-muted-foreground">
+          <SignSlotButton text={SCHEDULE_VIDEO_TEXT} label="شرح جدول المحاضرات" variant="watch" />
+          <span>شرح جدول المحاضرات بلغة الإشارة</span>
         </div>
         <p className="mt-4 text-xs leading-6 text-muted-foreground">يتم ترتيب المحاضرات تلقائيًا حسب اليوم ووقت البداية. الجدول يتحدث تلقائيًا عند نشر تعديل جديد من الإدارة.</p>
       </section>

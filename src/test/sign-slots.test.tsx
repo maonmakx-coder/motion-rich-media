@@ -16,7 +16,7 @@ vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ video
 import { DeptCard } from "@/components/site/DeptCard";
 import { SignSlotButton } from "@/components/site/SignSlotButton";
 import { departments } from "@/lib/site-data";
-import { findLinkableElements, findSlotVideo, matchTargets, slotVideoKeys, videosForPage } from "@/lib/sign-pages";
+import { findLinkableElements, findSlotVideo, matchTargets, SCHEDULE_VIDEO_KEY, SCHEDULE_VIDEO_TEXT, slotVideoKeys, videosForPage } from "@/lib/sign-pages";
 
 const row = (key: string, label: string, overrides: Partial<SignVideoRow> = {}): SignVideoRow => ({
   key, label, page: "sign-pages", description: "", lesson: "", video_path: `sign-library/${encodeURIComponent(label)}.mp4`, file_name: "v.mp4", thumbnail_path: null, ...overrides,
@@ -120,5 +120,35 @@ describe("«لغة الإشارة» buttons in cards (terms, lecture table)", ()
     const videos = { "sign:*#المقرر": row("sign:*#المقرر", "المقرر") };
     expect(findSlotVideo(videos, slotVideoKeys("/deaf-support", "المقرر"), "المقرر")?.key).toBe("sign:*#المقرر");
     expect(findSlotVideo({}, slotVideoKeys("/deaf-support", "المقرر"), "المقرر", true)).toBeNull();
+  });
+});
+
+describe("«مشاهدة الفيديو» under the lecture table", () => {
+  const renderWatch = () => render(<SignSlotButton text={SCHEDULE_VIDEO_TEXT} label="شرح جدول المحاضرات" variant="watch" />);
+
+  it("plays the explanation video the administrator uploaded for the timetable", async () => {
+    router.pathname = "/schedules";
+    expect(SCHEDULE_VIDEO_KEY).toBe("sign:/schedules#جدول المحاضرات");
+    site.videos = { [SCHEDULE_VIDEO_KEY]: row(SCHEDULE_VIDEO_KEY, "شرح جدول المحاضرات", { video_path: "sign-pages/table.mp4" }) };
+    renderWatch();
+    const button = screen.getByRole("button", { name: "مشاهدة الفيديو: شرح جدول المحاضرات" });
+    expect(button).toHaveTextContent("مشاهدة الفيديو");
+    await click(button);
+    const video = screen.getByRole("dialog").querySelector("video");
+    expect(video?.getAttribute("src")).toBe("/api/public/media/sign-videos/sign-pages/table.mp4");
+    expect(video).toHaveAttribute("autoplay");
+  });
+
+  it("says the video is not available yet before it is uploaded, and can be pressed again", async () => {
+    router.pathname = "/schedules";
+    renderWatch();
+    await click(screen.getByRole("button", { name: /مشاهدة الفيديو/ }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("غير متوفر حاليًا");
+    expect(screen.getByRole("dialog").querySelector("video")).toBeNull();
+  });
+
+  it("counts as the table's sign-language button (no second automatic button)", () => {
+    renderWatch();
+    expect(findLinkableElements(document.body).filter((item) => item.kind === "slot").map((item) => item.text)).toEqual([SCHEDULE_VIDEO_TEXT]);
   });
 });

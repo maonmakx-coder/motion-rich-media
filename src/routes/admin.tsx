@@ -10,6 +10,7 @@ import { IconTutorialManager } from "@/components/admin/IconTutorialManager";
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
 import { SignContentManager } from "@/components/admin/SignContentManager";
+import { ScheduleVideoManager } from "@/components/admin/ScheduleVideoManager";
 
 type AdminScheduleLecture = {
   id: string;
@@ -1030,6 +1031,8 @@ function AdminPage() {
           <AdminStudentsPanel />
 
           <SignContentManager videos={videos} onRefresh={refreshVideos} />
+
+          <ScheduleVideoManager videos={videos} onRefresh={refreshVideos} />
 
           <IconTutorialManager videos={videos} onRefresh={refreshVideos} />
 

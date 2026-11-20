@@ -98,7 +98,7 @@ function SignLanguagePage() {
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {shown.map((item) => (
-              <article key={item.key} className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+              <article key={item.key} className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
                 <button type="button" onClick={() => setOpen(item)} aria-label={`مشاهدة فيديو لغة الإشارة: ${item.title}`} className="group relative block w-full bg-muted">
                   {item.thumbnailPath ? (
                     <img src={mediaUrl("site-media", item.thumbnailPath)} alt="" loading="lazy" className="h-52 w-full object-cover" />
@@ -109,13 +109,18 @@ function SignLanguagePage() {
                     <span className="grid size-14 place-items-center rounded-full bg-gold text-gold-foreground shadow-xl"><Play className="size-6 translate-x-0.5 fill-current" /></span>
                   </span>
                 </button>
-                <div className="p-5">
+                <div className="flex flex-1 flex-col p-5">
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="rounded-full bg-primary/10 px-3 py-1 text-xs text-primary">{item.category}</span>
                     <SignLanguageButton label={`شرح «${item.title}»`} onClick={() => setOpen(item)} />
                   </div>
                   <h3 className="text-lg font-bold">{item.title}</h3>
                   {item.description && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{item.description}</p>}
+                  <div className="mt-auto pt-4">
+                    <button type="button" onClick={() => setOpen(item)} aria-label={`مشاهدة الفيديو: ${item.title}`} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                      <Play className="size-4 fill-current" aria-hidden="true" /> مشاهدة الفيديو
+                    </button>
+                  </div>
                 </div>
               </article>
             ))}

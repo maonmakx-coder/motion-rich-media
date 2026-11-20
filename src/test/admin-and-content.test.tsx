@@ -17,16 +17,19 @@ vi.mock("@/integrations/supabase/client", () => {
 
 const server = vi.hoisted(() => ({ saveSignVideo: vi.fn(), deleteSignVideo: vi.fn() }));
 vi.mock("@/lib/admin.functions", () => server);
-const links = vi.hoisted(() => ({ uploadLibraryVideo: vi.fn() }));
+const students = vi.hoisted(() => ({ updateStudentProfile: vi.fn(), clearStudentProfile: vi.fn() }));
+vi.mock("@/lib/admin-students.functions", () => students);
+const links = vi.hoisted(() => ({ uploadLibraryVideo: vi.fn(), uploadVideoFile: vi.fn(), uploadCover: vi.fn(), uploadSlotVideo: vi.fn() }));
 vi.mock("@/lib/sign-links-client", () => ({
   SIGN_CONTENT_GROUP: "sign-content",
-  uploadLibraryVideo: links.uploadLibraryVideo,
+  ...links,
   validateSignVideo: (file: File) => (file.name.endsWith(".mp4") ? null : "يسمح برفع فيديو MP4 فقط."),
 }));
 const site = vi.hoisted(() => ({ videos: {} as Record<string, SignVideoRow> }));
 vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ videos: site.videos, content: {} }) }));
 
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
+import { ScheduleVideoManager } from "@/components/admin/ScheduleVideoManager";
 import { SignContentManager } from "@/components/admin/SignContentManager";
 import { Route as SignLanguageRoute } from "@/routes/sign-language";
 
@@ -49,13 +52,22 @@ beforeEach(() => {
   server.saveSignVideo.mockResolvedValue({ ok: true });
   server.deleteSignVideo.mockResolvedValue({ ok: true });
   links.uploadLibraryVideo.mockResolvedValue({});
+  links.uploadVideoFile.mockResolvedValue("sign-library/new.mp4");
+  links.uploadCover.mockResolvedValue("sign-library-covers/new.jpg");
+  links.uploadSlotVideo.mockResolvedValue(undefined);
+  students.updateStudentProfile.mockResolvedValue({ ok: true });
+  students.clearStudentProfile.mockResolvedValue({ ok: true });
   vi.spyOn(window, "confirm").mockReturnValue(true);
+  // A chosen video is previewed from the computer before it is uploaded.
+  URL.createObjectURL = vi.fn(() => "blob:preview");
+  URL.revokeObjectURL = vi.fn();
 });
 
-describe("«المسؤول»: students who saved their timetable details", () => {
+describe("«المسؤول»: «بيانات الطلاب»", () => {
   it("lists the students who saved a department or year, with their count and save date", async () => {
     render(<AdminStudentsPanel />);
     await flush();
+    expect(screen.getByRole("heading", { name: "بيانات الطلاب" })).toBeInTheDocument();
     expect(db.filters).toEqual(["from:profiles", "or:department.not.is.null,study_year.not.is.null"]);
     expect(screen.getByTestId("students-total")).toHaveTextContent("2"); // the admin account is not a student
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
@@ -77,34 +89,102 @@ describe("«المسؤول»: students who saved their timetable details", () =>
     fireEvent.change(screen.getByLabelText("فلترة حسب الفرقة الدراسية"), { target: { value: "2" } });
     expect(screen.getByText("لا يوجد طلاب مطابقون للبحث أو الفلاتر.")).toBeInTheDocument();
   });
+
+  it("lets the administrator correct a student's name, department and year", async () => {
+    render(<AdminStudentsPanel />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "تعديل بيانات منى حسن" }));
+    fireEvent.change(screen.getByLabelText("اسم الطالب بالكامل"), { target: { value: "منى حسن علي" } });
+    fireEvent.change(screen.getByLabelText("القسم"), { target: { value: "educational-technology" } });
+    fireEvent.change(screen.getByLabelText("الفرقة الدراسية"), { target: { value: "3" } });
+    const save = screen.getByRole("button", { name: /حفظ/ });
+    await act(async () => {
+      fireEvent.click(save);
+      fireEvent.click(save); // a double press saves once
+    });
+    expect(students.updateStudentProfile).toHaveBeenCalledTimes(1);
+    expect(students.updateStudentProfile).toHaveBeenCalledWith({ data: { id: "2", full_name: "منى حسن علي", department: "educational-technology", study_year: "3" } });
+    expect(screen.getByRole("status")).toHaveTextContent("تم حفظ تعديل بيانات «منى حسن علي».");
+    expect(screen.getByRole("button", { name: "تعديل بيانات منى حسن" })).toBeEnabled(); // ready again
+  });
+
+  it("deletes a student's saved details after confirming, keeping the account", async () => {
+    render(<AdminStudentsPanel />);
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حذف بيانات أحمد علي" }));
+    });
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("يبقى حساب الطالب كما هو"));
+    expect(students.clearStudentProfile).toHaveBeenCalledWith({ data: { id: "1" } });
+    expect(screen.getByRole("status")).toHaveTextContent("تم حذف بيانات «أحمد علي» المحفوظة.");
+  });
+
+  it("does nothing when the deletion is not confirmed", async () => {
+    vi.mocked(window.confirm).mockReturnValue(false);
+    render(<AdminStudentsPanel />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "حذف بيانات أحمد علي" }));
+    expect(students.clearStudentProfile).not.toHaveBeenCalled();
+  });
 });
 
-describe("«المسؤول»: sign-language content management", () => {
+describe("«المسؤول»: «إدارة فيديوهات لغة الإشارة»", () => {
   const videos = {
     "sign-library:a": row("sign-library:a", "التحية", { lesson: "مصطلحات", description: "إشارة التحية" }),
     "sign-library:b": row("sign-library:b", "مسودة", { page: "sign-library" }),
     "deaf-support:term:1": row("deaf-support:term:1", "يلا", { page: "/deaf-support" }),
   };
 
-  it("adds content with title, category, description and video, then refreshes the library", async () => {
+  it("«إضافة فيديو جديد»: uploads a video from the computer with its title, previewed before saving", async () => {
     const onRefresh = vi.fn(async () => {});
     render(<SignContentManager videos={videos} onRefresh={onRefresh} />);
-    fireEvent.change(screen.getByLabelText("عنوان المحتوى"), { target: { value: "المحاضرة" } });
-    fireEvent.change(screen.getByLabelText("القسم / التصنيف"), { target: { value: "مصطلحات جامعية" } });
-    fireEvent.change(screen.getByLabelText("شرح أو وصف المحتوى"), { target: { value: "الدرس في القاعة" } });
+    expect(screen.getByRole("heading", { name: "إدارة فيديوهات لغة الإشارة" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("عنوان الفيديو")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "إضافة فيديو جديد" }));
+    fireEvent.change(screen.getByLabelText("عنوان الفيديو"), { target: { value: "المحاضرة" } });
     const file = new File([new Uint8Array(10)], "lecture.mp4", { type: "video/mp4" });
-    fireEvent.change(screen.getByLabelText(/رفع ملف الفيديو/), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText(/رفع ملف الفيديو من الكمبيوتر/), { target: { files: [file] } });
+    expect(screen.getByLabelText("معاينة الفيديو الجديد قبل النشر")).toHaveAttribute("src", "blob:preview");
+    const save = screen.getByRole("button", { name: "حفظ الفيديو" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "إضافة المحتوى" }));
+      fireEvent.click(save);
+      fireEvent.click(save); // a double press uploads once
     });
-    expect(links.uploadLibraryVideo).toHaveBeenCalledWith(file, "المحاضرة", { title: "المحاضرة", category: "مصطلحات جامعية", description: "الدرس في القاعة", published: true });
+    expect(links.uploadLibraryVideo).toHaveBeenCalledTimes(1);
+    expect(links.uploadLibraryVideo).toHaveBeenCalledWith(file, "المحاضرة", { category: "عام", description: "", published: true });
     expect(onRefresh).toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent("تمت إضافة «المحاضرة» إلى مكتبة إدارة المحتوى.");
+    expect(screen.getByRole("status")).toHaveTextContent("تم حفظ «المحاضرة» ونشره للطلاب في صفحة «لغة الإشارة».");
+    expect(screen.queryByLabelText("عنوان الفيديو")).not.toBeInTheDocument(); // the form closes
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview");
+  });
+
+  it("keeps the optional category and description, and asks for a title and a file", async () => {
+    render(<SignContentManager videos={videos} onRefresh={vi.fn(async () => {})} />);
+    fireEvent.click(screen.getByRole("button", { name: "إضافة فيديو جديد" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ الفيديو" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("اكتب عنوان الفيديو.");
+    fireEvent.change(screen.getByLabelText("عنوان الفيديو"), { target: { value: "التحية" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ الفيديو" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("اختر ملف الفيديو من جهازك (MP4).");
+    fireEvent.change(screen.getByLabelText(/القسم \/ التصنيف/), { target: { value: "مصطلحات جامعية" } });
+    fireEvent.change(screen.getByLabelText(/شرح أو وصف الفيديو/), { target: { value: "الدرس في القاعة" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    const file = new File([new Uint8Array(10)], "hello.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText(/رفع ملف الفيديو من الكمبيوتر/), { target: { files: [file] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ الفيديو" }));
+    });
+    expect(links.uploadLibraryVideo).toHaveBeenCalledWith(file, "التحية", { category: "مصطلحات جامعية", description: "الدرس في القاعة", published: false });
+    expect(screen.getByRole("status")).toHaveTextContent("لن يظهر للطلاب حتى تضغط «نشر»");
   });
 
   it("lists only content items in the library and edits, hides or deletes them", async () => {
     render(<SignContentManager videos={videos} onRefresh={vi.fn(async () => {})} />);
-    const library = screen.getByRole("list", { name: "مكتبة إدارة المحتوى" });
+    const library = screen.getByRole("list", { name: "الفيديوهات المحفوظة" });
     expect(within(library).getAllByRole("listitem")).toHaveLength(2);
     expect(within(library).queryByText("يلا")).not.toBeInTheDocument();
     expect(within(library).getByText("غير منشور في صفحة «لغة الإشارة»")).toBeInTheDocument();
@@ -115,7 +195,7 @@ describe("«المسؤول»: sign-language content management", () => {
     expect(server.saveSignVideo).toHaveBeenCalledWith({ data: expect.objectContaining({ key: "sign-library:a", page: "sign-library", label: "التحية", lesson: "مصطلحات" }) });
 
     fireEvent.click(screen.getByRole("button", { name: "تعديل التحية" }));
-    fireEvent.change(screen.getAllByLabelText("عنوان المحتوى")[1]!, { target: { value: "التحية الصباحية" } });
+    fireEvent.change(screen.getByLabelText("عنوان الفيديو"), { target: { value: "التحية الصباحية" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "حفظ التعديلات" }));
     });
@@ -126,6 +206,51 @@ describe("«المسؤول»: sign-language content management", () => {
       fireEvent.click(screen.getByRole("button", { name: "حذف مسودة" }));
     });
     expect(server.deleteSignVideo).toHaveBeenCalledWith({ data: { key: "sign-library:b" } });
+  });
+
+  it("watches a saved video before publishing it, and replaces a video with a new file and cover", async () => {
+    render(<SignContentManager videos={videos} onRefresh={vi.fn(async () => {})} />);
+    fireEvent.click(screen.getByRole("button", { name: "مشاهدة مسودة" }));
+    expect(document.querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/sign-library/14.mp4");
+
+    fireEvent.click(screen.getByRole("button", { name: "تعديل التحية" }));
+    const file = new File([new Uint8Array(10)], "new.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText(/استبدال الفيديو/), { target: { files: [file] } });
+    expect(screen.getByLabelText("معاينة الفيديو البديل قبل الحفظ")).toHaveAttribute("src", "blob:preview");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ التعديلات" }));
+    });
+    expect(links.uploadVideoFile).toHaveBeenCalledWith(file);
+    expect(server.saveSignVideo).toHaveBeenLastCalledWith({ data: expect.objectContaining({ key: "sign-library:a", video_path: "sign-library/new.mp4", file_name: "new.mp4", thumbnail_path: "sign-library-covers/new.jpg", page: "sign-content" }) });
+  });
+});
+
+describe("«المسؤول»: the timetable's explanation video", () => {
+  const key = "sign:/schedules#جدول المحاضرات";
+
+  it("uploads the video students open with «مشاهدة الفيديو» under the table", async () => {
+    const onRefresh = vi.fn(async () => {});
+    render(<ScheduleVideoManager videos={{}} onRefresh={onRefresh} />);
+    expect(screen.getByRole("heading", { name: "فيديو شرح الجدول الدراسي" })).toBeInTheDocument();
+    expect(screen.getByText(/لم يُرفع فيديو شرح الجدول بعد/)).toBeInTheDocument();
+    const file = new File([new Uint8Array(10)], "table.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText(/ملف الفيديو من جهازك/), { target: { files: [file] } });
+    expect(screen.getByLabelText("معاينة فيديو شرح الجدول قبل الحفظ")).toHaveAttribute("src", "blob:preview");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ الفيديو" }));
+    });
+    expect(links.uploadSlotVideo).toHaveBeenCalledWith(key, "شرح جدول المحاضرات", "الجداول الدراسية", file);
+    expect(onRefresh).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("تم حفظ فيديو شرح الجدول");
+  });
+
+  it("shows the current video, and deletes it after confirming", async () => {
+    render(<ScheduleVideoManager videos={{ [key]: row(key, "شرح جدول المحاضرات", { page: "sign-pages", video_path: "sign-pages/t.mp4" }) }} onRefresh={vi.fn(async () => {})} />);
+    expect(document.querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/sign-pages/t.mp4");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حذف الفيديو" }));
+    });
+    expect(server.deleteSignVideo).toHaveBeenCalledWith({ data: { key } });
   });
 });
 
@@ -148,6 +273,19 @@ describe("the public «لغة الإشارة» page", () => {
     for (const tool of [/إضافة/, /تعديل/, /حذف/, /إدارة المحتوى/]) expect(screen.queryByRole("button", { name: tool })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "لغة الإشارة: شرح «التحية»" }));
+    expect(screen.getByRole("dialog").querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/sign-library/14.mp4");
+  });
+
+  it("shows each video as a card with its picture, title and «مشاهدة الفيديو»", async () => {
+    site.videos = { "sign-library:a": row("sign-library:a", "التحية", { thumbnail_path: "sign-library-covers/a.jpg" }) };
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    render(<Page />);
+    await flush();
+    const card = screen.getByRole("heading", { name: "التحية" }).closest("article")!;
+    expect(card.querySelector("img")?.getAttribute("src")).toBe("/api/public/media/site-media/sign-library-covers/a.jpg");
+    const watch = within(card).getByRole("button", { name: "مشاهدة الفيديو: التحية" });
+    expect(watch).toHaveTextContent("مشاهدة الفيديو");
+    fireEvent.click(watch);
     expect(screen.getByRole("dialog").querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/sign-library/14.mp4");
   });
 
