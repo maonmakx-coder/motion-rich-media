@@ -12,3 +12,5 @@ Allow: /
 
 User-agent: *
 Allow: /
+
+Sitemap: https://motion-rich-media.lovable.app/sitemap.xml
