@@ -4,6 +4,7 @@ import { mediaUrl } from "@/lib/media";
 import type { SignVideoRow } from "@/lib/site.functions";
 import {
   SIGN_PAGES,
+  KIND_LABELS,
   SITE_WIDE,
   WHOLE_PAGE_LESSON,
   libraryVideos,
@@ -11,23 +12,25 @@ import {
   pageCoverage,
   pageTitle,
   pageVideoKey,
-  sectionTitlesFromHtml,
+  pageItemsFromHtml,
   targetVideoKey,
   videosForPage,
   type LibraryVideo,
+  type PageItem,
   type PageVideo,
 } from "@/lib/sign-pages";
 import { linkVideo, unlinkVideo, uploadLibraryVideo, validateSignVideo } from "@/lib/sign-links-client";
 
 const WHOLE_PAGE = "__page__";
 const OTHER_TEXT = "__other__";
+const AREA_LABELS: Record<PageItem["area"], string> = { top: "أعلى الموقع والقائمة الرئيسية", page: "محتوى الصفحة", bottom: "أسفل الموقع" };
 
 type Props = { videos: Record<string, SignVideoRow>; onRefresh: () => Promise<void> };
 
 /** Admin: link the administrator's own sign-language videos to each page of the site and its content. */
 export function SignPageVideosManager({ videos, onRefresh }: Props) {
   const [path, setPath] = useState(SIGN_PAGES[0]!.path);
-  const [sections, setSections] = useState<string[]>([]);
+  const [items, setItems] = useState<PageItem[]>([]);
   const [scanState, setScanState] = useState<"idle" | "loading" | "done" | "failed">("idle");
   const [target, setTarget] = useState(WHOLE_PAGE);
   const [otherText, setOtherText] = useState("");
@@ -50,7 +53,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
   const key = text ? targetVideoKey(siteWide ? SITE_WIDE : path, text, phrase) : pageVideoKey(path);
   const existing = videos[key]?.video_path ? videos[key] : null;
 
-  // Read the page's current section headings, so links follow the page as it is now.
+  // Read everything on the page as it is now (menu, headings, buttons, fields, texts...).
   useEffect(() => {
     let cancelled = false;
     setScanState("loading");
@@ -58,13 +61,13 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
       .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
       .then((html) => {
         if (cancelled) return;
-        setSections(sectionTitlesFromHtml(html));
+        setItems(pageItemsFromHtml(html));
         setScanState("done");
       })
       .catch((error) => {
         console.warn("Page sections could not be read", error);
         if (!cancelled) {
-          setSections([]);
+          setItems([]);
           setScanState("failed");
         }
       });
@@ -141,7 +144,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
   const everywhere = [...found.targets, ...found.phrases].filter((video) => video.siteWide);
 
   const renderLink = (video: PageVideo) => {
-    const missing = video.target !== null && !video.phrase && !video.siteWide && scanState === "done" && sections.length > 0 && !sections.includes(video.target);
+    const missing = video.target !== null && !video.phrase && !video.siteWide && scanState === "done" && items.length > 0 && !items.some((item) => item.text === video.target);
     return (
       <li key={video.key} className="space-y-2 rounded-xl border border-border bg-background p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -176,7 +179,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
         </p>
         <p className="mt-2 flex max-w-3xl items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm leading-6 text-foreground">
           <Link2 className="mt-1 size-4 shrink-0 text-primary" />
-          لربط فيديو بأي زر أو خانة إدخال أو جدول أو بطاقة أو كلمة: افتح الصفحة في الموقع وأنت مسجّل كمسؤول، واضغط «ربط الفيديوهات» في الزر الجانبي، ثم اضغط على العنصر نفسه واختر الفيديو.
+          لربط فيديو بأي عنصر في القائمة الرئيسية أو زر أو خانة إدخال أو تعليمات أو جدول: اختر الصفحة، ثم اختر العنصر من قائمة «ما الذي يشرحه الفيديو» (أو اكتب نصه كما يظهر)، ثم اختر الفيديو من المكتبة. يظهر بجانبه زر «لغة الإشارة» الصغير تلقائيًا.
         </p>
       </div>
 
@@ -206,13 +209,36 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
         </label>
         <label className="space-y-2 text-sm font-semibold text-foreground">
           ما الذي يشرحه الفيديو
-          <select value={target} onChange={(event) => { setTarget(event.target.value); setPhrase(false); setMessage(null); }} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+          <select
+            value={target}
+            onChange={(event) => {
+              const value = event.target.value;
+              setTarget(value);
+              setPhrase(false);
+              // Menu and header items are on every page.
+              setSiteWide(items.find((item) => item.text === value)?.area === "top" || items.find((item) => item.text === value)?.area === "bottom");
+              setMessage(null);
+            }}
+            className="h-11 w-full rounded-lg border border-input bg-background px-3"
+          >
             <option value={WHOLE_PAGE}>الصفحة كاملة</option>
-            {sections.map((heading) => <option key={heading} value={heading}>{videos[targetVideoKey(path, heading)]?.video_path ? "✓ " : ""}القسم: {heading}</option>)}
+            {(["top", "page", "bottom"] as const).map((area) => {
+              const inArea = items.filter((item) => item.area === area);
+              return inArea.length ? (
+                <optgroup key={area} label={AREA_LABELS[area]}>
+                  {inArea.map((item) => (
+                    <option key={item.text} value={item.text}>
+                      {videos[targetVideoKey(item.area === "page" ? path : SITE_WIDE, item.text)]?.video_path ? "✓ " : ""}
+                      {KIND_LABELS[item.kind]}: {item.text.length > 70 ? `${item.text.slice(0, 70)}…` : item.text}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null;
+            })}
             <option value={OTHER_TEXT}>نص أو كلمة أخرى (اكتبها)</option>
           </select>
           <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
-            {scanState === "loading" ? <><RefreshCw className="size-3 animate-spin" /> جارٍ قراءة أقسام الصفحة...</> : scanState === "failed" ? "تعذر قراءة أقسام الصفحة؛ يمكنك كتابة النص." : `أقسام الصفحة الحالية: ${sections.length}`}
+            {scanState === "loading" ? <><RefreshCw className="size-3 animate-spin" /> جارٍ قراءة عناصر الصفحة...</> : scanState === "failed" ? "تعذر قراءة عناصر الصفحة؛ يمكنك كتابة النص." : `عناصر الصفحة الحالية: ${items.length}`}
           </span>
         </label>
         {target === OTHER_TEXT && (

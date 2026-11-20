@@ -6,10 +6,10 @@ import {
   elementSignText,
   findSectionHeadings,
   libraryVideos,
-  linkableChain,
   matchTargets,
   normalizePath,
   pageCoverage,
+  pageItemsFromHtml,
   pageVideoKey,
   parseSignKey,
   sectionTitlesFromHtml,
@@ -203,9 +203,22 @@ describe("page content", () => {
     expect(containsPhrase("والامتحانات", "الامتحانات")).toBe(false);
   });
 
-  it("offers the clicked element and its larger containers for linking", () => {
-    expect(linkableChain(el("li a")).map((item) => [item.kind, item.text])).toEqual([["link", "مواعيد المحاضرات"]]);
-    expect(linkableChain(el("form button")).map((item) => item.kind)).toEqual(["button", "form"]);
+  it("lists everything on a page for the admin panel: menu, content and footer", () => {
+    const items = pageItemsFromHtml(`<html><body>
+      <div role="toolbar"><button aria-label="تكبير الخط">+</button></div>
+      <header><nav><a href="/news">الأخبار</a></nav><button aria-label="بحث في الموقع">بحث</button></header>
+      <main id="main"><h2>الجداول الدراسية</h2><label>القسم<select><option>الكل</option></select></label><button>عرض</button><a href="/news">الأخبار</a></main>
+      <footer><a href="/contact">تواصل معنا</a></footer>
+    </body></html>`);
+    expect(items).toEqual([
+      { kind: "button", text: "تكبير الخط", area: "top" },
+      { kind: "link", text: "الأخبار", area: "top" },
+      { kind: "button", text: "بحث في الموقع", area: "top" },
+      { kind: "heading", text: "الجداول الدراسية", area: "page" },
+      { kind: "label", text: "القسم", area: "page" },
+      { kind: "button", text: "عرض", area: "page" },
+      { kind: "link", text: "تواصل معنا", area: "bottom" },
+    ]);
   });
 });
 
