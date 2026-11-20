@@ -170,7 +170,8 @@ export function SignLanguageAssist() {
           heading.append(title, close);
           panel.append(heading, player);
 
-          action.insertAdjacentElement("afterend", panel);
+          const panelAnchor = action.parentElement === element ? element : action;
+          panelAnchor.insertAdjacentElement("afterend", panel);
           void player.play().catch((error: unknown) => {
             console.warn("Browser prevented automatic playback; use the video play control.", error);
           });
