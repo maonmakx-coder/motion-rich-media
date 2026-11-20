@@ -125,26 +125,31 @@ function Hero() {
         </motion.div>
 
         <div className="mt-14 hidden gap-4 md:flex">
-          {[
-            { icon: Users, t: "5 أقسام علمية", d: "فنون وتكنولوجيا وموسيقى" },
-            { icon: CalendarDays, t: "جداول محدثة", d: "محاضرات وامتحانات PDF" },
-            { icon: BookOpen, t: "مكتبة رقمية", d: "محاضرات وملخصات ومراجع" },
-          ].map((c, i) => (
+          {([
+            { icon: Users, t: "5 أقسام علمية", d: "فنون وتكنولوجيا وموسيقى", to: "/departments" },
+            { icon: CalendarDays, t: "جداول محدثة", d: "محاضرات وامتحانات PDF", to: "/schedules" },
+            { icon: BookOpen, t: "مكتبة رقمية", d: "محاضرات وملخصات ومراجع", to: "/library" },
+          ] as const).map((c, i) => (
             <motion.div
               key={c.t}
               initial={{ opacity: 0, y: 40 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 1.5 + i * 0.15, duration: 0.7 }}
-              whileHover={{ y: -8 }}
-              className="flex items-center gap-3 rounded-2xl border border-primary-foreground/20 bg-primary-foreground/10 px-5 py-4 backdrop-blur-md"
+              className="flex"
             >
-              <span className="grid size-11 place-items-center rounded-xl bg-gradient-gold text-gold-foreground">
-                <c.icon className="size-5" />
-              </span>
-              <span>
-                <span className="block font-bold">{c.t}</span>
-                <span className="text-xs text-primary-foreground/75">{c.d}</span>
-              </span>
+              {/* The whole card is the link, and the link itself never moves: a press anywhere on
+                  the card (even its edge while it lifts) opens the page. Only its look moves. */}
+              <Link to={c.to} className="group flex w-full cursor-pointer rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
+                <span className="flex w-full items-center gap-3 rounded-2xl border border-primary-foreground/20 bg-primary-foreground/10 px-5 py-4 backdrop-blur-md transition duration-300 group-hover:-translate-y-2 group-hover:border-gold/70 group-hover:bg-primary-foreground/15 group-active:scale-[0.97]">
+                  <span className="grid size-11 place-items-center rounded-xl bg-gradient-gold text-gold-foreground">
+                    <c.icon className="size-5" />
+                  </span>
+                  <span>
+                    <span className="block font-bold">{c.t}</span>
+                    <span className="text-xs text-primary-foreground/75">{c.d}</span>
+                  </span>
+                </span>
+              </Link>
             </motion.div>
           ))}
         </div>

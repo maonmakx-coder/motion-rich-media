@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buildSessionTranscript, cleanSpeechText, mergeTranscript, type RecognitionResultLike } from "@/lib/transcript";
+import { buildSessionTranscript, mergeTranscript, type RecognitionResultLike } from "@/lib/transcript";
 
 // Minimal typing for the browser Web Speech API (Chrome, Edge, Safari).
 type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResultLike> };
@@ -21,7 +21,7 @@ type RecognitionConstructor = new () => BrowserRecognition;
 
 export type TranscriberStatus = "idle" | "starting" | "listening" | "paused";
 
-/** Text of the current listening session, kept for this browser tab (survives a reload). */
+/** The text box (spoken + typed text), kept for this browser tab so a reload does not lose it. */
 export const TRANSCRIPT_STORAGE_KEY = "edusp:live-transcript";
 
 /** Delay before opening the microphone again after the browser ends a recognition session. */
@@ -35,23 +35,6 @@ function getRecognitionConstructor(): RecognitionConstructor | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
-
-function readSaved() {
-  try {
-    return window.sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function save(text: string) {
-  try {
-    if (text) window.sessionStorage.setItem(TRANSCRIPT_STORAGE_KEY, text);
-    else window.sessionStorage.removeItem(TRANSCRIPT_STORAGE_KEY);
-  } catch {
-    /* storage unavailable: the text stays on screen */
-  }
 }
 
 /**
@@ -94,7 +77,6 @@ export function useLiveTranscription(lang = "ar-EG") {
     const confirmed = mergeTranscript(committedRef.current, sessionRef.current.final);
     setFinalText(confirmed);
     setInterimText(sessionRef.current.interim);
-    save(mergeTranscript(confirmed, sessionRef.current.interim));
   }, []);
 
   /** Keeps the running session's words (including words still being guessed) before it closes. */
@@ -193,12 +175,6 @@ export function useLiveTranscription(lang = "ar-EG") {
       setSupported(false);
       return;
     }
-    const saved = readSaved();
-    if (saved) {
-      committedRef.current = cleanSpeechText(saved);
-      setFinalText(committedRef.current);
-      setStatus("paused");
-    }
     // Browsers stop recognising in a hidden tab; carry on when the page is visible again.
     const onVisible = () => {
       if (document.visibilityState === "visible" && listeningRef.current) {
@@ -263,7 +239,6 @@ export function useLiveTranscription(lang = "ar-EG") {
     sessionRef.current = { final: "", interim: "" };
     setFinalText("");
     setInterimText("");
-    save("");
   }, []);
 
   return { supported, status, finalText, interimText, error, start, stop, pause: stop, clear };

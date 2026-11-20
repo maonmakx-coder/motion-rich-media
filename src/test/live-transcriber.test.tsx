@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LiveTranscriber } from "@/components/site/LiveTranscriber";
 import { TRANSCRIPT_STORAGE_KEY, type BrowserRecognition } from "@/hooks/use-live-transcription";
-import { buildSessionTranscript, mergeTranscript } from "@/lib/transcript";
+import { appendSpokenText, buildSessionTranscript, mergeTranscript } from "@/lib/transcript";
 
 type StartBehaviour = "ok" | "throw" | "refuse" | "silent";
 
@@ -55,7 +55,10 @@ class FakeRecognition implements BrowserRecognition {
 }
 
 const rec = () => FakeRecognition.instances.at(-1)!;
-const text = () => (document.querySelector("[aria-live='polite']")!.textContent ?? "").replace(/\s+/g, " ").trim();
+const box = () => screen.getByLabelText(/^النص:/) as HTMLTextAreaElement;
+/** The text box (spoken + typed), lines joined for easy comparison. */
+const text = () => box().value.replace(/\s+/g, " ").trim();
+const interim = () => (screen.getByTestId("interim-speech").textContent ?? "").replace(/\s+/g, " ").trim();
 const status = () => screen.getByRole("status").textContent ?? "";
 const press = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
@@ -77,6 +80,13 @@ describe("transcript helpers", () => {
   it("collapses Android-style cumulative results into one copy", () => {
     const results = ["أهلا", "أهلا بيكم", "أهلا بيكم في الكلية"].map((transcript) => Object.assign([{ transcript }], { isFinal: true }));
     expect(buildSessionTranscript(results)).toEqual({ final: "أهلا بيكم في الكلية", interim: "" });
+  });
+
+  it("puts spoken words at the end: same line after spoken words, new line after typed text", () => {
+    expect(appendSpokenText("", "أهلا", false)).toBe("أهلا");
+    expect(appendSpokenText("أهلا", "بيكم", true)).toBe("أهلا بيكم");
+    expect(appendSpokenText("ملاحظة كتبتها", "كلام جديد", false)).toBe("ملاحظة كتبتها\nكلام جديد");
+    expect(appendSpokenText("سطر\n", "كلام", false)).toBe("سطر\nكلام");
   });
 
   it("joins sessions without repeating the words at the boundary, and keeps words people repeat", () => {
@@ -117,6 +127,8 @@ describe("listening continues until «إيقاف الاستماع»", () => {
     render(<LiveTranscriber />);
     press(/ابدأ الاستماع/);
     act(() => rec().speak([["عايز أسأل", true], ["عن الجدول", false]]));
+    expect(text()).toBe("عايز أسأل");
+    expect(interim()).toBe("يُكتب الآن: عن الجدول");
     act(() => rec().onerror?.({ error: "no-speech" }));
     act(() => rec().end());
     wait(300);
@@ -188,16 +200,18 @@ describe("listening continues until «إيقاف الاستماع»", () => {
     expect(text()).toBe("قبل الإيقاف بعد الاستكمال");
   });
 
-  it("saves the text for this tab, so a reload does not lose it; «مسح» clears it", () => {
+  it("saves the box (spoken and typed) for this tab, so a reload does not lose it; «مسح» clears it", () => {
     const first = render(<LiveTranscriber />);
     press(/ابدأ الاستماع/);
-    act(() => rec().speak([["نص محفوظ", true], ["ومؤقت", false]]));
-    expect(window.sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY)).toBe("نص محفوظ ومؤقت");
+    act(() => rec().speak([["نص محفوظ", true]]));
+    fireEvent.change(box(), { target: { value: `${box().value}\nوكتبت هذا` } });
+    expect(window.sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY)).toBe("نص محفوظ\nوكتبت هذا");
     first.unmount();
 
     render(<LiveTranscriber />);
-    expect(text()).toBe("نص محفوظ ومؤقت");
+    expect(box().value).toBe("نص محفوظ\nوكتبت هذا");
     press(/مسح/);
+    expect(box().value).toBe("");
     expect(window.sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY)).toBeNull();
   });
 
@@ -213,5 +227,43 @@ describe("listening continues until «إيقاف الاستماع»", () => {
     delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
     render(<LiveTranscriber />);
     expect(screen.getByText(/تعمل على متصفح Chrome أو Edge أو Safari/)).toBeInTheDocument();
+  });
+
+  it("lets the person type while listening: spoken words are added, typed words are never replaced", () => {
+    render(<LiveTranscriber />);
+    press(/ابدأ الاستماع/);
+    act(() => rec().speak([["أهلا بيكم", true]]));
+    // The person types a note while still being listened to.
+    box().focus();
+    fireEvent.change(box(), { target: { value: `${box().value}\nملاحظة مكتوبة باليد` } });
+    box().setSelectionRange(3, 3); // typing in the middle of the text
+    act(() => rec().speak([["أهلا بيكم", true], ["في الكلية", true]]));
+    expect(box().value).toBe("أهلا بيكم\nملاحظة مكتوبة باليد\nفي الكلية");
+    expect(box().selectionStart).toBe(3); // the cursor did not jump
+    act(() => rec().speak([["أهلا بيكم", true], ["في الكلية", true], ["النهارده", true]]));
+    expect(box().value).toBe("أهلا بيكم\nملاحظة مكتوبة باليد\nفي الكلية النهارده");
+  });
+
+  it("lets the person correct spoken text by hand without it coming back", () => {
+    render(<LiveTranscriber />);
+    press(/ابدأ الاستماع/);
+    act(() => rec().speak([["الامتحان يوم السبط", true]]));
+    fireEvent.change(box(), { target: { value: "الامتحان يوم السبت" } });
+    act(() => rec().end());
+    wait(300);
+    act(() => rec().speak([["الساعة تسعة", true]]));
+    expect(box().value).toBe("الامتحان يوم السبت\nالساعة تسعة");
+  });
+
+  it("keeps long speech in full, in order", () => {
+    render(<LiveTranscriber />);
+    press(/ابدأ الاستماع/);
+    const sentences = Array.from({ length: 30 }, (_, i) => `الجملة رقم ${i + 1}`);
+    for (const sentence of sentences) {
+      act(() => rec().speak([[sentence, true]]));
+      act(() => rec().end());
+      wait(300);
+    }
+    expect(text()).toBe(sentences.join(" "));
   });
 });

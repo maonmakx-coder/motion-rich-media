@@ -8,6 +8,7 @@ import { Logo } from "./Logo";
 import { SearchDialog } from "./SearchDialog";
 import { useA11y } from "./a11y";
 import { NotificationBell } from "./NotificationBell";
+import { useIsSiteAdmin } from "@/hooks/use-site-admin";
 
 export const navItems = [
   { to: "/", label: "الرئيسية" },
@@ -22,6 +23,7 @@ export const navItems = [
 ] as const;
 
 export function Header() {
+  const admin = useIsSiteAdmin();
   const { scrollY } = useScroll();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -117,6 +119,20 @@ export function Header() {
                 <span className="absolute inset-x-3 -bottom-0.5 h-0.5 origin-right scale-x-0 rounded-full bg-gold transition-transform duration-300 group-hover:origin-left group-hover:scale-x-100" />
               </Link>
             ))}
+            {admin && (
+              // Shown to the signed-in administrator only.
+              <Link
+                to="/admin"
+                className={cn(
+                  "group relative rounded-full px-3 py-2 text-sm font-medium transition-colors",
+                  solid ? "text-foreground hover:text-primary" : "text-primary-foreground/90 hover:text-primary-foreground",
+                )}
+                activeProps={{ className: "!text-gold" }}
+              >
+                المسؤول
+                <span className="absolute inset-x-3 -bottom-0.5 h-0.5 origin-right scale-x-0 rounded-full bg-gold transition-transform duration-300 group-hover:origin-left group-hover:scale-x-100" />
+              </Link>
+            )}
           </nav>
           <div className="flex items-center gap-1 sm:gap-2">
             <div className="flex items-center gap-0.5 sm:gap-1">
@@ -159,6 +175,13 @@ export function Header() {
                     </Link>
                   </motion.div>
                 ))}
+                {admin && (
+                  <motion.div initial={{ x: 30, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: navItems.length * 0.05 }}>
+                    <Link to="/admin" className="block rounded-xl px-4 py-3 font-medium hover:bg-secondary" activeProps={{ className: "bg-secondary text-primary" }}>
+                      المسؤول
+                    </Link>
+                  </motion.div>
+                )}
               </div>
             </motion.nav>
           )}

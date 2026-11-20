@@ -51,8 +51,17 @@ export function validateSignVideo(file: File) {
   return null;
 }
 
+export type LibraryDetails = { category?: string; description?: string; published?: boolean };
+
+/**
+ * Library rows whose page is this value are published content, listed on the «لغة الإشارة» page.
+ * Other library rows (page "sign-library", e.g. videos uploaded to explain a page) are only used
+ * where they are linked.
+ */
+export const SIGN_CONTENT_GROUP = "sign-content";
+
 /** Uploads a new video into the sign-language video library and returns it. */
-export async function uploadLibraryVideo(file: File, title: string): Promise<LibraryVideo> {
+export async function uploadLibraryVideo(file: File, title: string, details: LibraryDetails = {}): Promise<LibraryVideo> {
   const invalid = validateSignVideo(file);
   if (invalid) throw new Error(invalid);
   const videoPath = `sign-library/${crypto.randomUUID()}.mp4`;
@@ -70,7 +79,16 @@ export async function uploadLibraryVideo(file: File, title: string): Promise<Lib
     }
     const sourceKey = `${SIGN_LIBRARY_PREFIX}${crypto.randomUUID()}`;
     await saveSignVideo({
-      data: { key: sourceKey, label: title.trim(), description: "", lesson: "مكتبة الفيديوهات", page: SIGN_LIBRARY_GROUP, video_path: videoPath, file_name: file.name, thumbnail_path: coverPath },
+      data: {
+        key: sourceKey,
+        label: title.trim(),
+        description: (details.description ?? "").trim().slice(0, 500),
+        lesson: (details.category ?? "").trim().slice(0, 200) || "مكتبة الفيديوهات",
+        page: details.published === true ? SIGN_CONTENT_GROUP : SIGN_LIBRARY_GROUP,
+        video_path: videoPath,
+        file_name: file.name,
+        thumbnail_path: coverPath,
+      },
     });
     return { videoPath, label: title.trim(), fileName: file.name, thumbnailPath: coverPath, sourceKey };
   } catch (error) {
