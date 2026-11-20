@@ -356,8 +356,7 @@ function StudentPage() {
         provider,
         options: {
           redirectTo: `${window.location.origin}/student`,
-          // Azure requires the email scope. Google keeps its existing scopes and chooser unchanged.
-          scopes: provider === "azure" ? "email" : "openid email profile",
+          scopes: "openid email profile",
           queryParams: { prompt: "select_account" },
         },
       });

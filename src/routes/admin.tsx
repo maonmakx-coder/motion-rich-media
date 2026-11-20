@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Database, Search, Download, RefreshCw, Users } from "lucide-react";
 import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "@/lib/admin.functions";
-import { verifyAdminMagicLink } from "@/lib/admin-auth";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
@@ -382,17 +381,14 @@ function AdminPage() {
     try {
       const result = await adminLogin({ data: { passcode } });
       if (!result.ok) {
-        if (result.error === "locked") {
-          setMessage("تم إيقاف المحاولة مؤقتًا بسبب محاولات دخول غير صحيحة.");
-        } else if (result.error === "invalid") {
-          setMessage("رمز دخول الإدارة غير صحيح.");
-        } else {
-          setMessage("تم قبول رمز الإدارة، لكن تعذر إنشاء جلسة المدير من Supabase. حاول مرة أخرى.");
-        }
+        setMessage(result.error === "locked" ? "تم إيقاف المحاولة مؤقتًا بسبب محاولات دخول غير صحيحة." : "بيانات الدخول غير صحيحة أو إعدادات الخادم غير مكتملة.");
         return;
       }
-      await verifyAdminMagicLink(supabase, result.token_hash);
-      if (!(await verifySession())) {
+      const { error } = await supabase.auth.setSession({
+        access_token: result.access_token,
+        refresh_token: result.refresh_token,
+      });
+      if (error || !(await verifySession())) {
         await supabase.auth.signOut();
         setMessage("تعذر التحقق من صلاحية الأدمن.");
         return;
