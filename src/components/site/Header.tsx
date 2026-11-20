@@ -7,8 +7,8 @@ import { college } from "@/lib/site-data";
 import { Logo } from "./Logo";
 import { SearchDialog } from "./SearchDialog";
 import { useA11y } from "./a11y";
-import { IconTutorialButton } from "./IconTutorialButton";
 import { NotificationBell } from "./NotificationBell";
+import { SignVideoIcon } from "./SignVideoIcon";
 
 export const navItems = [
   { to: "/", label: "الرئيسية" },
@@ -58,36 +58,42 @@ export function Header() {
             </a>
           </div>
           <div className="flex items-center gap-1" role="toolbar" aria-label="أدوات تسهيل القراءة">
+            <Link
+              to="/sign-language"
+              title="فيديوهات مترجمة بلغة الإشارة"
+              aria-label="فيديوهات مترجمة بلغة الإشارة"
+              className="flex h-7 items-center gap-1.5 rounded-md bg-gold px-2 font-bold text-gold-foreground shadow-sm transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+              activeProps={{ "aria-current": "page" }}
+            >
+              <SignVideoIcon className="size-4" />
+              <span className="hidden sm:inline">فيديوهات لغة الإشارة</span>
+            </Link>
+            <span className="mx-1 h-4 w-px bg-ink-foreground/20" aria-hidden="true" />
             <span className="hidden opacity-75 md:inline">تسهيل القراءة:</span>
             <div className="flex items-center gap-0.5">
               <button aria-label="تكبير الخط" onClick={() => a11y.setScale(a11y.scale + 0.1)} className="grid size-7 place-items-center rounded-md hover:bg-ink-foreground/10">
                 <Plus className="size-3.5" />
               </button>
-              <IconTutorialButton tutorialId="accessibility.font-increase" label="تكبير حجم الخط" className="grid size-5 place-items-center rounded-md text-ink-foreground/70 hover:bg-ink-foreground/10" />
             </div>
             <div className="flex items-center gap-0.5">
               <button aria-label="تصغير الخط" onClick={() => a11y.setScale(a11y.scale - 0.1)} className="grid size-7 place-items-center rounded-md hover:bg-ink-foreground/10">
                 <Minus className="size-3.5" />
               </button>
-              <IconTutorialButton tutorialId="accessibility.font-decrease" label="تصغير حجم الخط" className="grid size-5 place-items-center rounded-md text-ink-foreground/70 hover:bg-ink-foreground/10" />
             </div>
             <div className="flex items-center gap-0.5">
               <button aria-pressed={a11y.contrast} aria-label="التباين العالي" onClick={a11y.toggleContrast} className={cn("flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10", a11y.contrast && "bg-gold text-gold-foreground")}>
                 <Contrast className="size-3.5" /> <span className="hidden sm:inline">تباين</span>
               </button>
-              <IconTutorialButton tutorialId="accessibility.high-contrast" label="التباين العالي" className="grid size-5 place-items-center rounded-md text-ink-foreground/70 hover:bg-ink-foreground/10" />
             </div>
             <div className="flex items-center gap-0.5">
               <button aria-pressed={a11y.dark} aria-label={a11y.dark ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"} onClick={a11y.toggleDark} className="flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10">
                 {a11y.dark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />} <span className="hidden sm:inline">{a11y.dark ? "فاتح" : "داكن"}</span>
               </button>
-              <IconTutorialButton tutorialId="accessibility.theme" label="الوضع الفاتح والداكن" className="grid size-5 place-items-center rounded-md text-ink-foreground/70 hover:bg-ink-foreground/10" />
             </div>
             <div className="flex items-center gap-0.5">
               <button aria-pressed={a11y.calm} aria-label="إيقاف الحركة" onClick={a11y.toggleCalm} className={cn("flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10", a11y.calm && "bg-gold text-gold-foreground")}>
                 <Pause className="size-3.5" /> <span className="hidden sm:inline">إيقاف الحركة</span>
               </button>
-              <IconTutorialButton tutorialId="accessibility.reduce-motion" label="إيقاف الحركة" className="grid size-5 place-items-center rounded-md text-ink-foreground/70 hover:bg-ink-foreground/10" />
             </div>
           </div>
         </div>
@@ -137,7 +143,6 @@ export function Header() {
               >
                 <Search className="size-4" /> <span className="hidden sm:inline">بحث</span>
               </button>
-              <IconTutorialButton tutorialId="header.search" label="البحث في الموقع" className={cn("grid size-7 place-items-center rounded-full sm:size-8", solid ? "text-muted-foreground hover:bg-muted" : "text-primary-foreground hover:bg-primary-foreground/10")} />
             </div>
             <div className="flex items-center gap-0.5 lg:hidden">
               <button
@@ -147,7 +152,6 @@ export function Header() {
               >
                 {open ? <X className="size-5" /> : <Menu className="size-5" />}
               </button>
-              <IconTutorialButton tutorialId="header.mobile-menu" label="القائمة الرئيسية على الهاتف" className={cn("grid size-7 place-items-center rounded-full", solid ? "text-muted-foreground hover:bg-muted" : "text-primary-foreground hover:bg-primary-foreground/10")} />
             </div>
           </div>
         </div>

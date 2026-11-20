@@ -179,6 +179,39 @@ export const deleteSignVideo = createServerFn({ method: "POST" })
   });
 
 
+// Admin-only: move an icon tutorial video to another icon without touching its files.
+export const relinkSignVideo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    fromKey: z.string().trim().min(1).max(300),
+    toKey: z.string().trim().min(1).max(300),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
+    const { data: role, error: roleError } = await context.supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
+    const { ICON_TUTORIAL_KEY_PREFIX, ICON_TUTORIAL_PAGE, ICON_TUTORIAL_TARGETS } = await import("@/lib/icon-tutorials");
+    const target = ICON_TUTORIAL_TARGETS.find((item) => `${ICON_TUTORIAL_KEY_PREFIX}${item.id}` === data.toKey);
+    if (!data.fromKey.startsWith(ICON_TUTORIAL_KEY_PREFIX) || !target || data.fromKey === data.toKey) {
+      throw new Error("اختر أيقونة صحيحة لنقل الفيديو إليها");
+    }
+    const { data: taken, error: takenError } = await context.supabase.from("sign_videos").select("key").eq("key", data.toKey).maybeSingle();
+    if (takenError) throw new Error("تعذر التحقق من الأيقونة المختارة");
+    if (taken) throw new Error("الأيقونة المختارة لها فيديو بالفعل. احذفه أو اختر أيقونة أخرى");
+    const { data: moved, error } = await context.supabase
+      .from("sign_videos")
+      .update({ key: data.toKey, lesson: target.group, page: ICON_TUTORIAL_PAGE })
+      .eq("key", data.fromKey)
+      .select("key");
+    if (error || !moved || moved.length !== 1) throw new Error("تعذر نقل الفيديو إلى الأيقونة الجديدة");
+    return { ok: true };
+  });
+
 // Admin-only directory of Auth accounts. Password hashes and credentials are never returned.
 export const listAdminAuthUsers = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
