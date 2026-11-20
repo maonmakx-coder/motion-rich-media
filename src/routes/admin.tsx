@@ -1090,6 +1090,7 @@ function AdminPage() {
             </label>
             <label className="space-y-2 text-sm text-foreground">مفتاح داخلي فريد (اختياري)
               <input value={key} onChange={(event) => setKey(event.target.value)} placeholder="يُنشأ تلقائيًا عند تركه فارغًا" className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              <span className="block text-xs leading-5 text-muted-foreground">لربط فيديو بعنصر محدد داخل الصفحة، استخدم مفتاح العنصر بهذا الشكل: مسار الصفحة:نوع العنصر:ترتيبه، مثل /library:p:0. اتركه فارغًا لعرض الفيديو ضمن فيديوهات الصفحة عمومًا.</span>
             </label>
             <label className="space-y-2 text-sm text-foreground">صفحة العرض
               <input value={page} onChange={(event) => setPage(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
