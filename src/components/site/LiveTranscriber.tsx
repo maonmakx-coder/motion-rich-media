@@ -5,16 +5,17 @@ import { useLiveTranscription } from "@/hooks/use-live-transcription";
 
 /** The speech-to-text controls and live text area for the deaf-support tools card. */
 export const LiveTranscriber = memo(function LiveTranscriber() {
-  const { supported, status, finalText, interimText, error, start, pause, clear } = useLiveTranscription("ar-EG");
+  const { supported, status, finalText, interimText, error, start, stop, clear } = useLiveTranscription("ar-EG");
   const outputRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
   const active = status === "listening" || status === "starting";
   const hasText = Boolean(finalText || interimText);
 
-  // Follow the newest words.
+  // Follow the newest words, unless the person scrolled up to read earlier text.
+  const followRef = useRef(true);
   useEffect(() => {
     const output = outputRef.current;
-    if (output) output.scrollTop = output.scrollHeight;
+    if (output && followRef.current) output.scrollTop = output.scrollHeight;
   }, [finalText, interimText]);
 
   if (!supported) {
@@ -24,10 +25,10 @@ export const LiveTranscriber = memo(function LiveTranscriber() {
   return (
     <>
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        <Button variant={active ? "glass" : "gold"} size="lg" className="rounded-full" onClick={active ? pause : start}>
+        <Button variant={active ? "glass" : "gold"} size="lg" className="rounded-full" onClick={active ? stop : start}>
           {active ? (
             <>
-              <MicOff /> إيقاف مؤقت
+              <MicOff /> إيقاف الاستماع
             </>
           ) : status === "paused" && hasText ? (
             <>
@@ -46,7 +47,7 @@ export const LiveTranscriber = memo(function LiveTranscriber() {
               size="lg"
               className="rounded-full"
               onClick={() => {
-                void navigator.clipboard?.writeText(`${finalText}${interimText}`.trim()).then(() => {
+                void navigator.clipboard?.writeText(`${finalText} ${interimText}`.trim()).then(() => {
                   setCopied(true);
                   window.setTimeout(() => setCopied(false), 1500);
                 });
@@ -61,10 +62,21 @@ export const LiveTranscriber = memo(function LiveTranscriber() {
         )}
       </div>
       <p className="mt-3 min-h-5 text-sm text-primary-foreground/80" role="status">
-        {error || (status === "starting" ? "جارٍ تشغيل الميكروفون..." : status === "listening" ? "يستمع الآن — تحدّث بشكل طبيعي" : status === "paused" ? "متوقف مؤقتًا" : "")}
+        {error ||
+          (status === "starting"
+            ? "جارٍ تشغيل الميكروفون..."
+            : status === "listening"
+              ? "يستمع الآن — يستمر الاستماع حتى تضغط «إيقاف الاستماع»، حتى لو توقفت عن الكلام قليلًا"
+              : status === "paused"
+                ? "تم إيقاف الاستماع — النص محفوظ"
+                : "")}
       </p>
       <div
         ref={outputRef}
+        onScroll={(event) => {
+          const output = event.currentTarget;
+          followRef.current = output.scrollHeight - output.scrollTop - output.clientHeight < 40;
+        }}
         className="mt-2 max-h-72 min-h-28 overflow-y-auto rounded-2xl bg-primary-foreground/10 p-4 text-lg leading-relaxed"
         aria-live="polite"
         lang="ar"
@@ -72,7 +84,7 @@ export const LiveTranscriber = memo(function LiveTranscriber() {
         {hasText ? (
           <>
             <span>{finalText}</span>
-            <span className="text-primary-foreground/60">{interimText}</span>
+            {interimText && <span className="text-primary-foreground/60">{finalText ? " " : ""}{interimText}</span>}
           </>
         ) : (
           <span className="text-primary-foreground/50">سيظهر النص هنا...</span>

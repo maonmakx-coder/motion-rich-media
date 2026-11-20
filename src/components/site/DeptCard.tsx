@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Ear } from "lucide-react";
 import type { Department } from "@/lib/site-data";
+import { pageVideoKey, targetVideoKey } from "@/lib/sign-pages";
 import { TiltCard } from "./Reveal";
+import { SignSlotButton } from "./SignSlotButton";
 
 export function DeptCard({ d }: { d: Department }) {
   return (
-    <TiltCard className="h-full">
+    <TiltCard className="relative h-full">
       <Link
         to="/departments/$slug"
         params={{ slug: d.slug }}
@@ -26,6 +28,13 @@ export function DeptCard({ d }: { d: Department }) {
           </span>
         </div>
       </Link>
+      {/* The department's own sign-language video (beside the card link, not inside it). */}
+      <SignSlotButton
+        text={d.name}
+        label={`شرح قسم ${d.name}`}
+        extraKeys={[targetVideoKey("/departments", d.name), pageVideoKey(`/departments/${d.slug}`)]}
+        className="absolute left-4 top-4 z-10"
+      />
     </TiltCard>
   );
 }

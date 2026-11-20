@@ -153,7 +153,7 @@ export function libraryVideos(videos: Record<string, SignVideoRow>): LibraryVide
 // ---------------------------------------------------------------------------------------------
 // Page content that can carry a sign-language button.
 
-export type LinkableKind = "heading" | "text" | "item" | "label" | "button" | "link" | "field" | "table" | "cell" | "form" | "image" | "card";
+export type LinkableKind = "heading" | "text" | "item" | "label" | "button" | "link" | "field" | "table" | "cell" | "form" | "image" | "card" | "slot";
 
 export const KIND_LABELS: Record<LinkableKind, string> = {
   heading: "عنوان",
@@ -168,6 +168,7 @@ export const KIND_LABELS: Record<LinkableKind, string> = {
   form: "نموذج",
   image: "صورة",
   card: "بطاقة أو قسم",
+  slot: "زر لغة الإشارة",
 };
 
 export const LINKABLE_SELECTOR = [
@@ -188,6 +189,7 @@ export const LINKABLE_SELECTOR = [
 const IGNORED_AREAS = "[data-sign-language-ui],script,style,template,[aria-hidden='true']";
 
 export function linkableKind(element: Element): LinkableKind {
+  if (element.hasAttribute("data-sign-slot")) return "slot";
   const tag = element.tagName.toLowerCase();
   if (/^h[1-6]$/.test(tag)) return "heading";
   if (tag === "li") return "item";
@@ -221,6 +223,9 @@ export function elementSignText(element: Element): string {
   const attr = (name: string) => element.getAttribute(name) ?? "";
   let text = "";
   switch (linkableKind(element)) {
+    case "slot":
+      text = attr("data-sign-slot");
+      break;
     case "field": {
       const labels = (element as HTMLInputElement).labels;
       text = (labels && labels[0] ? visibleText(labels[0]) : "") || attr("aria-label") || attr("placeholder") || attr("title");
@@ -251,8 +256,9 @@ export type LinkableElement = { element: HTMLElement; kind: LinkableKind; text: 
 /** Elements of the page that can carry a sign-language button, in page order. */
 export function findLinkableElements(root: ParentNode): LinkableElement[] {
   const found: LinkableElement[] = [];
-  root.querySelectorAll<HTMLElement>(LINKABLE_SELECTOR).forEach((element) => {
-    if (element.closest(IGNORED_AREAS)) return;
+  root.querySelectorAll<HTMLElement>(`${LINKABLE_SELECTOR},[data-sign-slot]`).forEach((element) => {
+    // A card's own «لغة الإشارة» button (a slot) is listed; the other sign-language tools are not.
+    if (!element.hasAttribute("data-sign-slot") && element.closest(IGNORED_AREAS)) return;
     const text = elementSignText(element);
     if (text) found.push({ element, kind: linkableKind(element), text });
   });
@@ -285,7 +291,12 @@ export type MatchedTarget = { video: PageVideo; element: HTMLElement; kind: Link
  * inside it have the same text, only the inner one gets the button.
  */
 export function matchTargets(root: ParentNode, targets: PageVideo[], phrases: PageVideo[]): MatchedTarget[] {
-  const elements = findLinkableElements(root);
+  const all = findLinkableElements(root);
+  // Content with its own «لغة الإشارة» button (a slot) is explained by that button only.
+  const slotTexts = new Set(all.filter((item) => item.kind === "slot").map((item) => item.text));
+  const elements = all.filter((item) => item.kind !== "slot");
+  targets = targets.filter((video) => !slotTexts.has(video.target ?? ""));
+  phrases = phrases.filter((video) => !slotTexts.has(video.target ?? ""));
   const matches: MatchedTarget[] = [];
   const innermost = (list: LinkableElement[]) => list.filter((item) => !list.some((other) => other !== item && item.element.contains(other.element)));
 
@@ -302,6 +313,28 @@ export function matchTargets(root: ParentNode, targets: PageVideo[], phrases: Pa
     for (const item of innermost(hosts)) matches.push({ video, element: item.element, kind: item.kind });
   }
   return matches;
+}
+
+/**
+ * Keys a card's own «لغة الإشارة» button (slot) looks up, in order: a link to its text on this
+ * page, extra keys (for example the department's page), then a link to its text on every page.
+ */
+export function slotVideoKeys(pathname: string, text: string, extraKeys: string[] = []) {
+  return [targetVideoKey(pathname, text), ...extraKeys, targetVideoKey(SITE_WIDE, text)];
+}
+
+/** The video for a slot, or a saved word video with exactly this name (for term cards). */
+export function findSlotVideo(videos: Record<string, SignVideoRow>, keys: string[], text: string, matchLabels = false) {
+  for (const key of keys) {
+    const row = videos[key];
+    if (row?.video_path) return { key, row };
+  }
+  if (matchLabels) {
+    const name = normalizeSectionTitle(text);
+    const entry = Object.entries(videos).find(([key, row]) => row.video_path && !key.startsWith("icon-tutorial:") && normalizeSectionTitle(row.label) === name);
+    if (entry) return { key: entry[0], row: entry[1] };
+  }
+  return null;
 }
 
 /** Section headings (h2, h3) of a page, in page order, without duplicates. */
