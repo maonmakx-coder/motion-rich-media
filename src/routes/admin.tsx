@@ -7,6 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
 import { IconTutorialManager } from "@/components/admin/IconTutorialManager";
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
+import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
+import { SignContentManager } from "@/components/admin/SignContentManager";
 
 type AdminScheduleLecture = {
   id: string;
@@ -127,7 +129,7 @@ type AdminLibraryItem = {
 
 export const Route = createFileRoute("/admin")({
   staticData: { sitemap: "exclude-subtree" },
-  head: () => ({ meta: [{ title: "إدارة الموقع | كلية التربية النوعية – جامعة الإسكندرية" }] }),
+  head: () => ({ meta: [{ title: "المسؤول | كلية التربية النوعية – جامعة الإسكندرية" }] }),
   component: AdminPage,
 });
 
@@ -1005,9 +1007,9 @@ function AdminPage() {
   return (
     <section className="mx-auto min-h-[70vh] max-w-5xl px-4 py-12" dir="rtl">
       <div className="mb-8">
-        <p className="text-sm font-semibold text-gold">بوابة الإدارة</p>
-        <h1 className="mt-2 text-3xl font-bold text-foreground">إدارة محتوى الموقع</h1>
-        <p className="mt-2 text-muted-foreground">لوحة تحكم لإضافة وحفظ وتنظيم فيديوهات الشرح المترجمة بلغة الإشارة وربطها بأيقونات وأدوات الموقع.</p>
+        <p className="text-sm font-semibold text-gold">للمسؤول فقط</p>
+        <h1 className="mt-2 text-3xl font-bold text-foreground">المسؤول</h1>
+        <p className="mt-2 text-muted-foreground">متابعة الطلاب، وإدارة محتوى لغة الإشارة وفيديوهات الشرح، وبقية محتوى الموقع.</p>
       </div>
 
       {!authenticated ? (
@@ -1022,6 +1024,10 @@ function AdminPage() {
             <p className="font-semibold text-success">تم التحقق من صلاحية الأدمن</p>
             <button type="button" onClick={signOut} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted">تسجيل الخروج</button>
           </div>
+
+          <AdminStudentsPanel />
+
+          <SignContentManager videos={videos} onRefresh={refreshVideos} />
 
           <IconTutorialManager videos={videos} onRefresh={refreshVideos} />
 
@@ -1392,9 +1398,9 @@ function AdminPage() {
               <h2 className="text-xl font-bold text-foreground">إدارة فيديوهات لغة الإشارة الخاصة بالكلمات والجمل</h2>
               <p className="mt-1 text-sm text-muted-foreground">هذه المكتبة مخصصة لفيديوهات شرح الكلمات والجمل في صفحة الصم وضعاف السمع. أما فيديوهات شرح أيقونات الموقع فتدار في لوحة «إدارة المحتوى» أعلاه.</p>
             </div>
-            {Object.keys(videos).filter((videoKey) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:")).length === 0 ? (
+            {Object.keys(videos).filter((videoKey) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:") && !videoKey.startsWith("sign-library:")).length === 0 ? (
               <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد فيديوهات كلمات أو جمل محفوظة حتى الآن.</p>
-            ) : Object.entries(videos).filter(([videoKey]) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:")).map(([videoKey, video]) => {
+            ) : Object.entries(videos).filter(([videoKey]) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:") && !videoKey.startsWith("sign-library:")).map(([videoKey, video]) => {
               const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
               return (
                 <article key={videoKey} className="grid gap-3 rounded-xl border border-border p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

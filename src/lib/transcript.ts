@@ -84,3 +84,17 @@ export function buildSessionTranscript(results: ArrayLike<RecognitionResultLike>
   }
   return { final, interim };
 }
+
+/**
+ * Adds newly recognised spoken words to the text box, which also holds what the person types.
+ * Spoken words go at the end: on the same line when the box still ends with the previous spoken
+ * words (`continueSpoken`), otherwise on a new line after the typed text. Nothing is replaced.
+ */
+export function appendSpokenText(current: string, words: string, continueSpoken: boolean) {
+  const spoken = cleanSpeechText(words);
+  if (!spoken) return current;
+  if (!current.trim()) return spoken;
+  if (continueSpoken) return `${current.replace(/[ \t]+$/, "")} ${spoken}`;
+  const base = current.replace(/[ \t]+$/, "");
+  return `${base}${base.endsWith("\n") ? "" : "\n"}${spoken}`;
+}
