@@ -356,9 +356,7 @@ function StudentPage() {
         provider,
         options: {
           redirectTo: `${window.location.origin}/student`,
-          // Azure requires the email scope so Supabase can securely identify
-          // and automatically link an existing, verified student identity.
-          scopes: provider === "azure" ? "email" : "openid email profile",
+          scopes: "openid email profile",
           queryParams: { prompt: "select_account" },
         },
       });
