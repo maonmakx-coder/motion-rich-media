@@ -381,7 +381,13 @@ function AdminPage() {
     try {
       const result = await adminLogin({ data: { passcode } });
       if (!result.ok) {
-        setMessage(result.error === "locked" ? "تم إيقاف المحاولة مؤقتًا بسبب محاولات دخول غير صحيحة." : "بيانات الدخول غير صحيحة أو إعدادات الخادم غير مكتملة.");
+        setMessage(
+          result.error === "locked"
+            ? "تم إيقاف المحاولة مؤقتًا بسبب محاولات دخول غير صحيحة. حاول بعد 15 دقيقة."
+            : result.error === "invalid"
+              ? "رمز دخول الإدارة غير صحيح."
+              : "تم قبول الرمز، لكن تعذر فتح جلسة الإدارة على الخادم. حاول مرة أخرى بعد قليل.",
+        );
         return;
       }
       const { error } = await supabase.auth.setSession({

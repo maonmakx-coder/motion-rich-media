@@ -4,18 +4,11 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
+import { ADMIN_EMAIL, matchesAdminPasscode, openAdminSession } from "@/lib/admin-session";
 
-const ADMIN_EMAIL = "admin@edusp-portal.app";
 const MAX_IP_FAILS = 5;
 const MAX_GLOBAL_FAILS = 40;
 const WINDOW_MS = 15 * 60 * 1000;
-
-function safeEqual(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
 
 export type AdminLoginResult =
   | { ok: true; access_token: string; refresh_token: string }
@@ -36,15 +29,18 @@ export const adminLogin = createServerFn({ method: "POST" })
     const fails = ipFails.count ?? 0;
     if (fails >= MAX_IP_FAILS || (allFails.count ?? 0) >= MAX_GLOBAL_FAILS) return { ok: false, error: "locked" };
 
-    const codes = (process.env["ADMIN_PASSCODES"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    const match = codes.some((c) => safeEqual(c, data.passcode));
+    const match = matchesAdminPasscode(data.passcode, process.env["ADMIN_PASSCODES"]);
     await supabaseAdmin.from("admin_login_attempts").insert({ ip, success: match });
     if (!match) return { ok: false, error: "invalid", remaining: Math.max(0, MAX_IP_FAILS - fails - 1) };
 
-    const password = process.env["ADMIN_ACCOUNT_PASSWORD"];
+    // Open the admin session with a single-use token (see openAdminSession): a server-side password
+    // sign-in is rejected while CAPTCHA protection is enabled in Supabase Auth.
     const url = process.env["SUPABASE_URL"];
     const key = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? process.env["SUPABASE_ANON_KEY"] ?? "";
-    if (!password || !url || !key) return { ok: false, error: "server" };
+    if (!url || !key) {
+      console.error("admin login: SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY is not configured on the server");
+      return { ok: false, error: "server" };
+    }
     const anon = createClient<Database>(url, key, {
       auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
       global: {
@@ -57,26 +53,12 @@ export const adminLogin = createServerFn({ method: "POST" })
       },
     });
 
-    let signed = await anon.auth.signInWithPassword({ email: ADMIN_EMAIL, password });
-    if (signed.error || !signed.data.session) {
-      const created = await supabaseAdmin.auth.admin.createUser({
-        email: ADMIN_EMAIL,
-        password,
-        email_confirm: true,
-        user_metadata: { full_name: "مدير الموقع" },
-      });
-      if (created.error) {
-        // Never take over an existing account that already owns the reserved admin email.
-        console.error("admin account setup failed", created.error.message);
-        return { ok: false, error: "server" };
-      }
-      signed = await anon.auth.signInWithPassword({ email: ADMIN_EMAIL, password });
-    }
-    const session = signed.data.session;
-    if (!session) {
-      console.error("admin sign-in failed", signed.error?.message);
+    const opened = await openAdminSession(supabaseAdmin.auth.admin, anon.auth);
+    if (!opened.session) {
+      console.error("admin login:", opened.reason);
       return { ok: false, error: "server" };
     }
+    const session = opened.session;
     const { error: roleGrantError } = await supabaseAdmin.from("user_roles").upsert(
       { user_id: session.user.id, role: "admin" },
       { onConflict: "user_id,role", ignoreDuplicates: true },
