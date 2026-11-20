@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Database, Search, Download, RefreshCw, Users } from "lucide-react";
 import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "@/lib/admin.functions";
+import { verifyAdminMagicLink } from "@/lib/admin-auth";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
@@ -384,12 +385,9 @@ function AdminPage() {
         setMessage(result.error === "locked" ? "تم إيقاف المحاولة مؤقتًا بسبب محاولات دخول غير صحيحة." : "بيانات الدخول غير صحيحة أو إعدادات الخادم غير مكتملة.");
         return;
       }
-      const { error } = await supabase.auth.setSession({
-        access_token: result.access_token,
-        refresh_token: result.refresh_token,
-      });
-      if (error || !(await verifySession())) {
-        await supabase.auth.signOut();
+      const verified = await verifyAdminMagicLink(result.token_hash);
+      if (!verified || !(await verifySession())) {
+        await supabase.auth.signOut({ scope: "local" });
         setMessage("تعذر التحقق من صلاحية الأدمن.");
         return;
       }
