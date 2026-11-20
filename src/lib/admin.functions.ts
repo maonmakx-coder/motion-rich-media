@@ -9,18 +9,6 @@ const MAX_IP_FAILS = 5;
 const MAX_GLOBAL_FAILS = 40;
 const WINDOW_MS = 15 * 60 * 1000;
 
-function safeEqual(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-export function matchesAdminPasscode(passcode: string, configuredPasscodes: string | undefined): boolean {
-  const codes = (configuredPasscodes ?? "").split(",").map((code) => code.trim()).filter(Boolean);
-  return codes.some((code) => safeEqual(code, passcode.trim()));
-}
-
 export type AdminLoginResult =
   | { ok: true; token_hash: string }
   | { ok: false; error: "invalid" | "locked" | "server"; remaining?: number };
