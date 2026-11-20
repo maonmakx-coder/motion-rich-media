@@ -1,0 +1,113 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SignVideoRow } from "@/lib/site.functions";
+
+const links = vi.hoisted(() => ({ linkVideo: vi.fn(), unlinkVideo: vi.fn(), uploadLibraryVideo: vi.fn() }));
+vi.mock("@/lib/sign-links-client", () => ({
+  linkVideo: links.linkVideo,
+  unlinkVideo: links.unlinkVideo,
+  uploadLibraryVideo: links.uploadLibraryVideo,
+  validateSignVideo: (file: File) => (file.name.endsWith(".mp4") ? null : "يسمح برفع فيديو MP4 فقط."),
+}));
+
+import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
+
+const pageHtml = `<html><body><main id="main"><h1>الجداول</h1><h2>الجداول الدراسية</h2><h2>مواعيد المحاضرات</h2></main></body></html>`;
+const mp4 = () => new File([new Uint8Array(2048)], "schedules.mp4", { type: "video/mp4" });
+const row = (key: string, label: string, video_path = `sign-library/${label}.mp4`): SignVideoRow => ({ key, label, page: "sign-pages", description: "", lesson: "", video_path, file_name: "v.mp4", thumbnail_path: null });
+const uploaded = { videoPath: "sign-library/new.mp4", label: "جديد", fileName: "schedules.mp4", thumbnailPath: null, sourceKey: "sign-library:new" };
+
+let onRefresh: ReturnType<typeof vi.fn>;
+
+async function renderManager(videos: Record<string, SignVideoRow> = {}) {
+  render(<SignPageVideosManager videos={videos} onRefresh={onRefresh as never} />);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  onRefresh = vi.fn(async () => {});
+  links.linkVideo.mockResolvedValue(undefined);
+  links.unlinkVideo.mockResolvedValue({ ok: true, keptInLibrary: true });
+  links.uploadLibraryVideo.mockResolvedValue(uploaded);
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(pageHtml, { status: 200 })));
+});
+
+describe("admin: linking sign-language videos to pages and content", () => {
+  it("reads the chosen page's sections and links a newly uploaded video to one of them", async () => {
+    await renderManager();
+    fireEvent.change(screen.getByLabelText("الصفحة"), { target: { value: "/schedules" } });
+    await waitFor(() => expect(screen.getByText("أقسام الصفحة الحالية: 2")).toBeInTheDocument());
+    expect(fetch).toHaveBeenLastCalledWith("/schedules", expect.anything());
+
+    fireEvent.change(screen.getByLabelText(/ما الذي يشرحه الفيديو/), { target: { value: "مواعيد المحاضرات" } });
+    expect(screen.getByLabelText("عنوان الفيديو")).toHaveValue("شرح «مواعيد المحاضرات»");
+    fireEvent.change(screen.getByLabelText(/فيديو لغة الإشارة \(MP4/), { target: { files: [mp4()] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "رفع الفيديو وربطه" }));
+    });
+
+    // Uploaded into the library first, then linked: removing the link never removes the video.
+    expect(links.uploadLibraryVideo).toHaveBeenCalledWith(expect.any(File), "شرح «مواعيد المحاضرات»");
+    expect(links.linkVideo).toHaveBeenCalledWith("sign:/schedules#مواعيد المحاضرات", "شرح «مواعيد المحاضرات»", "مواعيد المحاضرات", uploaded);
+    expect(onRefresh).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("تم ربط الفيديو بـ«مواعيد المحاضرات».");
+  });
+
+  it("links a video that is already in the library to the whole page, without uploading", async () => {
+    await renderManager({ "deaf-support:term:1": row("deaf-support:term:1", "يلا", "admin/yalla.mp4") });
+    fireEvent.change(screen.getByLabelText("الصفحة"), { target: { value: "/news" } });
+    fireEvent.click(screen.getByRole("radio", { name: /من مكتبة الفيديوهات \(1\)/ }));
+    fireEvent.change(screen.getByLabelText("فيديو من المكتبة"), { target: { value: "admin/yalla.mp4" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "ربط الفيديو" }));
+    });
+    expect(links.uploadLibraryVideo).not.toHaveBeenCalled();
+    expect(links.linkVideo).toHaveBeenCalledWith("sign:/news", "شرح صفحة الأخبار والإعلانات", "الصفحة كاملة", expect.objectContaining({ videoPath: "admin/yalla.mp4", sourceKey: "deaf-support:term:1" }));
+  });
+
+  it("links a typed word for every page of the site", async () => {
+    await renderManager({ "sign-library:1": row("sign-library:1", "تسجيل") });
+    fireEvent.change(screen.getByLabelText(/ما الذي يشرحه الفيديو/), { target: { value: "__other__" } });
+    fireEvent.change(screen.getByLabelText(/النص كما يظهر في الصفحة/), { target: { value: "تسجيل الدخول" } });
+    fireEvent.click(screen.getByLabelText(/اعرضه في كل صفحات الموقع/));
+    fireEvent.click(screen.getByRole("radio", { name: /من مكتبة الفيديوهات/ }));
+    fireEvent.change(screen.getByLabelText("فيديو من المكتبة"), { target: { value: "sign-library/تسجيل.mp4" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "ربط الفيديو" }));
+    });
+    expect(links.linkVideo.mock.calls[0]![0]).toBe("sign:*#تسجيل الدخول");
+  });
+
+  it("refuses files that are not MP4", async () => {
+    await renderManager();
+    fireEvent.change(screen.getByLabelText(/فيديو لغة الإشارة \(MP4/), { target: { files: [new File(["x"], "sign.mov", { type: "video/quicktime" })] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "رفع الفيديو وربطه" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("يسمح برفع فيديو MP4 فقط.");
+    expect(links.uploadLibraryVideo).not.toHaveBeenCalled();
+  });
+
+  it("shows coverage, keeps links whose text changed, and unlinks without deleting the video", async () => {
+    await renderManager({
+      "sign:/schedules": row("sign:/schedules", "شرح الجداول"),
+      "sign:/schedules#جداول قديمة": row("sign:/schedules#جداول قديمة", "شرح قديم"),
+      "sign:*#تسجيل الدخول": row("sign:*#تسجيل الدخول", "شرح الدخول"),
+    });
+    const scheduleRow = screen.getByRole("button", { name: "إدارة فيديوهات صفحة الجداول ومواعيد المحاضرات" }).closest("tr")!;
+    expect(scheduleRow).toHaveTextContent("موجود");
+    expect(scheduleRow).toHaveTextContent("1");
+    fireEvent.click(screen.getByRole("button", { name: "إدارة فيديوهات صفحة الجداول ومواعيد المحاضرات" }));
+    await waitFor(() => expect(screen.getByText(/قد لا يكون هذا النص ظاهرًا الآن/)).toBeInTheDocument());
+    expect(screen.getByText("روابط تظهر في كل صفحات الموقع")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "إلغاء ربط شرح قديم" }));
+    });
+    expect(links.unlinkVideo).toHaveBeenCalledWith("sign:/schedules#جداول قديمة");
+    expect(screen.getByRole("status")).toHaveTextContent("الفيديو باقٍ في مكتبة الفيديوهات");
+  });
+});
