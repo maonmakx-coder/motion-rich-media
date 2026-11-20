@@ -251,6 +251,34 @@ describe("student login page", () => {
     });
   });
 
+  it("runs the login once on a double press", async () => {
+    await renderPage();
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: "student@example.com" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "abc123" } });
+    const form = screen.getByText("دخول بالبريد الإلكتروني").closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await screen.findByText(SIGNED_IN_TEXT);
+    expect(auth.signInWithPassword).toHaveBeenCalledTimes(1);
+  });
+
+  it("is ready again after the student leaves for Google and comes back with the back button", async () => {
+    await renderPage();
+    const google = screen.getByRole("button", { name: "تسجيل الدخول باستخدام Google" });
+    fireEvent.click(google);
+    fireEvent.click(google); // second press while leaving: ignored
+    await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledTimes(1));
+    expect(google).toBeDisabled(); // waiting while the browser goes to Google
+    // The browser restores this page from its back/forward cache.
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    });
+    expect(google).toBeEnabled();
+    fireEvent.click(google);
+    await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledTimes(2));
+  });
+
   it("starts real Microsoft sign-in through Supabase (azure provider)", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" }));

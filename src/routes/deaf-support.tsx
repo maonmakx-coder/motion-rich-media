@@ -1,21 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import { BellRing, CheckCircle2, ClipboardList, Ear, Mic, MicOff, Play, ScrollText, Send, ShieldCheck } from "lucide-react";
+import { motion } from "motion/react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, ClipboardList, Ear, Play, ScrollText, Send, ShieldCheck } from "lucide-react";
 import heroImg from "@/assets/deaf-support.jpg";
 import techImg from "@/assets/dept-tech.jpg";
 import artImg from "@/assets/dept-art.jpg";
 import newImg from "@/assets/new-students.jpg";
 import eduImg from "@/assets/dept-edu.jpg";
 import libraryImg from "@/assets/library.jpg";
-import { Button } from "@/components/ui/button";
 import { PageHero, SectionTitle } from "@/components/site/PageHero";
 import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { signTerms } from "@/lib/site-data";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
-import { LiveTranscriber } from "@/components/site/LiveTranscriber";
 import { SignSlotButton } from "@/components/site/SignSlotButton";
 
 export const Route = createFileRoute("/deaf-support")({
@@ -41,7 +38,6 @@ function DeafPage() {
       <WelcomingDepts />
       <AdmissionRights />
       <Glossary />
-      <Tools />
       <WrittenContact />
     </>
   );
@@ -269,48 +265,9 @@ function Glossary() {
   );
 }
 
-function Tools() {
-  const [flash, setFlash] = useState(false);
-
-  const triggerAlert = () => {
-    setFlash(true);
-    toast.warning("تنبيه مرئي: هذا مثال لتنبيه يظهر بدلاً من الصوت");
-    setTimeout(() => setFlash(false), 2400);
-  };
-
-  return (
-    <section className="mx-auto max-w-7xl px-4 py-20">
-      <AnimatePresence>
-        {flash && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: [0, 0.6, 0, 0.6, 0] }} exit={{ opacity: 0 }} transition={{ duration: 2.2 }} className="pointer-events-none fixed inset-0 z-[70] border-[14px] border-alert bg-alert/30" />
-        )}
-      </AnimatePresence>
-      <SectionTitle eyebrow="أدوات" title="أدوات تساعدك كل يوم" />
-      <div className="mt-10 grid gap-8 lg:grid-cols-2">
-        <Reveal from="right">
-          <div className="h-full rounded-3xl border border-border bg-card p-8 shadow-soft">
-            <BellRing className="size-12 text-alert" />
-            <h3 className="mt-4 text-2xl font-bold text-primary">التنبيهات المرئية</h3>
-            <p className="mt-2 text-muted-foreground">كل الإعلانات العاجلة تظهر بوميض لوني وشريط متحرك أعلى الصفحة بدلاً من الأصوات.</p>
-            <Button variant="gold" size="lg" className="mt-6 rounded-full" onClick={triggerAlert}>جرّب التنبيه المرئي</Button>
-          </div>
-        </Reveal>
-        <Reveal from="left">
-          <div className="h-full rounded-3xl bg-gradient-sea p-8 text-primary-foreground shadow-lift">
-            <Mic className="size-12 text-gold" />
-            <h3 className="mt-4 text-2xl font-bold">تحويل الكلام إلى نص</h3>
-            <p className="mt-2 text-primary-foreground/80">اطلب من المتحدث أن يتكلم قرب الجهاز، وسيظهر كلامه مكتوباً أمامك مباشرة.</p>
-            <LiveTranscriber />
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
 function WrittenContact() {
   return (
-    <section className="px-4 pb-24">
+    <section className="px-4 pb-24 pt-20">
       <Reveal from="zoom" className="mx-auto max-w-3xl rounded-[2rem] border border-border bg-card p-8 shadow-lift md:p-12">
         <Send className="size-12 text-terracotta" />
         <h2 className="mt-4 text-3xl font-bold text-primary">تواصل كتابيًا مع إدارة الكلية</h2>

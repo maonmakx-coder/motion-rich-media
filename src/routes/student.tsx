@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useSingleAction, withTimeout } from "@/hooks/use-single-action";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -102,7 +103,8 @@ function StudentPage() {
   const [details, setDetails] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [items, setItems] = useState<Complaint[]>([]);
-  const [busy, setBusy] = useState(false);
+  // One press runs an action once; buttons are ready again after it, or after coming back.
+  const { busy, setBusy, begin, leavePage } = useSingleAction();
   const [message, setMessage] = useState("");
   // Which sign-in providers are enabled in Supabase Auth (null while checking).
   const [providers, setProviders] = useState<AuthProviderSettings | null>(null);
@@ -283,7 +285,7 @@ function StudentPage() {
 
   async function authenticate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
       const normalizedEmail = email.trim();
@@ -292,7 +294,7 @@ function StudentPage() {
           setMessage("هذا البريد مخصص لإدارة الموقع ولا يمكن استخدامه لحساب طالب.");
           return;
         }
-        const { data, error } = await supabase.auth.signUp({
+        const { data, error } = await withTimeout(supabase.auth.signUp({
           email: normalizedEmail,
           password,
           options: {
@@ -303,7 +305,7 @@ function StudentPage() {
               ...(studyYear ? { study_year: studyYear } : {}),
             },
           },
-        });
+        }), 30000);
         if (error) throw error;
         // With email confirmation on, Supabase hides existing accounts by
         // returning a user without identities instead of an error.
@@ -320,7 +322,7 @@ function StudentPage() {
         }
         // The new session is picked up by onAuthStateChange → syncSession.
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+        const { error } = await withTimeout(supabase.auth.signInWithPassword({ email: normalizedEmail, password }), 30000);
         if (error) throw error;
       }
       setPassword("");
@@ -342,10 +344,10 @@ function StudentPage() {
    * by Supabase to that same student account.
    */
   async function signInWithProvider(provider: OAuthProvider) {
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
-      const settings = await getAuthProviderSettings({ refresh: true }).catch(() => null);
+      const settings = await withTimeout(getAuthProviderSettings({ refresh: true }), 10000).catch(() => null);
       if (settings) setProviders(settings);
       if (settings && !settings[provider]) {
         setMessage(`تسجيل الدخول باستخدام ${PROVIDER_LABEL[provider]} غير متاح حاليًا. استخدم البريد الإلكتروني وكلمة المرور.`);
@@ -361,7 +363,9 @@ function StudentPage() {
         },
       });
       if (error) throw error;
-      // The browser is now on Google's / Microsoft's sign-in page.
+      // The browser is now going to Google's / Microsoft's sign-in page. The buttons stay waiting
+      // meanwhile, and are ready again if the page does not leave or the student comes back.
+      leavePage();
     } catch (error) {
       console.error(`Student ${provider} sign-in failed`, error);
       setMessage(oauthAuthErrorMessage(error, provider));
@@ -372,7 +376,7 @@ function StudentPage() {
   async function saveStudentDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!userId) return;
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
       const { error } = await supabase.from("profiles").update({
@@ -402,7 +406,7 @@ function StudentPage() {
       setMessage("يمكن إرفاق 4 صور بصيغ JPG أو PNG أو WEBP كحد أقصى، وبحجم 5 ميجابايت للصورة الواحدة.");
       return;
     }
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     const uploaded: string[] = [];
     let complaintSaved = false;
@@ -443,7 +447,7 @@ function StudentPage() {
   }
 
   async function signOut(scope: "local" | "global") {
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
       const { error } = await supabase.auth.signOut({ scope });

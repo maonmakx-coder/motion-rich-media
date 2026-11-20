@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useSingleAction, withTimeout } from "@/hooks/use-single-action";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Database, Search, Download, RefreshCw, Users } from "lucide-react";
 import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "@/lib/admin.functions";
@@ -136,7 +137,8 @@ export const Route = createFileRoute("/admin")({
 function AdminPage() {
   const [passcode, setPasscode] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // One press runs an action once; buttons are ready again after it, or after coming back.
+  const { busy, setBusy, begin } = useSingleAction();
   const [message, setMessage] = useState("");
   const [videos, setVideos] = useState<Record<string, SignVideoRow>>({});
   const [videoDrafts, setVideoDrafts] = useState<Record<string, { label: string; page: string }>>({});
@@ -379,10 +381,10 @@ function AdminPage() {
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
-      const result = await adminLogin({ data: { passcode } });
+      const result = await withTimeout(adminLogin({ data: { passcode } }), 30000);
       if (!result.ok) {
         setMessage(
           result.error === "locked"
@@ -426,7 +428,7 @@ function AdminPage() {
       setMessage("الحد الأقصى لحجم الفيديو 50 ميجابايت.");
       return;
     }
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     const path = `admin/${crypto.randomUUID()}.mp4`;
     const pageKey = page.trim().split("/").filter(Boolean).join("-") || "site";
@@ -525,7 +527,7 @@ function AdminPage() {
       setMessage("وقت نهاية المحاضرة يجب أن يكون بعد وقت البداية.");
       return;
     }
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     const payload = {
       dept_slug: lectureDraft.dept_slug,
@@ -559,7 +561,7 @@ function AdminPage() {
 
   async function deleteLecture(id: string) {
     if (!window.confirm("هل تريد حذف هذه المحاضرة من الجدول؟")) return;
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
       const { error } = await supabase.from("schedule_lectures").delete().eq("id", id);
@@ -612,7 +614,7 @@ function AdminPage() {
       setMessage("صورة الخبر يجب أن تكون JPG أو PNG أو WEBP أو AVIF وبحجم لا يتجاوز 20 ميجابايت.");
       return;
     }
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     let uploadedImagePath: string | null = null;
     try {
@@ -653,7 +655,7 @@ function AdminPage() {
   }
 
   async function toggleNewsPublished(item: AdminNewsItem) {
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
       const { error } = await supabase.from("news_items")
@@ -672,7 +674,7 @@ function AdminPage() {
 
   async function deleteNews(item: AdminNewsItem) {
     if (!window.confirm("هل تريد حذف هذا الخبر نهائيًا؟")) return;
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
       const { error } = await supabase.from("news_items").delete().eq("id", item.id);
@@ -694,7 +696,7 @@ function AdminPage() {
       setMessage("أدخل العنوان والهاتف والبريد الإلكتروني على الأقل.");
       return;
     }
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     const rows = [
       { key: "contact.title", kind: "text", value: contactFields.title.trim() || "تواصل هنا" },
@@ -729,7 +731,7 @@ function AdminPage() {
       setMessage("يسمح بملفات PDF أو Word فقط، بحد أقصى 50 ميجابايت.");
       return;
     }
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     const path = `library/${crypto.randomUUID()}.${libraryFile.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "bin"}`;
     try {
@@ -762,7 +764,7 @@ function AdminPage() {
 
   async function generateSavedVideoThumbnail(video: SignVideoRow) {
     if (!video.video_path) return;
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     let newThumbnailPath: string | null = null;
     try {
@@ -806,7 +808,7 @@ function AdminPage() {
       setMessage("أدخل اسم الكلمة أو الجملة وصفحة العرض وتأكد من وجود ملف الفيديو.");
       return;
     }
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
       await saveSignVideo({
@@ -831,7 +833,7 @@ function AdminPage() {
 
   async function removeVideo(videoKey: string) {
     if (!window.confirm("هل تريد حذف فيديو لغة الإشارة هذا؟")) return;
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
       await deleteSignVideo({ data: { key: videoKey } });
@@ -848,7 +850,7 @@ function AdminPage() {
   async function saveTextOverride(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!contentKey.trim() || !contentValue.trim()) { setMessage("أدخل مفتاح النص والنص الجديد."); return; }
-    setBusy(true);
+    if (!begin()) return;
     try {
       const { error } = await supabase.from("site_content").upsert({ key: contentKey.trim(), kind: "text", value: contentValue.trim() }, { onConflict: "key" });
       if (error) throw error;
@@ -875,7 +877,7 @@ function AdminPage() {
       setMessage("الصيغ المسموحة JPG وPNG وWEBP وAVIF، بحد أقصى 20 ميجابايت.");
       return;
     }
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     const ext = galleryFile.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "jpg";
     const path = `gallery/${crypto.randomUUID()}.${ext}`;
@@ -907,7 +909,7 @@ function AdminPage() {
 
   async function deleteGalleryImage(item: AdminGalleryImage) {
     if (!window.confirm("هل تريد حذف هذه الصورة من المعرض؟")) return;
-    setBusy(true);
+    if (!begin()) return;
     try {
       const { error: storageError } = await supabase.storage.from("site-media").remove([item.image_path]);
       if (storageError) throw storageError;
@@ -922,7 +924,7 @@ function AdminPage() {
   }
 
   async function saveComplaintReply(item: AdminComplaint) {
-    setBusy(true);
+    if (!begin()) return;
     setMessage("");
     try {
       const reply = (replyDrafts[item.id] ?? item.admin_reply ?? "").trim();
