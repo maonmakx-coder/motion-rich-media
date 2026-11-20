@@ -5,7 +5,7 @@ import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
-import { ContentManagementSection } from "@/components/admin/content/ContentManagementSection";
+import { IconTutorialManager } from "@/components/admin/IconTutorialManager";
 
 type AdminScheduleLecture = {
   id: string;
@@ -1016,7 +1016,7 @@ function AdminPage() {
             <button type="button" onClick={signOut} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted">تسجيل الخروج</button>
           </div>
 
-          <ContentManagementSection onChanged={refreshVideos} />
+          <IconTutorialManager videos={videos} onRefresh={refreshVideos} />
 
           <button type="button" aria-expanded={databasePanelOpen} aria-controls="admin-database-panel" onClick={() => setDatabasePanelOpen((open) => !open)} className="flex w-full items-center gap-4 rounded-2xl border-2 border-primary/40 bg-card p-5 text-right shadow-soft transition hover:border-primary hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"><Database className="size-8" aria-hidden="true" /></span>

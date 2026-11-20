@@ -1,7 +1,5 @@
 # Roadmap — تطوير شامل (طلب 16 نوفمبر)
 
-- [ ] دخول Google وMicrosoft: إعادة الزرين والتحقق من العودة وملف الطالب؛ التفعيل الفعلي ينتظر Client ID وClient Secret وإعدادات التحويل لدى مسؤول Supabase.
-
 - [x] Google Search Console: published site verified with owner access; Google processed the 14-page sitemap with zero errors or warnings; all listed public URLs verified live.
 
 - [ ] قاعدة البيانات + التخزين + الصلاحيات (أدمن / طالب)

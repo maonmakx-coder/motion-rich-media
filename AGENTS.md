@@ -35,7 +35,3 @@ use the editor.
 
 ## Sitemap
 - Derive static sitemap URLs from required route-level discovery decisions and department URLs from the same local collection as the pages; exclude account/admin subtrees and omit lastmod without page-specific timestamps.
-
-## Student OAuth
-- Use Supabase Google and Azure OAuth with a same-origin public `/student` return URL; the existing verified-session flow opens the profile, avoiding a second auth listener.
-- Reject conflicting student identities without deleting accounts or merging profile data; Supabase links verified matching-email identities, while conflicts require administrator review.
