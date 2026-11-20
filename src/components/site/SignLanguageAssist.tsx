@@ -83,7 +83,7 @@ export function SignLanguageAssist() {
       const blocks = Array.from(root.querySelectorAll<HTMLElement>(TEXT_BLOCKS)).filter((element) => {
         if (
           element.closest(
-            "script,style,[aria-hidden='true'],[data-sign-language-action],[data-sign-language-toggle],[data-sign-language-panel],[data-icon-tutorial-panel]",
+            "script,style,[aria-hidden='true'],[data-sign-language-action],[data-sign-language-toggle],[data-sign-language-panel],[data-sign-language-inline-video],[data-icon-tutorial-panel]",
           )
         ) {
           return false;
@@ -127,18 +127,62 @@ export function SignLanguageAssist() {
           .find((action) => action.dataset["signVideoKey"] === key);
         if (existingAction) return;
 
+        const videoPath = video.video_path;
+        const videoLabel = video.label || getElementLabel(element);
         const action = document.createElement("button");
         action.type = "button";
         action.dataset["signLanguageAction"] = "";
         action.dataset["signVideoKey"] = key;
         action.className = "my-1 inline-flex items-center gap-1 rounded-lg border border-primary/40 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
         action.textContent = "شاهد الفيديو";
-        action.setAttribute("aria-label", `شاهد فيديو لغة الإشارة: ${video.label || getElementLabel(element)}`);
+        action.setAttribute("aria-label", `شاهد فيديو لغة الإشارة: ${videoLabel}`);
         action.addEventListener("click", () => {
-          setSelectedKey(key);
-          setOpen(true);
+          root.querySelectorAll("[data-sign-language-inline-video]").forEach((panel) => panel.remove());
+
+          const panel = document.createElement("section");
+          panel.dataset["signLanguageInlineVideo"] = "";
+          panel.dir = "rtl";
+          panel.className = "my-3 w-full rounded-2xl border border-border bg-card p-3 shadow-soft sm:p-4";
+
+          const heading = document.createElement("div");
+          heading.className = "mb-3 flex items-center justify-between gap-3";
+          const title = document.createElement("h3");
+          title.className = "text-sm font-bold text-foreground";
+          title.textContent = videoLabel;
+
+          const close = document.createElement("button");
+          close.type = "button";
+          close.className = "rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted";
+          close.textContent = "إغلاق الفيديو";
+
+          const player = document.createElement("video");
+          player.src = mediaUrl("sign-videos", videoPath);
+          player.controls = true;
+          player.autoplay = true;
+          player.playsInline = true;
+          player.preload = "metadata";
+          player.className = "aspect-video max-h-[60vh] w-full rounded-xl bg-black";
+
+          close.addEventListener("click", () => {
+            player.pause();
+            panel.remove();
+          });
+          heading.append(title, close);
+          panel.append(heading, player);
+
+          action.insertAdjacentElement("afterend", panel);
+          void player.play().catch((error: unknown) => {
+            console.warn("Browser prevented automatic playback; use the video play control.", error);
+          });
         });
-        element.insertAdjacentElement("afterend", action);
+
+        // Keep the action on the same heading/text line when the target supports
+        // inline content; otherwise place it immediately after that exact target.
+        if (/^(H[1-6]|P|LI|TD|TH|FIGCAPTION)$/.test(element.tagName) && element.children.length === 0) {
+          element.appendChild(action);
+        } else {
+          element.insertAdjacentElement("afterend", action);
+        }
       });
 
       root.querySelectorAll<HTMLButtonElement>("[data-sign-language-action]").forEach((action) => {
