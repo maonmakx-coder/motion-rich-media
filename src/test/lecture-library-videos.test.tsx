@@ -127,6 +127,10 @@ describe("the timetable: «مشاهدة الفيديو» inside lectures with a 
     const cells = within(withVideo).getAllByRole("cell");
     expect(cells.at(-1)!.contains(button)).toBe(true);
     expect(cells[2]!.textContent).toBe("الوسائط المتعددة");
+    // Under the table: no yellow «مشاهدة الفيديو» (hand + play) and no «شرح جدول المحاضرات بلغة الإشارة».
+    expect(screen.queryByText("شرح جدول المحاضرات بلغة الإشارة")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /مشاهدة الفيديو: شرح جدول المحاضرات/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^مشاهدة الفيديو:/ })).toHaveLength(1);
     expect(button.className).toContain("bg-primary");
     // The rest of the row is unchanged.
     for (const text of ["الأحد", "09:00", "10:00", "نظري", "د. أحمد", "المبنى"]) expect(withVideo).toHaveTextContent(text);

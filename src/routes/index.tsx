@@ -19,6 +19,7 @@ import eduImg from "@/assets/dept-edu.jpg";
 import { Button } from "@/components/ui/button";
 import { AlertTicker } from "@/components/site/AlertTicker";
 import { DeptCard } from "@/components/site/DeptCard";
+import { ImportantDates } from "@/components/site/ImportantDates";
 import { SectionTitle } from "@/components/site/PageHero";
 import { Counter, Reveal, SplitWords, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { departments } from "@/lib/site-data";
@@ -377,12 +378,6 @@ function NewsAndDates() {
     };
   }, []);
 
-  const dates = [
-    { d: "قريباً", t: "امتحانات منتصف الفصل الأول", k: "امتحانات" },
-    { d: "قريباً", t: "نهاية تسجيل الطلاب الجدد", k: "تسجيل" },
-    { d: "قريباً", t: "معرض الفنون السنوي", k: "فعاليات" },
-  ];
-
   const cardImages = [newImg, artImg, techImg, eduImg];
 
   return (
@@ -419,22 +414,8 @@ function NewsAndDates() {
             ))}
           </Stagger>
           <Reveal from="left">
-            <div className="h-full rounded-3xl bg-gradient-sea p-7 text-primary-foreground shadow-lift">
-              <h3 className="flex items-center gap-2 text-2xl font-bold">
-                <CalendarDays className="text-gold" /> مواعيد مهمة
-              </h3>
-              <ul className="mt-6 space-y-4">
-                {dates.map((d) => (
-                  <motion.li whileHover={{ x: -6 }} key={d.t} className="flex items-center gap-4 rounded-2xl bg-primary-foreground/10 p-4">
-                    <span className="rounded-xl bg-gold px-3 py-2 text-center text-xs font-bold text-gold-foreground">{d.d}</span>
-                    <span>
-                      <span className="block font-semibold">{d.t}</span>
-                      <span className="text-xs text-primary-foreground/70">{d.k}</span>
-                    </span>
-                  </motion.li>
-                ))}
-              </ul>
-            </div>
+            {/* Each card opens its details (they used to be text only, with nothing to press). */}
+            <ImportantDates />
           </Reveal>
         </div>
       </div>
