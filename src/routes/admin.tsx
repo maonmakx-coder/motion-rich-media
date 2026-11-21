@@ -10,7 +10,6 @@ import { IconTutorialManager } from "@/components/admin/IconTutorialManager";
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
 import { SignContentManager } from "@/components/admin/SignContentManager";
-import { ScheduleVideoManager } from "@/components/admin/ScheduleVideoManager";
 import { LectureVideoField } from "@/components/admin/LectureVideoField";
 import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
 import { LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, videosById } from "@/lib/content-videos";
@@ -1045,8 +1044,6 @@ function AdminPage() {
 
           <SignContentManager videos={videos} onRefresh={refreshVideos} />
 
-          <ScheduleVideoManager videos={videos} onRefresh={refreshVideos} />
-
           <IconTutorialManager videos={videos} onRefresh={refreshVideos} />
 
           <SignPageVideosManager videos={videos} onRefresh={refreshVideos} />
@@ -1265,7 +1262,7 @@ function AdminPage() {
               )}
             </div>
           </section>
-          <LibraryManager items={libraryItems} onRefresh={refreshLibrary} videos={videos} onRefreshVideos={refreshVideos} />
+          <LibraryManager items={libraryItems} onRefresh={refreshLibrary} />
           <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
             <div>
               <p className="text-sm font-semibold text-gold">مركز الأخبار والإعلانات</p>

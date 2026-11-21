@@ -161,8 +161,3 @@ export async function uploadVideoFor(key: string, details: KeyedVideoDetails, fi
     throw error;
   }
 }
-
-/** Uploads a video straight to one place on the site (for example the explanation under the lecture table). */
-export async function uploadSlotVideo(key: string, title: string, lesson: string, file: File) {
-  await uploadVideoFor(key, { label: title, lesson, page: SIGN_PAGES_GROUP }, file);
-}

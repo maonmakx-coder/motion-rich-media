@@ -122,6 +122,11 @@ describe("the timetable: «مشاهدة الفيديو» inside lectures with a 
     expect(within(without).queryByRole("button", { name: /مشاهدة الفيديو/ })).not.toBeInTheDocument();
     const button = within(withVideo).getByRole("button", { name: "مشاهدة الفيديو: الوسائط المتعددة" });
     expect(button).toHaveTextContent("مشاهدة الفيديو");
+    // On the left side of the row (the last column, «القاعة والمكان»), not beside the subject's name.
+    const cells = within(withVideo).getAllByRole("cell");
+    expect(cells.at(-1)!.contains(button)).toBe(true);
+    expect(cells[2]!.textContent).toBe("الوسائط المتعددة");
+    expect(button.className).toContain("bg-primary");
     // The rest of the row is unchanged.
     for (const text of ["الأحد", "09:00", "10:00", "نظري", "د. أحمد", "المبنى"]) expect(withVideo).toHaveTextContent(text);
 
@@ -154,8 +159,8 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
 
   it("saves a new subject (ID, department, year) with its file in one «حفظ»", async () => {
     const onRefresh = vi.fn(async () => {});
-    render(<LibraryManager items={items} onRefresh={onRefresh} videos={{}} onRefreshVideos={vi.fn(async () => {})} />);
-    fireEvent.change(screen.getByLabelText("المادة (ID المادة)"), { target: { value: "EDT101" } });
+    render(<LibraryManager items={items} onRefresh={onRefresh} />);
+    fireEvent.change(screen.getByLabelText("المادة"), { target: { value: "EDT101" } });
     fireEvent.change(screen.getByLabelText("القسم"), { target: { value: "التربية الفنية" } });
     fireEvent.change(screen.getByLabelText("الفرقة"), { target: { value: "الفرقة الثانية" } });
     const pdf = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
@@ -178,9 +183,9 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
   });
 
   it("edits a saved subject and replaces its file, keeping other subjects as they are", async () => {
-    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={{}} onRefreshVideos={vi.fn(async () => {})} />);
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} />);
     fireEvent.click(screen.getByRole("button", { name: "تعديل أو رفع ملف مدخل تكنولوجيا التعليم" }));
-    expect(screen.getByLabelText("المادة (ID المادة)")).toHaveValue("مدخل تكنولوجيا التعليم");
+    expect(screen.getByLabelText("المادة")).toHaveValue("مدخل تكنولوجيا التعليم");
     expect(screen.getByText(/الملف الحالي:/)).toHaveTextContent("old.pdf");
     const word = new File(["doc"], "new.docx", { type: "" });
     fireEvent.change(screen.getByLabelText(/استبدال ملف المادة/), { target: { files: [word] } });
@@ -194,8 +199,8 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
   });
 
   it("refuses a file that is not PDF or Word", async () => {
-    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={{}} onRefreshVideos={vi.fn(async () => {})} />);
-    fireEvent.change(screen.getByLabelText("المادة (ID المادة)"), { target: { value: "X1" } });
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} />);
+    fireEvent.change(screen.getByLabelText("المادة"), { target: { value: "X1" } });
     fireEvent.change(screen.getByLabelText(/ملف المادة – PDF أو Word/), { target: { files: [new File(["x"], "virus.exe")] } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
@@ -204,24 +209,51 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
     expect(db.writes).toEqual([]);
   });
 
-  it("saves sign-language videos separately from the files, and plays them with «مشاهدة الفيديو»", async () => {
-    const onRefreshVideos = vi.fn(async () => {});
-    const { rerender } = render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={{}} onRefreshVideos={onRefreshVideos} />);
-    const section = screen.getByRole("form", { name: "فيديو لغة الإشارة للمكتبة" });
-    fireEvent.change(within(section).getByLabelText("المادة"), { target: { value: "i1" } });
-    const file = mp4("sign.mp4");
-    fireEvent.change(within(section).getByLabelText(/ملف فيديو لغة الإشارة/), { target: { files: [file] } });
-    expect(within(section).getByLabelText("معاينة فيديو المكتبة قبل الحفظ")).toHaveAttribute("src", "blob:preview");
+  it("asks for the subject's name (no «ID المادة»), with department and year", async () => {
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} />);
+    expect(screen.queryByText(/ID المادة/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("المادة")).toHaveAttribute("placeholder", "اكتب اسم المادة");
+    expect(screen.getByLabelText("القسم")).toBeInTheDocument();
+    expect(screen.getByLabelText("الفرقة")).toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(within(section).getByRole("button", { name: "حفظ الفيديو" }));
+      fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
     });
-    expect(links.uploadVideoFor).toHaveBeenCalledWith("library-video:i1", expect.objectContaining({ page: "library-videos", label: "شرح «مدخل تكنولوجيا التعليم» بلغة الإشارة" }), file);
-    expect(db.uploads).toEqual([]); // not stored with the PDF / Word files
-    expect(onRefreshVideos).toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("اكتب اسم المادة.");
+  });
 
-    rerender(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={{ "library-video:i1": video("library-video:i1", { label: "شرح المادة", video_path: "library-videos/i1.mp4" }) }} onRefreshVideos={onRefreshVideos} />);
-    fireEvent.click(screen.getByRole("button", { name: "مشاهدة فيديو مدخل تكنولوجيا التعليم" }));
-    expect(document.querySelector('video[src="/api/public/media/sign-videos/library-videos/i1.mp4"]')).not.toBeNull();
+  it("has no «فيديوهات لغة الإشارة للمكتبة» part", () => {
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} />);
+    for (const text of [/فيديوهات لغة الإشارة للمكتبة/, /عنوان الفيديو/, /حفظ الفيديو/, /لم يُحفظ فيديو لغة إشارة/, /الفيديوهات المحفوظة للمكتبة/]) {
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    }
+    expect(document.querySelector('input[type="file"][accept*="video"]')).toBeNull();
+  });
+
+  it("«حذف» deletes only that subject's file after confirming, keeping the subject's data", async () => {
+    const both: LibraryItem[] = [...items, { id: "i2", title: "علم النفس", dept: "العلوم التربوية والنفسية", study_year: "الفرقة الثانية", item_type: "مرجع", format: "Word", file_path: "library/keep.docx", file_name: "keep.docx" }, { id: "i3", title: "بدون ملف", dept: "التربية الفنية", study_year: "الفرقة الأولى", item_type: "محاضرة", format: "PDF", file_path: null, file_name: null }];
+    const onRefresh = vi.fn(async () => {});
+    render(<LibraryManager items={both} onRefresh={onRefresh} />);
+    // Next to «تعديل / رفع ملف», only where there is a file.
+    expect(screen.getByRole("button", { name: "تعديل أو رفع ملف بدون ملف" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "حذف ملف بدون ملف" })).not.toBeInTheDocument();
+    const remove = screen.getByRole("button", { name: "حذف ملف مدخل تكنولوجيا التعليم" });
+    expect(remove).toHaveTextContent("حذف");
+    expect(remove.parentElement!.contains(screen.getByRole("button", { name: "تعديل أو رفع ملف مدخل تكنولوجيا التعليم" }))).toBe(true);
+
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    fireEvent.click(remove);
+    expect(window.confirm).toHaveBeenCalledWith("هل أنت متأكد من حذف هذا الملف؟");
+    expect(db.writes).toEqual([]); // cancelled: nothing changes
+
+    await act(async () => {
+      fireEvent.click(remove);
+    });
+    expect(db.writes).toEqual([["library_items", "update", { file_path: null, file_name: null }], ["library_items", "eq:id", "i1"]]);
+    expect(db.removed).toEqual([["library/old.pdf"]]); // only this file
+    expect(db.writes.some(([, op]) => op === "delete")).toBe(false); // the subject itself stays
+    expect(onRefresh).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("تم حذف ملف المادة «مدخل تكنولوجيا التعليم». بيانات المادة باقية");
+    expect(screen.getByRole("button", { name: "تعديل أو رفع ملف مدخل تكنولوجيا التعليم" })).toBeEnabled();
   });
 });
 

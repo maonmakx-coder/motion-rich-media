@@ -259,25 +259,25 @@ function SchedulesPage() {
                           <span className="block text-[0.78em] text-slate-600">إلى</span>
                           <span className="block whitespace-nowrap">{formatTime(item.end_time)}</span>
                         </td>
-                        <td className="px-1 py-2 align-middle font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">
-                          {item.subject_name}
-                          {lectureVideos[item.id] && (
-                            <button
-                              type="button"
-                              onClick={() => setWatching(item)}
-                              aria-label={`مشاهدة الفيديو: ${item.subject_name}`}
-                              className="mt-1.5 flex min-h-8 w-full max-w-[11rem] items-center justify-center gap-1 rounded-lg bg-primary px-1.5 py-1 text-[0.92em] font-bold leading-tight text-primary-foreground shadow-sm transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary sm:rounded-full sm:px-3"
-                            >
-                              <Play className="size-3 shrink-0 fill-current sm:size-3.5" aria-hidden="true" />
-                              <span>مشاهدة الفيديو</span>
-                            </button>
-                          )}
-                        </td>
+                        <td className="px-1 py-2 align-middle font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">{item.subject_name}</td>
                         <td className="px-1 py-2 text-center align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]"><span className="inline-block rounded bg-white/80 px-1 py-1 font-semibold sm:rounded-full sm:px-3">{theoretical ? "نظري" : "عملي"}</span></td>
                         <td className="px-1 py-2 align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]">{item.instructor_name || "—"}</td>
                         <td className="px-1 py-2 align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]">
                           <span className="block"><span className="text-[0.78em] text-slate-600">القاعة: </span>{item.room || "—"}</span>
                           <span className="mt-1 block"><span className="text-[0.78em] text-slate-600">المكان: </span>{item.location || "—"}</span>
+                          {/* On the left side of the lecture's row (the last column), not beside the subject. */}
+                          {lectureVideos[item.id] && (
+                            <button
+                              type="button"
+                              onClick={() => setWatching(item)}
+                              aria-label={`مشاهدة الفيديو: ${item.subject_name}`}
+                              // Phones: the left column is narrow, so the icon sits above the words (never split mid-word).
+                              className="mr-auto mt-1.5 flex min-h-8 w-full max-w-[11rem] flex-col items-center justify-center gap-0.5 rounded-lg bg-primary px-1 py-1 text-[0.92em] font-bold leading-tight text-primary-foreground shadow-sm transition [overflow-wrap:normal] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary sm:flex-row sm:gap-1 sm:rounded-full sm:px-3"
+                            >
+                              <Play className="size-3 shrink-0 fill-current sm:size-3.5" aria-hidden="true" />
+                              <span className="text-center">مشاهدة الفيديو</span>
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
