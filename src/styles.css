@@ -230,6 +230,12 @@
   }
 }
 
+/* Arabic letters are joined: extra or negative letter-spacing pulls them apart, so the RTL site
+   uses none (outside the layers, so it wins over the tracking-* utilities). */
+[dir="rtl"] :is(.tracking-tighter, .tracking-tight, .tracking-wide, .tracking-wider, .tracking-widest) {
+  letter-spacing: normal;
+}
+
 @utility text-gradient-gold {
   background: var(--gradient-gold);
   -webkit-background-clip: text;

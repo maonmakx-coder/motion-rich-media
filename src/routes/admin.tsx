@@ -1229,8 +1229,8 @@ function AdminPage() {
               {lectures.length === 0 ? (
                 <p className="rounded-xl bg-muted p-5 text-sm text-muted-foreground">لم تتم إضافة محاضرات بعد.</p>
               ) : (
-                <div className="w-full min-w-0 overflow-hidden rounded-xl border border-border">
-                  <table className="w-full min-w-0 table-fixed border-collapse text-right text-[clamp(9px,2.35vw,11px)] leading-snug">
+                <div className="w-full min-w-0 overflow-x-auto rounded-xl border border-border">
+                  <table dir="rtl" className="w-full min-w-0 table-auto border-collapse text-right text-[clamp(9px,2.35vw,11px)] leading-normal sm:table-fixed">
                     <colgroup>
                       <col className="w-[12%]" />
                       <col className="w-[18%]" />
@@ -1241,19 +1241,19 @@ function AdminPage() {
                     </colgroup>
                     <thead>
                       <tr className="bg-ink text-ink-foreground">
-                        <th scope="col" className="px-1 py-2 font-bold [overflow-wrap:anywhere]">اليوم</th>
-                        <th scope="col" className="px-1 py-2 text-center font-bold [overflow-wrap:anywhere]">الموعد</th>
-                        <th scope="col" className="px-1 py-2 font-bold [overflow-wrap:anywhere]">المادة / القسم / الفرقة</th>
-                        <th scope="col" className="px-1 py-2 font-bold [overflow-wrap:anywhere]">الدكتور</th>
-                        <th scope="col" className="px-1 py-2 font-bold [overflow-wrap:anywhere]">القاعة / المكان</th>
-                        <th scope="col" className="px-1 py-2 text-center font-bold [overflow-wrap:anywhere]">حذف</th>
+                        <th scope="col" className="px-1 py-2 font-bold break-words">اليوم</th>
+                        <th scope="col" className="px-1 py-2 text-center font-bold break-words">الموعد</th>
+                        <th scope="col" className="px-1 py-2 font-bold break-words">المادة / القسم / الفرقة</th>
+                        <th scope="col" className="px-1 py-2 font-bold break-words">الدكتور</th>
+                        <th scope="col" className="px-1 py-2 font-bold break-words">القاعة / المكان</th>
+                        <th scope="col" className="px-1 py-2 text-center font-bold break-words">حذف</th>
                       </tr>
                     </thead>
                     <tbody>
                       {lectures.map((item) => (
                         <tr key={item.id} className="border-b border-border last:border-b-0 hover:bg-muted/30">
                           <td className="p-0 align-middle">
-                            <button type="button" disabled={busy} onClick={() => editLecture(item)} aria-label={`تعديل يوم محاضرة ${item.subject_name}`} className="min-h-12 w-full px-1 py-2 text-center font-semibold text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 [overflow-wrap:anywhere]">
+                            <button type="button" disabled={busy} onClick={() => editLecture(item)} aria-label={`تعديل يوم محاضرة ${item.subject_name}`} className="min-h-12 w-full px-1 py-2 text-center font-semibold text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 break-words">
                               {["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"][item.day_of_week] ?? "—"}
                             </button>
                           </td>
@@ -1265,21 +1265,21 @@ function AdminPage() {
                             </button>
                           </td>
                           <td className="p-0 align-middle">
-                            <button type="button" disabled={busy} onClick={() => editLecture(item)} aria-label={`تعديل بيانات مادة ${item.subject_name}`} className="min-h-12 w-full px-1 py-2 text-right font-bold text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 [overflow-wrap:anywhere]">
+                            <button type="button" disabled={busy} onClick={() => editLecture(item)} aria-label={`تعديل بيانات مادة ${item.subject_name}`} className="min-h-12 w-full px-1 py-2 text-right font-bold text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 break-words">
                               <span className="block">{item.subject_name}</span>
-                              <span className="mt-1 inline-block rounded bg-muted px-1 py-0.5 text-[0.78em] font-semibold text-muted-foreground">{item.lecture_type === "theoretical" ? "نظري" : "عملي"}</span>
+                              <span className="mt-1 inline-block whitespace-nowrap rounded bg-muted px-1 py-0.5 text-[0.78em] font-semibold text-muted-foreground">{item.lecture_type === "theoretical" ? "نظري" : "عملي"}</span>
                               {lectureVideos[item.id] && <span className="mt-1 mr-1 inline-block rounded bg-primary/10 px-1 py-0.5 text-[0.78em] font-semibold text-primary">فيديو ▶</span>}
                               <span className="mt-1 block text-[0.78em] font-normal text-muted-foreground">{departments.find((dept) => dept.slug === item.dept_slug)?.name ?? item.dept_slug}</span>
                               <span className="block text-[0.78em] font-normal text-muted-foreground">{years[item.year_index] ?? item.year_index + 1}</span>
                             </button>
                           </td>
                           <td className="p-0 align-middle">
-                            <button type="button" disabled={busy} onClick={() => editLecture(item)} aria-label={`تعديل اسم الدكتور لمحاضرة ${item.subject_name}`} className="min-h-12 w-full px-1 py-2 text-right text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 [overflow-wrap:anywhere]">
+                            <button type="button" disabled={busy} onClick={() => editLecture(item)} aria-label={`تعديل اسم الدكتور لمحاضرة ${item.subject_name}`} className="min-h-12 w-full px-1 py-2 text-right text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 break-words">
                               {item.instructor_name || "—"}
                             </button>
                           </td>
                           <td className="p-0 align-middle">
-                            <button type="button" disabled={busy} onClick={() => editLecture(item)} aria-label={`تعديل القاعة والمكان لمحاضرة ${item.subject_name}`} className="min-h-12 w-full px-1 py-2 text-right text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 [overflow-wrap:anywhere]">
+                            <button type="button" disabled={busy} onClick={() => editLecture(item)} aria-label={`تعديل القاعة والمكان لمحاضرة ${item.subject_name}`} className="min-h-12 w-full px-1 py-2 text-right text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 break-words">
                               <span className="block">{item.room || "—"}</span>
                               <span className="mt-1 block text-[0.78em] text-muted-foreground">{item.location || "—"}</span>
                             </button>

@@ -90,11 +90,11 @@ function Hero() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="inline-flex items-center gap-2 rounded-full border border-primary-foreground/25 bg-primary-foreground/10 px-4 py-1.5 text-sm backdrop-blur-md"
+          className="inline-flex items-center gap-2 rounded-full border border-primary-foreground/25 bg-primary-foreground/10 px-4 py-1.5 text-[0.8125rem] leading-6 backdrop-blur-md md:text-sm md:leading-[1.75]"
         >
           <Sparkles className="size-4 text-gold" /> جامعة الإسكندرية · منذ ميلاد الكلية في خدمة التعليم النوعي
         </motion.div>
-        <h1 className="mt-6 max-w-5xl text-5xl font-bold leading-[1.15] md:text-7xl">
+        <h1 className="mt-6 max-w-5xl text-[2.6rem] font-bold leading-[1.3] md:text-7xl md:leading-[1.15]">
           <SplitWords text="كلية التربية النوعية" delay={0.3} />
           <br />
           <span className="text-gradient-gold">
@@ -105,7 +105,7 @@ function Hero() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 1.1, duration: 0.8 }}
-          className="mt-6 max-w-2xl text-lg text-primary-foreground/85 md:text-xl"
+          className="mt-6 max-w-2xl text-base leading-8 text-primary-foreground/85 md:text-xl md:leading-[1.75]"
         >
           بوابتك الإلكترونية للأقسام والجداول والمحاضرات، بدعم حقيقي للطلاب الصم وضعاف السمع وطلاب الدمج.
         </motion.p>
