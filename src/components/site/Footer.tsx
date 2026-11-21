@@ -1,11 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Mail, MapPin, Phone, Printer } from "lucide-react";
+import { emailLink, mapsLink, phoneLink } from "@/lib/contact-links";
 import { college, departments } from "@/lib/site-data";
 import { Logo } from "./Logo";
 import { navItems } from "./Header";
 import { getPublicSiteData } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
+
+const linkClass = "rounded-sm transition hover:text-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
 
 export function Footer() {
   const [contact, setContact] = useState({
@@ -86,10 +89,11 @@ export function Footer() {
         <div>
           <h3 className="mb-4 text-lg text-gold">{contact.title}</h3>
           <ul className="space-y-3 text-sm text-ink-foreground/80">
-            <li className="flex gap-2"><MapPin className="size-4 shrink-0 text-gold" /> {contact.address}</li>
-            <li className="flex gap-2"><Phone className="size-4 text-gold" /> <span dir="ltr">{contact.phone}</span></li>
+            {/* Address → Google Maps, phone → the phone's dialer, email → the email app; the fax is text only. */}
+            <li className="flex gap-2"><MapPin className="size-4 shrink-0 text-gold" /> <a href={mapsLink(contact.address)} target="_blank" rel="noopener noreferrer" aria-label={`فتح موقع الكلية على خرائط Google: ${contact.address}`} className={linkClass}>{contact.address}</a></li>
+            <li className="flex gap-2"><Phone className="size-4 text-gold" /> <a href={phoneLink(contact.phone)} dir="ltr" aria-label={`اتصال بالرقم ${contact.phone}`} className={linkClass}>{contact.phone}</a></li>
             <li className="flex gap-2"><Printer className="size-4 text-gold" /> <span dir="ltr">{contact.fax}</span></li>
-            <li className="flex gap-2"><Mail className="size-4 text-gold" /> <a href={`mailto:${contact.email}`} className="hover:text-gold">{contact.email}</a></li>
+            <li className="flex gap-2"><Mail className="size-4 text-gold" /> <a href={emailLink(contact.email)} className={linkClass}>{contact.email}</a></li>
           </ul>
         </div>
       </div>

@@ -92,8 +92,9 @@ function LibraryPage() {
         if (!live) return;
         if (error) {
           console.error("Library load failed", error);
-        } else if (data?.length) {
-          setItems((data as LibraryRow[]).map((item) => ({
+        } else {
+          // What the database holds, even when it is empty (files deleted from «المسؤول» stay deleted).
+          setItems(((data ?? []) as LibraryRow[]).map((item) => ({
             id: item.id,
             title: item.title,
             dept: item.dept,

@@ -120,7 +120,9 @@ export const saveSignVideo = createServerFn({ method: "POST" })
       .eq("role", "admin")
       .maybeSingle();
     if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
-    if (!data.file_name.toLowerCase().endsWith(".mp4")) throw new Error("يجب رفع فيديو بصيغة MP4");
+    const fileName = data.file_name.toLowerCase();
+    // News videos may also be WEBM; every other video is MP4.
+    if (!fileName.endsWith(".mp4") && !(data.key.startsWith("news-video:") && fileName.endsWith(".webm"))) throw new Error("يجب رفع فيديو بصيغة MP4");
     const { data: previous } = await context.supabase.from("sign_videos")
       .select("video_path,thumbnail_path").eq("key", data.key).maybeSingle();
     const { error } = await context.supabase.from("sign_videos").upsert({
