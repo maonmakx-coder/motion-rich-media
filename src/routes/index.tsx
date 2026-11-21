@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/button";
 import { AlertTicker } from "@/components/site/AlertTicker";
 import { DeptCard } from "@/components/site/DeptCard";
 import { ImportantDates } from "@/components/site/ImportantDates";
+import { NewsVideoButton } from "@/components/site/NewsVideoButton";
+import { useNewsVideos } from "@/hooks/use-news-videos";
 import { SectionTitle } from "@/components/site/PageHero";
 import { Counter, Reveal, SplitWords, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { departments } from "@/lib/site-data";
@@ -340,6 +342,7 @@ function DeafFeature() {
 }
 
 function NewsAndDates() {
+  const newsVideos = useNewsVideos();
   const [items, setItems] = useState<Array<{
     id: string;
     title: string;
@@ -388,12 +391,8 @@ function NewsAndDates() {
           <Stagger className="grid gap-5 lg:col-span-2 md:grid-cols-2">
             {items.map((n, i) => (
               <StaggerItem key={n.id}>
-                <Link
-                  to="/news"
-                  search={{ newsId: n.id }}
-                  aria-label={`اقرأ تفاصيل ${n.title}`}
-                  className="group block overflow-hidden rounded-3xl border border-border bg-card shadow-soft transition-all duration-500 hover:-translate-y-2 hover:shadow-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
-                >
+                {/* The whole card opens the news item (a link over the card); the video button sits above it. */}
+                <div className="group relative block overflow-hidden rounded-3xl border border-border bg-card shadow-soft transition-all duration-500 hover:-translate-y-2 hover:shadow-lift has-[a:focus-visible]:outline has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-4 has-[a:focus-visible]:outline-gold">
                   <div className="relative h-44 overflow-hidden">
                     <img
                       src={n.image_path ? mediaUrl("site-media", n.image_path) : cardImages[i % cardImages.length]}
@@ -407,9 +406,11 @@ function NewsAndDates() {
                   <div className="p-5">
                     <time className="text-xs text-muted-foreground">{new Date(n.published_on).toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" })}</time>
                     <h3 className="mt-2 text-lg font-bold text-primary group-hover:text-terracotta">{n.title}</h3>
-                    <span className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-terracotta">اقرأ المزيد <ArrowLeft className="size-4" /></span>
+                    {newsVideos[n.id] && <NewsVideoButton newsId={n.id} title={n.title} video={newsVideos[n.id]!} className="mt-2" />}
+                    <span className="mt-3 flex w-fit items-center gap-2 text-sm font-bold text-terracotta">اقرأ المزيد <ArrowLeft className="size-4" /></span>
                   </div>
-                </Link>
+                  <Link to="/news" search={{ newsId: n.id }} aria-label={`اقرأ تفاصيل ${n.title}`} className="absolute inset-0 z-[1] rounded-3xl focus-visible:outline-none" />
+                </div>
               </StaggerItem>
             ))}
           </Stagger>
