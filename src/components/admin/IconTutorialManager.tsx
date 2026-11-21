@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { deleteSignVideo, saveSignVideo } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { mediaUrl } from "@/lib/media";
 import type { SignVideoRow } from "@/lib/site.functions";
 import {
   ICON_TUTORIAL_PAGE,
@@ -21,6 +20,7 @@ import {
   getIconTutorialTarget,
   iconTutorialKey,
 } from "@/lib/icon-tutorials";
+import { IconTutorialToolIcon } from "@/components/admin/IconTutorialToolIcon";
 
 type IconTutorialManagerProps = {
   videos: Record<string, SignVideoRow>;
@@ -364,11 +364,7 @@ export function IconTutorialManager({ videos, onRefresh }: IconTutorialManagerPr
           <div className="max-h-[760px] space-y-2 overflow-y-auto pr-1">
             {filteredRows.map(({ target, video }) => (
               <article key={target.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-background p-3">
-                {video?.thumbnail_path ? (
-                  <img src={mediaUrl("site-media", video.thumbnail_path)} alt="" className="size-16 shrink-0 rounded-lg object-cover" />
-                ) : (
-                  <span className="grid size-16 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><CircleHelp className="size-7" /></span>
-                )}
+                <IconTutorialToolIcon target={target} linked={Boolean(video)} />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-foreground">{target.label}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">{target.area} · {target.group}</p>

@@ -35,8 +35,11 @@ vi.mock("@/integrations/supabase/client", () => {
 const site = vi.hoisted(() => ({ videos: {} as Record<string, SignVideoRow>, content: {} as Record<string, { value: string }> }));
 vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ videos: site.videos, content: site.content }) }));
 vi.mock("@/lib/admin.functions", () => ({ saveSignVideo: vi.fn(), unlinkSignVideo: vi.fn() }));
+const authAccounts = vi.hoisted(() => ({ listAuthAccounts: vi.fn() }));
+vi.mock("@/lib/auth-accounts.functions", () => authAccounts);
 
 import { AuthAccountsTable } from "@/components/admin/AuthAccountsTable";
+import { AuthAccountsSection } from "@/components/admin/AuthAccountsSection";
 import { Footer } from "@/components/site/Footer";
 import { emailLink, mapsLink, phoneLink } from "@/lib/contact-links";
 import { uploadVideoFile, validateNewsVideo } from "@/lib/sign-links-client";
@@ -63,7 +66,7 @@ describe("«حسابات المستخدمين المسجلة في Auth»", () =>
   ];
 
   it("shows every account in one table, one row each, newest first", () => {
-    render(<AuthAccountsTable accounts={accounts} profileNames={{ a: "طالب من الملف" }} />);
+    render(<AuthAccountsTable accounts={accounts} />);
     expect(screen.getAllByRole("table")).toHaveLength(1);
     const table = screen.getByRole("table", { name: "حسابات المستخدمين المسجلة" });
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["#", "الاسم", "البريد الإلكتروني", "تاريخ التسجيل", "آخر تسجيل دخول"]);
@@ -71,10 +74,40 @@ describe("«حسابات المستخدمين المسجلة في Auth»", () =>
     expect(rows).toHaveLength(2); // the same account is listed once
     expect(rows[0]).toHaveTextContent("طالبة جديدة");
     expect(rows[0]).toHaveTextContent("new@example.com");
-    expect(rows[1]).toHaveTextContent("طالب من الملف"); // the profile's name when the account has none
+    expect(rows[1]).toHaveTextContent("old@example.com");
     expect(rows[1]).toHaveTextContent("لم يسجل الدخول بعد");
     // Each account stays on one line.
     for (const cell of within(rows[0]!).getAllByRole("cell")) expect(cell.className).toContain("whitespace-nowrap");
+  });
+});
+
+describe("«حسابات المستخدمين المسجلة في Auth» as its own section", () => {
+  it("loads the accounts by itself (admin-only server function) and shows them in one table", async () => {
+    authAccounts.listAuthAccounts.mockResolvedValue([
+      { id: "1", email: "a@example.com", full_name: "أحمد", created_at: "2026-11-01T10:00:00Z", last_sign_in_at: null },
+      { id: "2", email: "b@example.com", full_name: "منى", created_at: "2026-11-02T10:00:00Z", last_sign_in_at: "2026-11-21T10:00:00Z" },
+    ]);
+    render(<AuthAccountsSection />);
+    await flush();
+    expect(authAccounts.listAuthAccounts).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("heading", { name: /حسابات المستخدمين المسجلة في Auth/ })).toBeInTheDocument();
+    expect(screen.getByTestId("auth-accounts-count")).toHaveTextContent("2");
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(3);
+    expect(document.body.textContent).not.toMatch(/password|كلمة المرور:/i);
+  });
+
+  it("says when the accounts cannot be loaded, and tries again on «تحديث»", async () => {
+    authAccounts.listAuthAccounts.mockReset();
+    authAccounts.listAuthAccounts.mockRejectedValueOnce(new Error("Forbidden")).mockResolvedValueOnce([]);
+    render(<AuthAccountsSection />);
+    await flush();
+    expect(screen.getByRole("alert")).toHaveTextContent("تعذر تحميل حسابات المستخدمين");
+    await act(async () => {
+      screen.getByRole("button", { name: /تحديث/ }).click();
+    });
+    await flush();
+    expect(authAccounts.listAuthAccounts).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 
