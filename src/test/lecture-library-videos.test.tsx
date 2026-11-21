@@ -1,0 +1,247 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SignVideoRow } from "@/lib/site.functions";
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => ({ options }),
+  useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => string }) => select({ location: { pathname: "/schedules" } }),
+}));
+
+// A small stand-in for the database: queries resolve with the table's rows; writes are recorded.
+const db = vi.hoisted(() => ({
+  tables: {} as Record<string, unknown[]>,
+  writes: [] as Array<[string, string, unknown]>,
+  uploads: [] as Array<[string, string, string | undefined]>,
+  removed: [] as string[][],
+}));
+vi.mock("@/integrations/supabase/client", () => {
+  const builder = (table: string) => {
+    const query: Record<string, unknown> = {};
+    Object.assign(query, {
+      select: () => query,
+      order: () => query,
+      eq: (column: string, value: unknown) => (db.writes.push([table, `eq:${column}`, value]), query),
+      insert: (row: unknown) => (db.writes.push([table, "insert", row]), query),
+      update: (row: unknown) => (db.writes.push([table, "update", row]), query),
+      single: async () => ({ data: { id: "new-item" }, error: null }),
+      maybeSingle: async () => ({ data: null, error: null }),
+      then: (resolve: (value: unknown) => void) => resolve({ data: db.tables[table] ?? [], error: null }),
+    });
+    return query;
+  };
+  const channel = { on: () => channel, subscribe: () => channel };
+  return {
+    supabase: {
+      from: builder,
+      auth: { getUser: async () => ({ data: { user: null } }) },
+      channel: () => channel,
+      removeChannel: async () => undefined,
+      storage: {
+        from: (bucket: string) => ({
+          upload: async (path: string, _file: File, options?: { contentType?: string }) => (db.uploads.push([bucket, path, options?.contentType]), { error: null }),
+          remove: async (paths: string[]) => (db.removed.push(paths), { error: null }),
+        }),
+      },
+    },
+  };
+});
+
+const site = vi.hoisted(() => ({ videos: {} as Record<string, SignVideoRow> }));
+vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ videos: site.videos, content: {} }) }));
+const links = vi.hoisted(() => ({ uploadVideoFor: vi.fn() }));
+vi.mock("@/lib/sign-links-client", () => ({
+  uploadVideoFor: links.uploadVideoFor,
+  validateSignVideo: (file: File) => (file.name.endsWith(".mp4") ? null : "يسمح برفع فيديو MP4 فقط."),
+}));
+
+import { LectureVideoField } from "@/components/admin/LectureVideoField";
+import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
+import { documentType } from "@/lib/library-documents";
+import { Route as SchedulesRoute } from "@/routes/schedules";
+import { Route as LibraryRoute } from "@/routes/library";
+
+const flush = () => act(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
+
+const video = (key: string, overrides: Partial<SignVideoRow> = {}): SignVideoRow => ({
+  key, label: "فيديو", page: "lecture-videos", description: "", lesson: "", video_path: `lecture-videos/${key.length}.mp4`, file_name: "lecture.mp4", thumbnail_path: null, ...overrides,
+});
+const mp4 = (name = "lecture.mp4", size = 10) => new File([new Uint8Array(size)], name, { type: "video/mp4" });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  db.tables = {};
+  db.writes = [];
+  db.uploads = [];
+  db.removed = [];
+  site.videos = {};
+  links.uploadVideoFor.mockResolvedValue(undefined);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+  URL.createObjectURL = vi.fn(() => "blob:preview");
+  URL.revokeObjectURL = vi.fn();
+});
+
+describe("«إضافة محاضرة جديدة»: the lecture's video", () => {
+  it("shows the chosen video's name and a preview before saving", () => {
+    const onFileChange = vi.fn();
+    const { rerender } = render(<LectureVideoField current={null} file={null} onFileChange={onFileChange} inputKey={0} />);
+    const file = mp4("محاضرة 1.mp4", 2 * 1024 * 1024);
+    fireEvent.change(screen.getByLabelText(/فيديو المحاضرة \(اختياري\)/), { target: { files: [file] } });
+    expect(onFileChange).toHaveBeenCalledWith(file);
+    rerender(<LectureVideoField current={null} file={file} onFileChange={onFileChange} inputKey={0} />);
+    expect(screen.getByTestId("lecture-video-name")).toHaveTextContent("الفيديو المختار: محاضرة 1.mp4 (2.0 ميجابايت)");
+    expect(screen.getByLabelText("معاينة فيديو المحاضرة قبل الحفظ")).toHaveAttribute("src", "blob:preview");
+    expect(screen.getByLabelText("معاينة فيديو المحاضرة قبل الحفظ")).toHaveAttribute("controls");
+  });
+
+  it("shows a lecture's saved video, which a new file replaces", () => {
+    const current = video("lecture-video:1", { file_name: "old.mp4", video_path: "lecture-videos/old.mp4" });
+    render(<LectureVideoField current={current} file={mp4("new.mp4")} onFileChange={vi.fn()} inputKey={0} />);
+    expect(screen.getByText(/الفيديو المحفوظ لهذه المحاضرة/)).toHaveTextContent("old.mp4 — سيُستبدل بالفيديو المختار عند الحفظ.");
+    fireEvent.click(screen.getByRole("button", { name: /مشاهدة الفيديو المحفوظ/ }));
+    expect(document.querySelector('video[src="/api/public/media/sign-videos/lecture-videos/old.mp4"]')).not.toBeNull();
+  });
+});
+
+describe("the timetable: «مشاهدة الفيديو» inside lectures with a video", () => {
+  const Page = (SchedulesRoute as unknown as { options: { component: () => React.JSX.Element } }).options.component;
+  const lecture = (id: string, subject: string) => ({ id, dept_slug: "educational-technology", year_index: 0, day_of_week: 0, start_time: "09:00:00", end_time: "10:00:00", subject_name: subject, lecture_type: "theoretical", instructor_name: "د. أحمد", room: "1", location: "المبنى" });
+
+  it("shows the button only on lectures that have a video, and plays it in the site with controls", async () => {
+    db.tables["schedule_lectures"] = [lecture("l1", "الوسائط المتعددة"), lecture("l2", "علم النفس")];
+    site.videos = { "lecture-video:l1": video("lecture-video:l1", { video_path: "lecture-videos/l1.mp4" }) };
+    render(<Page />);
+    await flush();
+    await flush();
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    const withVideo = rows.find((row) => row.textContent?.includes("الوسائط المتعددة"))!;
+    const without = rows.find((row) => row.textContent?.includes("علم النفس"))!;
+    expect(within(without).queryByRole("button", { name: /مشاهدة الفيديو/ })).not.toBeInTheDocument();
+    const button = within(withVideo).getByRole("button", { name: "مشاهدة الفيديو: الوسائط المتعددة" });
+    expect(button).toHaveTextContent("مشاهدة الفيديو");
+    // The rest of the row is unchanged.
+    for (const text of ["الأحد", "09:00", "10:00", "نظري", "د. أحمد", "المبنى"]) expect(withVideo).toHaveTextContent(text);
+
+    fireEvent.click(button);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("فيديو المحاضرة");
+    expect(dialog).toHaveTextContent("الوسائط المتعددة");
+    const player = dialog.querySelector("video")!;
+    expect(player.getAttribute("src")).toBe("/api/public/media/sign-videos/lecture-videos/l1.mp4");
+    expect(player).toHaveAttribute("controls");
+    expect(player).toHaveAttribute("autoplay");
+    expect(within(dialog).getByRole("slider", { name: "مستوى الصوت" })).toBeInTheDocument();
+  });
+});
+
+describe("«ملفات المكتبة التعليمية» in «المسؤول»", () => {
+  const items: LibraryItem[] = [
+    { id: "i1", title: "مدخل تكنولوجيا التعليم", dept: "تكنولوجيا التعليم", study_year: "الفرقة الأولى", item_type: "محاضرة", format: "PDF", file_path: "library/old.pdf", file_name: "old.pdf" },
+  ];
+
+  it("accepts PDF and Word up to 50 MB only", () => {
+    expect(documentType(new File(["x"], "a.pdf"))).toMatchObject({ format: "PDF", mime: "application/pdf" });
+    expect(documentType(new File(["x"], "a.DOCX"))).toMatchObject({ format: "Word" });
+    expect(documentType(new File(["x"], "a.doc"))).toMatchObject({ format: "Word", mime: "application/msword" });
+    expect(documentType(new File(["x"], "a.exe"))).toEqual({ error: "يسمح بملفات PDF أو Word فقط (pdf أو doc أو docx)." });
+    const big = new File(["x"], "big.pdf");
+    Object.defineProperty(big, "size", { value: 50 * 1024 * 1024 + 1 });
+    expect(documentType(big)).toEqual({ error: "الحد الأقصى لحجم الملف 50 ميجابايت." });
+  });
+
+  it("saves a new subject (ID, department, year) with its file in one «حفظ»", async () => {
+    const onRefresh = vi.fn(async () => {});
+    render(<LibraryManager items={items} onRefresh={onRefresh} videos={{}} onRefreshVideos={vi.fn(async () => {})} />);
+    fireEvent.change(screen.getByLabelText("المادة (ID المادة)"), { target: { value: "EDT101" } });
+    fireEvent.change(screen.getByLabelText("القسم"), { target: { value: "التربية الفنية" } });
+    fireEvent.change(screen.getByLabelText("الفرقة"), { target: { value: "الفرقة الثانية" } });
+    const pdf = new File(["%PDF"], "notes.pdf", { type: "application/pdf" });
+    fireEvent.change(screen.getByLabelText(/ملف المادة – PDF أو Word/), { target: { files: [pdf] } });
+    expect(screen.getByText(/الملف المختار:/)).toHaveTextContent("notes.pdf");
+    const save = screen.getByRole("button", { name: "حفظ" });
+    await act(async () => {
+      fireEvent.click(save);
+      fireEvent.click(save); // a double press saves once
+    });
+    expect(db.writes.filter(([, op]) => op === "insert")).toEqual([["library_items", "insert", { title: "EDT101", dept: "التربية الفنية", study_year: "الفرقة الثانية", item_type: "محاضرة", format: "PDF" }]]);
+    expect(db.uploads).toHaveLength(1);
+    expect(db.uploads[0]![0]).toBe("documents");
+    expect(db.uploads[0]![2]).toBe("application/pdf");
+    expect(db.writes).toContainEqual(["library_items", "update", { file_path: db.uploads[0]![1], file_name: "notes.pdf", format: "PDF" }]);
+    expect(db.writes).toContainEqual(["library_items", "eq:id", "new-item"]);
+    expect(db.removed).toEqual([]); // nothing existing is removed
+    expect(onRefresh).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("تم حفظ بيانات المادة «EDT101» ورفع الملف.");
+  });
+
+  it("edits a saved subject and replaces its file, keeping other subjects as they are", async () => {
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={{}} onRefreshVideos={vi.fn(async () => {})} />);
+    fireEvent.click(screen.getByRole("button", { name: "تعديل أو رفع ملف مدخل تكنولوجيا التعليم" }));
+    expect(screen.getByLabelText("المادة (ID المادة)")).toHaveValue("مدخل تكنولوجيا التعليم");
+    expect(screen.getByText(/الملف الحالي:/)).toHaveTextContent("old.pdf");
+    const word = new File(["doc"], "new.docx", { type: "" });
+    fireEvent.change(screen.getByLabelText(/استبدال ملف المادة/), { target: { files: [word] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    });
+    expect(db.writes.some(([, op]) => op === "insert")).toBe(false);
+    expect(db.writes).toContainEqual(["library_items", "eq:id", "i1"]);
+    expect(db.uploads[0]![2]).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(db.removed).toEqual([["library/old.pdf"]]); // only the replaced file, after the new one is saved
+  });
+
+  it("refuses a file that is not PDF or Word", async () => {
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={{}} onRefreshVideos={vi.fn(async () => {})} />);
+    fireEvent.change(screen.getByLabelText("المادة (ID المادة)"), { target: { value: "X1" } });
+    fireEvent.change(screen.getByLabelText(/ملف المادة – PDF أو Word/), { target: { files: [new File(["x"], "virus.exe")] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("يسمح بملفات PDF أو Word فقط");
+    expect(db.writes).toEqual([]);
+  });
+
+  it("saves sign-language videos separately from the files, and plays them with «مشاهدة الفيديو»", async () => {
+    const onRefreshVideos = vi.fn(async () => {});
+    const { rerender } = render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={{}} onRefreshVideos={onRefreshVideos} />);
+    const section = screen.getByRole("form", { name: "فيديو لغة الإشارة للمكتبة" });
+    fireEvent.change(within(section).getByLabelText("المادة"), { target: { value: "i1" } });
+    const file = mp4("sign.mp4");
+    fireEvent.change(within(section).getByLabelText(/ملف فيديو لغة الإشارة/), { target: { files: [file] } });
+    expect(within(section).getByLabelText("معاينة فيديو المكتبة قبل الحفظ")).toHaveAttribute("src", "blob:preview");
+    await act(async () => {
+      fireEvent.click(within(section).getByRole("button", { name: "حفظ الفيديو" }));
+    });
+    expect(links.uploadVideoFor).toHaveBeenCalledWith("library-video:i1", expect.objectContaining({ page: "library-videos", label: "شرح «مدخل تكنولوجيا التعليم» بلغة الإشارة" }), file);
+    expect(db.uploads).toEqual([]); // not stored with the PDF / Word files
+    expect(onRefreshVideos).toHaveBeenCalled();
+
+    rerender(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={{ "library-video:i1": video("library-video:i1", { label: "شرح المادة", video_path: "library-videos/i1.mp4" }) }} onRefreshVideos={onRefreshVideos} />);
+    fireEvent.click(screen.getByRole("button", { name: "مشاهدة فيديو مدخل تكنولوجيا التعليم" }));
+    expect(document.querySelector('video[src="/api/public/media/sign-videos/library-videos/i1.mp4"]')).not.toBeNull();
+  });
+});
+
+describe("the library page: «مشاهدة الفيديو» on subjects with a sign-language video", () => {
+  const Page = (LibraryRoute as unknown as { options: { component: () => React.JSX.Element } }).options.component;
+
+  it("adds the button only where a video was saved, keeping the card's file buttons", async () => {
+    db.tables["library_items"] = [
+      { id: "i1", title: "EDT101", dept: "تكنولوجيا التعليم", study_year: "الفرقة الأولى", item_type: "محاضرة", format: "PDF", file_path: "library/a.pdf", file_name: "a.pdf" },
+      { id: "i2", title: "ART202", dept: "التربية الفنية", study_year: "الفرقة الثانية", item_type: "ملخص", format: "Word", file_path: null, file_name: null },
+    ];
+    site.videos = { "library-video:i1": video("library-video:i1", { label: "شرح EDT101", video_path: "library-videos/i1.mp4" }) };
+    render(<Page />);
+    await flush();
+    await flush();
+    const card = screen.getByRole("heading", { name: "EDT101" }).closest("article")!;
+    const other = screen.getByRole("heading", { name: "ART202" }).closest("article")!;
+    expect(within(card).getByText("تنزيل")).toBeInTheDocument();
+    expect(within(other).queryByRole("button", { name: /مشاهدة الفيديو/ })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "مشاهدة الفيديو: شرح EDT101 بلغة الإشارة" }));
+    expect(screen.getByRole("dialog").querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/library-videos/i1.mp4");
+  });
+});

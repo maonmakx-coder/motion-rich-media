@@ -44,6 +44,9 @@ export const Route = createFileRoute("/student")({
 
 type AuthUser = { id: string; email?: string | undefined; user_metadata?: Record<string, unknown> };
 
+const ADMIN_ACCOUNT_EMAIL = "admin@edusp-portal.app";
+const ADMIN_SESSION_MESSAGE = "أنت مسجّل الدخول حاليًا كمسؤول الموقع، وتبقى جلستك في «المسؤول» كما هي. لاستخدام حساب طالب، سجّل الدخول ببيانات الطالب.";
+
 function rejectionMessage(reason: Exclude<StudentSignInCheck, { ok: true }>["reason"]) {
   switch (reason) {
     case "duplicate":
@@ -193,6 +196,13 @@ function StudentPage() {
       return;
     }
     const user = session.user;
+    // The site administrator's session is never ended here: visiting «حساب الطالب» while signed in to
+    // «المسؤول» used to sign the administrator out, so the passcode was asked for again.
+    if (user.email?.trim().toLowerCase() === ADMIN_ACCOUNT_EMAIL) {
+      clearStudentState();
+      setMessage(ADMIN_SESSION_MESSAGE);
+      return;
+    }
     // Token refreshes and duplicate events for an already verified student must
     // not hide the student area (that used to discard what the student typed).
     if (verifiedUserRef.current === user.id) {
@@ -205,6 +215,11 @@ function StudentPage() {
     try {
       // Server-side check (service role): verified email, no duplicate account.
       const check = await verifyStudentSignIn();
+      if (!check.ok && check.reason === "admin") {
+        clearStudentState();
+        setMessage(ADMIN_SESSION_MESSAGE);
+        return;
+      }
       if (!check.ok) {
         await supabase.auth.signOut({ scope: "local" });
         clearStudentState();

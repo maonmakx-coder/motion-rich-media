@@ -181,7 +181,7 @@ export const unlinkSignVideo = createServerFn({ method: "POST" })
       .eq("role", "admin")
       .maybeSingle();
     if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
-    if (!data.key.startsWith("sign:")) throw new Error("يمكن إلغاء ربط فيديوهات الصفحات والعناصر فقط");
+    if (!data.key.startsWith("sign:") && !data.key.startsWith("lecture-video:") && !data.key.startsWith("library-video:")) throw new Error("يمكن إلغاء ربط فيديوهات الصفحات والعناصر فقط");
     const { data: row, error: readError } = await context.supabase.from("sign_videos").select("video_path").eq("key", data.key).maybeSingle();
     if (readError) throw new Error("تعذر قراءة بيانات الفيديو");
     if (!row) return { ok: true, keptInLibrary: false };

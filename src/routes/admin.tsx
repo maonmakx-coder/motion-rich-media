@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useSingleAction, withTimeout } from "@/hooks/use-single-action";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Database, Search, Download, RefreshCw, Users } from "lucide-react";
 import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "@/lib/admin.functions";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
@@ -11,6 +11,10 @@ import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager"
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
 import { SignContentManager } from "@/components/admin/SignContentManager";
 import { ScheduleVideoManager } from "@/components/admin/ScheduleVideoManager";
+import { LectureVideoField } from "@/components/admin/LectureVideoField";
+import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
+import { LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, videosById } from "@/lib/content-videos";
+import { unlinkVideo, uploadVideoFor, validateSignVideo } from "@/lib/sign-links-client";
 
 type AdminScheduleLecture = {
   id: string;
@@ -117,16 +121,7 @@ type AdminGalleryImage = {
   sort_order: number;
 };
 type AdminContentRow = { key: string; kind: string; value: string };
-type AdminLibraryItem = {
-  id: string;
-  title: string;
-  dept: string;
-  study_year: string;
-  item_type: string;
-  format: string;
-  file_path: string | null;
-  file_name: string | null;
-};
+type AdminLibraryItem = LibraryItem;
 
 
 export const Route = createFileRoute("/admin")({
@@ -138,6 +133,9 @@ export const Route = createFileRoute("/admin")({
 function AdminPage() {
   const [passcode, setPasscode] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
+  // While the saved session is being checked, the passcode form is not shown (it used to appear for a
+  // moment on every visit, looking as if the administrator had to sign in again).
+  const [checkingSession, setCheckingSession] = useState(true);
   // One press runs an action once; buttons are ready again after it, or after coming back.
   const { busy, setBusy, begin } = useSingleAction();
   const [message, setMessage] = useState("");
@@ -159,6 +157,9 @@ function AdminPage() {
   const [contentValue, setContentValue] = useState("");
   const [lectures, setLectures] = useState<AdminScheduleLecture[]>([]);
   const [editingLectureId, setEditingLectureId] = useState<string | null>(null);
+  // The lecture's video (optional), saved with the lecture by the form's «حفظ».
+  const [lectureVideoFile, setLectureVideoFile] = useState<File | null>(null);
+  const [lectureVideoInput, setLectureVideoInput] = useState(0);
   const [lectureDraft, setLectureDraft] = useState({
     dept_slug: "educational-technology",
     year_index: "0",
@@ -190,8 +191,6 @@ function AdminPage() {
     email: college.email,
   });
   const [libraryItems, setLibraryItems] = useState<AdminLibraryItem[]>([]);
-  const [selectedLibraryId, setSelectedLibraryId] = useState("");
-  const [libraryFile, setLibraryFile] = useState<File | null>(null);
   const [databaseRecords, setDatabaseRecords] = useState<Array<{ id:string; category:string; title:string; detail:string; email:string; created_at:string; raw:Record<string, unknown> }>>([]);
   const [databaseUsers, setDatabaseUsers] = useState<Array<{ id:string; email:string; full_name:string; created_at:string; last_sign_in_at:string|null }>>([]);
   const [databaseSearch, setDatabaseSearch] = useState("");
@@ -251,6 +250,8 @@ function AdminPage() {
     const data = await getPublicSiteData();
     setVideos(data.videos);
   }
+
+  const lectureVideos = useMemo(() => videosById(videos, LECTURE_VIDEO_PREFIX), [videos]);
 
   const refreshComplaints = useCallback(async () => {
     const [{ data, error }, { data: profiles, error: profilesError }] = await Promise.all([
@@ -314,34 +315,51 @@ function AdminPage() {
     if (error) throw error;
     const rows = (data ?? []) as AdminLibraryItem[];
     setLibraryItems(rows);
-    setSelectedLibraryId((current) => current || rows[0]?.id || "");
   }
 
+  // The administrator signs in once: the session is kept by Supabase Auth in this browser (refreshed
+  // automatically) until «تسجيل الخروج», so other pages and later visits do not ask for the passcode.
   async function verifySession() {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
     if (!user || user.email?.toLowerCase() !== "admin@edusp-portal.app") return false;
-    const { data: role, error } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("role", "admin")
-      .maybeSingle();
-    return !error && Boolean(role);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data: role, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user.id)
+        .eq("role", "admin")
+        .maybeSingle();
+      if (!error) return Boolean(role);
+      // A brief network problem must not look like a signed-out administrator.
+      await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    }
+    return false;
   }
 
   useEffect(() => {
     let live = true;
     verifySession().then(async (ok) => {
-      if (!live || !ok) return;
+      if (!live) return;
+      setCheckingSession(false);
+      if (!ok) return;
       setAuthenticated(true);
       try {
         await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact(), refreshDatabaseData()]);
       } catch (error) {
         console.error(error);
       }
-    }).catch(() => undefined);
-    return () => { live = false; };
+    }).catch(() => {
+      if (live) setCheckingSession(false);
+    });
+    // Signing out in another tab (or the session ending) shows the passcode form here too.
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT" && live) setAuthenticated(false);
+    });
+    return () => {
+      live = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   // The inbox updates immediately when Realtime is enabled, with a short polling
@@ -487,6 +505,8 @@ function AdminPage() {
 
   function resetLectureDraft() {
     setEditingLectureId(null);
+    setLectureVideoFile(null);
+    setLectureVideoInput((value) => value + 1);
     setLectureDraft({
       dept_slug: "educational-technology",
       year_index: "0",
@@ -503,6 +523,8 @@ function AdminPage() {
 
   function editLecture(item: AdminScheduleLecture) {
     setEditingLectureId(item.id);
+    setLectureVideoFile(null);
+    setLectureVideoInput((value) => value + 1);
     setLectureDraft({
       dept_slug: item.dept_slug,
       year_index: String(item.year_index),
@@ -528,6 +550,11 @@ function AdminPage() {
       setMessage("وقت نهاية المحاضرة يجب أن يكون بعد وقت البداية.");
       return;
     }
+    const videoProblem = lectureVideoFile ? validateSignVideo(lectureVideoFile) : null;
+    if (videoProblem) {
+      setMessage(`فيديو المحاضرة: ${videoProblem}`);
+      return;
+    }
     if (!begin()) return;
     setMessage("");
     const payload = {
@@ -544,14 +571,37 @@ function AdminPage() {
       updated_at: new Date().toISOString(),
     };
     try {
-      const query = editingLectureId
-        ? supabase.from("schedule_lectures").update(payload).eq("id", editingLectureId)
-        : supabase.from("schedule_lectures").insert(payload);
-      const { error } = await query;
-      if (error) throw error;
+      let lectureId = editingLectureId;
+      if (editingLectureId) {
+        const { error } = await supabase.from("schedule_lectures").update(payload).eq("id", editingLectureId);
+        if (error) throw error;
+      } else {
+        const { data: inserted, error } = await supabase.from("schedule_lectures").insert(payload).select("id").single();
+        if (error) throw error;
+        lectureId = inserted.id;
+      }
+      let videoNote = "";
+      if (lectureVideoFile && lectureId) {
+        // The video is linked to exactly this lecture (its id); a video saved before is replaced.
+        const department = departments.find((item) => item.slug === payload.dept_slug)?.name ?? payload.dept_slug;
+        try {
+          await uploadVideoFor(lectureVideoKey(lectureId), {
+            label: payload.subject_name,
+            lesson: `${department} – ${years[payload.year_index] ?? ""}`,
+            description: `${payload.lecture_type === "theoretical" ? "نظري" : "عملي"} · ${payload.start_time}–${payload.end_time}`,
+            page: LECTURE_VIDEOS_GROUP,
+            folder: "lecture-videos",
+          }, lectureVideoFile);
+          videoNote = lectureVideos[lectureId] ? " وتم استبدال فيديو المحاضرة." : " وتم حفظ فيديو المحاضرة وربطه بها.";
+        } catch (videoError) {
+          console.error("Lecture video upload failed", videoError);
+          videoNote = " لكن تعذر رفع الفيديو؛ اضغط على المحاضرة في القائمة واختر الفيديو مرة أخرى ثم «حفظ التعديل».";
+        }
+        await refreshVideos().catch((refreshError) => console.error("Videos refresh failed", refreshError));
+      }
       await refreshLectures();
       resetLectureDraft();
-      setMessage(editingLectureId ? "تم تعديل المحاضرة." : "تمت إضافة المحاضرة إلى الجدول.");
+      setMessage((editingLectureId ? "تم تعديل المحاضرة" : "تمت إضافة المحاضرة إلى الجدول") + (videoNote || "."));
     } catch (error) {
       console.error("Lecture save failed", error);
       setMessage("تعذر حفظ المحاضرة. تحقق من صلاحية الإدارة والبيانات.");
@@ -561,12 +611,18 @@ function AdminPage() {
   }
 
   async function deleteLecture(id: string) {
-    if (!window.confirm("هل تريد حذف هذه المحاضرة من الجدول؟")) return;
+    const hasVideo = Boolean(lectureVideos[id]);
+    if (!window.confirm(hasVideo ? "هل تريد حذف هذه المحاضرة من الجدول؟ فيديو المحاضرة لن يُحذف، وسيُحفظ في «إدارة فيديوهات لغة الإشارة» (غير منشور)." : "هل تريد حذف هذه المحاضرة من الجدول؟")) return;
     if (!begin()) return;
     setMessage("");
     try {
       const { error } = await supabase.from("schedule_lectures").delete().eq("id", id);
       if (error) throw error;
+      if (hasVideo) {
+        // Keep the video: it moves to the video library instead of being deleted with the lecture.
+        await unlinkVideo(lectureVideoKey(id)).catch((videoError) => console.error("Lecture video could not be moved to the library", videoError));
+        await refreshVideos().catch(() => undefined);
+      }
       await refreshLectures();
       if (editingLectureId === id) resetLectureDraft();
       setMessage("تم حذف المحاضرة من الجدول.");
@@ -714,50 +770,6 @@ function AdminPage() {
     } catch (error) {
       console.error("Contact information save failed", error);
       setMessage("تعذر حفظ بيانات التواصل.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function uploadLibraryFile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selectedLibraryId || !libraryFile) { setMessage("اختر مادة وملفًا أولًا."); return; }
-    const formats: Record<string, string> = {
-      "application/pdf": "PDF",
-      "application/msword": "Word",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
-    };
-    const format = formats[libraryFile.type];
-    if (!format || libraryFile.size > 50 * 1024 * 1024) {
-      setMessage("يسمح بملفات PDF أو Word فقط، بحد أقصى 50 ميجابايت.");
-      return;
-    }
-    if (!begin()) return;
-    setMessage("");
-    const path = `library/${crypto.randomUUID()}.${libraryFile.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "bin"}`;
-    try {
-      const current = libraryItems.find((item) => item.id === selectedLibraryId);
-      const { error: uploadError } = await supabase.storage.from("documents").upload(path, libraryFile, {
-        contentType: libraryFile.type,
-        upsert: false,
-      });
-      if (uploadError) throw uploadError;
-      const { error } = await supabase.from("library_items")
-        .update({ file_path: path, file_name: libraryFile.name, format })
-        .eq("id", selectedLibraryId);
-      if (error) {
-        await supabase.storage.from("documents").remove([path]);
-        throw error;
-      }
-      if (current?.file_path && current.file_path !== path) {
-        await supabase.storage.from("documents").remove([current.file_path]);
-      }
-      setLibraryFile(null);
-      await refreshLibrary();
-      setMessage("تم ربط الملف بالمادة الدراسية.");
-    } catch (error) {
-      console.error("Library file upload failed", error);
-      setMessage("تعذر رفع ملف المكتبة. تحقق من صلاحية التخزين والاتصال.");
     } finally {
       setBusy(false);
     }
@@ -962,7 +974,6 @@ function AdminPage() {
     setGallery([]);
     setContentRows([]);
     setLibraryItems([]);
-    setSelectedLibraryId("");
     setReplyDrafts({});
     setCaptionDrafts({});
     setDatabaseRecords([]);
@@ -1015,7 +1026,9 @@ function AdminPage() {
         <p className="mt-2 text-muted-foreground">متابعة الطلاب، وإدارة محتوى لغة الإشارة وفيديوهات الشرح، وبقية محتوى الموقع.</p>
       </div>
 
-      {!authenticated ? (
+      {checkingSession ? (
+        <p role="status" className="max-w-md rounded-2xl border border-border bg-card p-6 text-muted-foreground shadow-soft">جارٍ التحقق من جلسة المسؤول...</p>
+      ) : !authenticated ? (
         <form onSubmit={signIn} className="max-w-md space-y-4 rounded-2xl border border-border bg-card p-6 shadow-soft">
           <label className="block text-sm font-semibold text-foreground" htmlFor="admin-passcode">رمز دخول الأدمن</label>
           <input id="admin-passcode" type="password" autoComplete="current-password" value={passcode} onChange={(event) => setPasscode(event.target.value)} className="h-12 w-full rounded-xl border border-input bg-background px-4 text-foreground" required />
@@ -1167,8 +1180,9 @@ function AdminPage() {
               <label className="space-y-2 text-sm text-foreground">المكان
                 <input value={lectureDraft.location} onChange={(event) => setLectureDraft((current) => ({ ...current, location: event.target.value }))} maxLength={160} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
               </label>
+              <LectureVideoField current={editingLectureId ? lectureVideos[editingLectureId] ?? null : null} file={lectureVideoFile} onFileChange={setLectureVideoFile} inputKey={lectureVideoInput} />
               <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
-                <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الحفظ..." : editingLectureId ? "حفظ التعديل" : "إضافة المحاضرة"}</button>
+                <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? (lectureVideoFile ? "جارٍ حفظ المحاضرة ورفع الفيديو..." : "جارٍ الحفظ...") : editingLectureId ? "حفظ التعديل" : "حفظ"}</button>
                 {editingLectureId && <button type="button" onClick={resetLectureDraft} className="rounded-xl border border-border px-5 py-3 font-semibold text-foreground">إلغاء التعديل</button>}
               </div>
             </form>
@@ -1222,6 +1236,7 @@ function AdminPage() {
                             <button type="button" disabled={busy} onClick={() => editLecture(item)} aria-label={`تعديل بيانات مادة ${item.subject_name}`} className="min-h-12 w-full px-1 py-2 text-right font-bold text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 [overflow-wrap:anywhere]">
                               <span className="block">{item.subject_name}</span>
                               <span className="mt-1 inline-block rounded bg-muted px-1 py-0.5 text-[0.78em] font-semibold text-muted-foreground">{item.lecture_type === "theoretical" ? "نظري" : "عملي"}</span>
+                              {lectureVideos[item.id] && <span className="mt-1 mr-1 inline-block rounded bg-primary/10 px-1 py-0.5 text-[0.78em] font-semibold text-primary">فيديو ▶</span>}
                               <span className="mt-1 block text-[0.78em] font-normal text-muted-foreground">{departments.find((dept) => dept.slug === item.dept_slug)?.name ?? item.dept_slug}</span>
                               <span className="block text-[0.78em] font-normal text-muted-foreground">{years[item.year_index] ?? item.year_index + 1}</span>
                             </button>
@@ -1250,25 +1265,7 @@ function AdminPage() {
               )}
             </div>
           </section>
-          <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
-            <h2 className="text-xl font-bold text-foreground">ملفات المكتبة التعليمية</h2>
-            <p className="text-sm text-muted-foreground">اختر مادة موجودة ثم ارفع ملف PDF أو Word لربطه بها أو استبدال ملفها الحالي.</p>
-            <form onSubmit={uploadLibraryFile} className="grid gap-3 md:grid-cols-2">
-              <label className="space-y-2 text-sm text-foreground md:col-span-2">المادة
-                <select value={selectedLibraryId} onChange={(event) => setSelectedLibraryId(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3" required>
-                  <option value="">اختر مادة</option>
-                  {libraryItems.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.dept} · {item.study_year}</option>)}
-                </select>
-              </label>
-              <label className="space-y-2 text-sm text-foreground">ملف PDF أو Word (حتى 50MB)
-                <input type="file" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,.doc,.docx" onChange={(event) => setLibraryFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" required />
-              </label>
-              <button disabled={busy || !selectedLibraryId} className="self-end rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الرفع..." : "رفع أو استبدال ملف المادة"}</button>
-            </form>
-            <div className="space-y-2">
-              {libraryItems.map((item) => <article key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"><div><p className="text-sm font-semibold text-foreground">{item.title}</p><p className="text-xs text-muted-foreground">{item.dept} · {item.study_year} · {item.file_name || "لم يرفع ملف بعد"}</p></div><span className="text-xs text-muted-foreground">{item.format}</span></article>)}
-            </div>
-          </section>
+          <LibraryManager items={libraryItems} onRefresh={refreshLibrary} videos={videos} onRefreshVideos={refreshVideos} />
           <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
             <div>
               <p className="text-sm font-semibold text-gold">مركز الأخبار والإعلانات</p>
@@ -1403,9 +1400,9 @@ function AdminPage() {
               <h2 className="text-xl font-bold text-foreground">إدارة فيديوهات لغة الإشارة الخاصة بالكلمات والجمل</h2>
               <p className="mt-1 text-sm text-muted-foreground">هذه المكتبة مخصصة لفيديوهات شرح الكلمات والجمل في صفحة الصم وضعاف السمع. أما فيديوهات شرح أيقونات الموقع فتدار في لوحة «إدارة المحتوى» أعلاه.</p>
             </div>
-            {Object.keys(videos).filter((videoKey) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:") && !videoKey.startsWith("sign-library:")).length === 0 ? (
+            {Object.keys(videos).filter((videoKey) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:") && !videoKey.startsWith("sign-library:") && !isContentVideoKey(videoKey)).length === 0 ? (
               <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا توجد فيديوهات كلمات أو جمل محفوظة حتى الآن.</p>
-            ) : Object.entries(videos).filter(([videoKey]) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:") && !videoKey.startsWith("sign-library:")).map(([videoKey, video]) => {
+            ) : Object.entries(videos).filter(([videoKey]) => !videoKey.startsWith("icon-tutorial:") && !videoKey.startsWith("sign:") && !videoKey.startsWith("sign-library:") && !isContentVideoKey(videoKey)).map(([videoKey, video]) => {
               const draft = videoDrafts[videoKey] ?? { label: video.label, page: video.page };
               return (
                 <article key={videoKey} className="grid gap-3 rounded-xl border border-border p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

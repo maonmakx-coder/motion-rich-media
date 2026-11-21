@@ -208,6 +208,24 @@ describe("student login page", () => {
     expect(screen.queryByText(SIGNED_IN_TEXT)).not.toBeInTheDocument();
   });
 
+  it("keeps the administrator signed in when «حساب الطالب» is opened (no passcode again)", async () => {
+    await renderPage();
+    const admin = { ...session(), user: { ...session().user, id: "admin-1", email: "admin@edusp-portal.app" } };
+    await act(async () => state.listener?.("SIGNED_IN", admin));
+    await screen.findByText(/أنت مسجّل الدخول حاليًا كمسؤول الموقع/);
+    expect(auth.signOut).not.toHaveBeenCalled();
+    expect(verifyStudentSignIn).not.toHaveBeenCalled();
+    expect(screen.queryByText(SIGNED_IN_TEXT)).not.toBeInTheDocument();
+  });
+
+  it("does not sign out when the server says the account is the administrator's", async () => {
+    verifyStudentSignIn.mockResolvedValue({ ok: false, reason: "admin" });
+    await renderPage();
+    await act(async () => state.listener?.("SIGNED_IN", session()));
+    await screen.findByText(/أنت مسجّل الدخول حاليًا كمسؤول الموقع/);
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
   it("creates a new account with a confirmation link back to /student", async () => {
     await renderPage();
     fillAndSubmitRegistration("new@example.com");

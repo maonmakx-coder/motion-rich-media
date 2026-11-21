@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { CalendarDays, Trash2, Upload } from "lucide-react";
-import { deleteSignVideo } from "@/lib/admin.functions";
+import { CalendarDays, Upload } from "lucide-react";
 import { mediaUrl } from "@/lib/media";
 import type { SignVideoRow } from "@/lib/site.functions";
 import { SCHEDULE_VIDEO_KEY } from "@/lib/sign-pages";
@@ -12,7 +11,8 @@ type Props = { videos: Record<string, SignVideoRow>; onRefresh: () => Promise<vo
 
 /**
  * Admin only: the explanation video students open with «مشاهدة الفيديو» under the lecture table
- * on the timetable page. Upload, watch, replace or delete it here; the table itself is untouched.
+ * on the timetable page. Upload, watch or replace it here — it is kept (no delete button) until it
+ * is replaced; the table itself is untouched.
  */
 export function ScheduleVideoManager({ videos, onRefresh }: Props) {
   const current = videos[SCHEDULE_VIDEO_KEY]?.video_path ? videos[SCHEDULE_VIDEO_KEY] : null;
@@ -27,6 +27,7 @@ export function ScheduleVideoManager({ videos, onRefresh }: Props) {
     if (!file) return setMessage({ tone: "error", text: "اختر ملف الفيديو من جهازك أولًا." });
     const invalid = validateSignVideo(file);
     if (invalid) return setMessage({ tone: "error", text: invalid });
+    if (current && !window.confirm("استبدال فيديو شرح الجدول الحالي بالملف الجديد؟")) return;
     if (!begin()) return;
     setMessage(null);
     try {
@@ -43,28 +44,12 @@ export function ScheduleVideoManager({ videos, onRefresh }: Props) {
     }
   }
 
-  async function remove() {
-    if (!current || !window.confirm("حذف فيديو شرح الجدول الدراسي؟ يبقى الجدول كما هو.")) return;
-    if (!begin()) return;
-    setMessage(null);
-    try {
-      await deleteSignVideo({ data: { key: SCHEDULE_VIDEO_KEY } });
-      await onRefresh();
-      setMessage({ tone: "success", text: "تم حذف فيديو شرح الجدول." });
-    } catch (error) {
-      console.error("Schedule video delete failed", error);
-      setMessage({ tone: "error", text: "تعذر حذف الفيديو. حاول مرة أخرى." });
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <section aria-labelledby="schedule-video-title" className="space-y-4 rounded-2xl border-2 border-primary/25 bg-card p-5 shadow-soft sm:p-6">
       <div>
         <p className="flex items-center gap-2 text-sm font-semibold text-gold"><CalendarDays className="size-4" /> صفحة الجداول الدراسية</p>
         <h2 id="schedule-video-title" className="mt-1 text-2xl font-bold text-foreground">فيديو شرح الجدول الدراسي</h2>
-        <p className="mt-1 text-sm text-muted-foreground">ارفع فيديو الشرح من جهازك. يفتح للطلاب عند الضغط على زر «مشاهدة الفيديو» أسفل الجدول مباشرة، ولا يتغير شيء في الجدول نفسه.</p>
+        <p className="mt-1 text-sm text-muted-foreground">ارفع فيديو الشرح من جهازك. يفتح للطلاب عند الضغط على زر «مشاهدة الفيديو» أسفل الجدول مباشرة، ولا يتغير شيء في الجدول نفسه. الفيديو المحفوظ يبقى كما هو بعد تحديث الصفحة أو تسجيل الخروج، ولا يتغير إلا إذا استبدلته بملف جديد.</p>
       </div>
 
       {current ? (
@@ -90,13 +75,8 @@ export function ScheduleVideoManager({ videos, onRefresh }: Props) {
         )}
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 font-bold text-primary-foreground disabled:opacity-60">
-            <Upload className="size-4" /> {busy ? "جارٍ الحفظ..." : "حفظ الفيديو"}
+            <Upload className="size-4" /> {busy ? "جارٍ الحفظ..." : current ? "استبدال الفيديو" : "حفظ الفيديو"}
           </button>
-          {current && (
-            <button type="button" onClick={() => void remove()} disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-destructive/40 px-4 py-2.5 text-sm font-semibold text-destructive hover:bg-destructive/5 disabled:opacity-60">
-              <Trash2 className="size-4" /> حذف الفيديو
-            </button>
-          )}
         </div>
         {message && <p role={message.tone === "error" ? "alert" : "status"} className={message.tone === "error" ? "text-sm font-semibold text-destructive" : "text-sm font-semibold text-success"}>{message.text}</p>}
       </form>
