@@ -1,11 +1,8 @@
 import { useMemo } from "react";
-
-export type AuthAccount = { id: string; email: string; full_name: string; created_at: string; last_sign_in_at: string | null };
+import type { AuthAccount } from "@/lib/auth-accounts";
 
 type Props = {
   accounts: AuthAccount[];
-  /** Names saved in the students' profiles, used when an account has no name of its own. */
-  profileNames?: Record<string, string>;
   loading?: boolean;
 };
 
@@ -22,7 +19,7 @@ function formatDate(iso: string | null) {
  * first), with name, email, registration date and last sign-in. Read-only: nothing here changes
  * an account or the sign-in system.
  */
-export function AuthAccountsTable({ accounts, profileNames = {}, loading = false }: Props) {
+export function AuthAccountsTable({ accounts, loading = false }: Props) {
   const rows = useMemo(() => {
     const unique = new Map<string, AuthAccount>();
     for (const account of accounts) if (!unique.has(account.id)) unique.set(account.id, account);
@@ -50,7 +47,7 @@ export function AuthAccountsTable({ accounts, profileNames = {}, loading = false
             rows.map((account, index) => (
               <tr key={account.id} className="border-t border-border text-foreground odd:bg-background even:bg-muted/30">
                 <td className="whitespace-nowrap p-3 text-center text-muted-foreground tabular-nums">{index + 1}</td>
-                <td className="whitespace-nowrap p-3 font-semibold">{account.full_name || profileNames[account.id] || "—"}</td>
+                <td className="whitespace-nowrap p-3 font-semibold">{account.full_name || "—"}</td>
                 <td className="whitespace-nowrap p-3" dir="ltr">{account.email || "—"}</td>
                 <td className="whitespace-nowrap p-3">{formatDate(account.created_at) ?? "—"}</td>
                 <td className="whitespace-nowrap p-3">{formatDate(account.last_sign_in_at) ?? "لم يسجل الدخول بعد"}</td>

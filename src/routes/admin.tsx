@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useSingleAction, withTimeout } from "@/hooks/use-single-action";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Database, Search, Download, RefreshCw, Users } from "lucide-react";
+import { Database, Search, Download, RefreshCw } from "lucide-react";
 import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "@/lib/admin.functions";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,7 +12,8 @@ import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
 import { SignContentManager } from "@/components/admin/SignContentManager";
 import { LectureVideoField } from "@/components/admin/LectureVideoField";
 import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
-import { AuthAccountsTable, type AuthAccount } from "@/components/admin/AuthAccountsTable";
+import { AuthAccountsSection } from "@/components/admin/AuthAccountsSection";
+import type { AuthAccount } from "@/lib/auth-accounts";
 import { LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, NEWS_VIDEO_PREFIX, NEWS_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, newsVideoKey, videosById } from "@/lib/content-videos";
 import { unlinkVideo, uploadVideoFor, validateNewsVideo, validateSignVideo } from "@/lib/sign-links-client";
 
@@ -196,7 +197,6 @@ function AdminPage() {
   const [libraryItems, setLibraryItems] = useState<AdminLibraryItem[]>([]);
   const [databaseRecords, setDatabaseRecords] = useState<Array<{ id:string; category:string; title:string; detail:string; email:string; created_at:string; raw:Record<string, unknown> }>>([]);
   const [databaseUsers, setDatabaseUsers] = useState<AuthAccount[]>([]);
-  const [profileNames, setProfileNames] = useState<Record<string, string>>({});
   const [databaseSearch, setDatabaseSearch] = useState("");
   const [databaseTab, setDatabaseTab] = useState("all");
   const [databaseLoading, setDatabaseLoading] = useState(false);
@@ -244,7 +244,6 @@ function AdminPage() {
       for (const x of pageViewsResult.data ?? []) rows.push({id:String(x.id),category:"content",title:"زيارة صفحة",detail:x.path,email:"",created_at:x.created_at,raw:x as unknown as Record<string,unknown>});
       setDatabaseRecords(rows);
       setDatabaseUsers(authUsers);
-      setProfileNames(Object.fromEntries(profiles.filter((p) => p.full_name).map((p) => [p.id, p.full_name])));
     } catch (error) {
       console.error("Database dashboard refresh failed", error);
       setMessage("تعذر تحميل بعض بيانات قاعدة البيانات. تحقق من صلاحيات الجداول.");
@@ -1081,6 +1080,8 @@ function AdminPage() {
 
           <AdminStudentsPanel />
 
+          <AuthAccountsSection />
+
           <SignContentManager videos={videos} onRefresh={refreshVideos} />
 
           <IconTutorialManager videos={videos} onRefresh={refreshVideos} />
@@ -1130,11 +1131,6 @@ function AdminPage() {
               </table>
               {!databaseLoading && filteredDatabaseRecords.length === 0 && <p className="p-6 text-center text-muted-foreground">{databaseTab === "requests" ? "لا توجد جداول أو نماذج طلبات مرتبطة بقاعدة البيانات الحالية. أضف مخططها من Lovable ثم يمكن ربطها هنا." : "لا توجد سجلات تطابق البحث والفلاتر الحالية."}</p>}
               {databaseLoading && <p className="p-6 text-center text-muted-foreground">جارٍ تحميل السجلات الحقيقية...</p>}
-            </div>
-            <div className="mt-5 border-t border-border pt-5">
-              <h3 className="flex items-center gap-2 font-bold text-foreground"><Users className="size-5"/> حسابات المستخدمين المسجلة في Auth <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">{databaseUsers.length}</span></h3>
-              <p className="mt-1 text-xs text-muted-foreground">تُجلب الحسابات من واجهة الإدارة الآمنة على الخادم، ولا يتم عرض كلمات المرور أو تجزئاتها.</p>
-              <AuthAccountsTable accounts={databaseUsers} profileNames={profileNames} loading={databaseLoading} />
             </div>
             <p className="mt-4 text-xs leading-6 text-muted-foreground">تعرض هذه اللوحة بيانات الجداول الموجودة فعلًا، ولا تنشئ سجلات وهمية. قسم الطلبات والنماذج غير متصل بعد لعدم وجود جدول مخصص له في قاعدة البيانات الحالية؛ يلزم إعداد مخططه عبر Lovable قبل تفعيل الحفظ والعرض.</p>
             {databaseSelectedRecord && (
