@@ -2,8 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Filter, Play } from "lucide-react";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
-import { SignSlotButton } from "@/components/site/SignSlotButton";
-import { SCHEDULE_VIDEO_TEXT } from "@/lib/sign-pages";
 import { SignVideoViewer } from "@/components/site/SignVideoViewer";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { LECTURE_VIDEO_PREFIX, lectureVideoKey, videosById } from "@/lib/content-videos";
@@ -286,10 +284,6 @@ function SchedulesPage() {
               </table>
             </div>
           )}
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-muted-foreground">
-          <SignSlotButton text={SCHEDULE_VIDEO_TEXT} label="شرح جدول المحاضرات" variant="watch" />
-          <span>شرح جدول المحاضرات بلغة الإشارة</span>
         </div>
         <p className="mt-4 text-xs leading-6 text-muted-foreground">يتم ترتيب المحاضرات تلقائيًا حسب اليوم ووقت البداية. الجدول يتحدث تلقائيًا عند نشر تعديل جديد من الإدارة.</p>
       </section>

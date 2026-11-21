@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bell, CheckCheck, ChevronDown, ExternalLink } from "lucide-react";
+import { Bell, CheckCheck, ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -23,7 +23,6 @@ export function NotificationBell({ solid }: NotificationBellProps) {
   const [items, setItems] = useState<SiteNotification[]>([]);
   const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState(false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pulse, setPulse] = useState(false);
   const knownIdsRef = useRef<Set<string> | null>(null);
 
@@ -87,19 +86,20 @@ export function NotificationBell({ solid }: NotificationBellProps) {
     [items],
   );
 
-  const toggleItem = (item: SiteNotification) => {
-    setExpandedId((current) => (current === item.id ? null : item.id));
+  // One press on a notification opens its news item (no «فتح الخبر كاملًا» step) and marks it read.
+  const openItem = (item: SiteNotification) => {
     if (isUnread(item, readIds, now)) markRead([item.id]);
+    setOpen(false);
   };
 
   const renderItem = (item: SiteNotification, isNew: boolean) => {
-    const expanded = expandedId === item.id;
     return (
       <li key={item.id} className={cn("rounded-xl border transition", isNew ? "border-gold/50 bg-gold/10" : "border-transparent bg-transparent")}>
-        <button
-          type="button"
-          onClick={() => toggleItem(item)}
-          aria-expanded={expanded}
+        <Link
+          to="/news"
+          search={{ newsId: item.id }}
+          onClick={() => openItem(item)}
+          aria-label={`فتح ${item.urgent ? "التنبيه العاجل" : "التنبيه"}: ${item.title}`}
           className="flex w-full items-start gap-3 rounded-xl p-3 text-start transition hover:bg-muted/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         >
           <span className={cn("mt-1.5 size-2.5 shrink-0 rounded-full", isNew ? (item.urgent ? "bg-alert" : "bg-gold") : "bg-border")} aria-hidden="true" />
@@ -109,23 +109,10 @@ export function NotificationBell({ solid }: NotificationBellProps) {
               {item.tag && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">{item.tag}</span>}
               <span className="text-[11px] text-muted-foreground">{formatNotificationDate(item.published_on)}</span>
             </span>
-            <span className={cn("mt-1 block text-sm leading-6 text-foreground", isNew ? "font-bold" : "font-medium", !expanded && "line-clamp-2")}>{item.title}</span>
+            <span className={cn("mt-1 block text-sm leading-6 text-foreground line-clamp-2", isNew ? "font-bold" : "font-medium")}>{item.title}</span>
           </span>
-          <ChevronDown className={cn("mt-1 size-4 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-180")} aria-hidden="true" />
-        </button>
-        {expanded && (
-          <div className="px-3 pb-3 ps-8">
-            {item.body && <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{item.body}</p>}
-            <Link
-              to="/news"
-              search={{ newsId: item.id }}
-              onClick={() => setOpen(false)}
-              className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
-            >
-              <ExternalLink className="size-3.5" aria-hidden="true" /> فتح الخبر كاملًا
-            </Link>
-          </div>
-        )}
+          <ChevronLeft className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Link>
       </li>
     );
   };

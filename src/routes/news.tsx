@@ -1,6 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { ArrowRight, CalendarDays, Megaphone } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState, type MouseEvent } from "react";
+import { ArrowRight, CalendarDays, Megaphone, Play } from "lucide-react";
 import heroImg from "@/assets/graduation.jpg";
 import newImg from "@/assets/new-students.jpg";
 import artImg from "@/assets/dept-art.jpg";
@@ -11,7 +11,7 @@ import { PageHero } from "@/components/site/PageHero";
 import { Reveal } from "@/components/site/Reveal";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
-import { IconTutorialButton } from "@/components/site/IconTutorialButton";
+import { NewsVideo } from "@/components/site/NewsVideo";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { NEWS_VIDEO_PREFIX, videosById } from "@/lib/content-videos";
 
@@ -99,6 +99,20 @@ function NewsPage() {
 
   const selected = newsId ? items.find((item) => item.id === newsId) : undefined;
   const selectedVideo = selected ? newsVideos[selected.id] ?? null : null;
+  const navigate = useNavigate();
+
+  // «مشاهدة الفيديو» on a card opens the news item's page at its video.
+  function watchVideo(event: MouseEvent, id: string) {
+    event.preventDefault();
+    event.stopPropagation();
+    void navigate({ to: "/news", search: { newsId: id }, hash: "news-video" });
+  }
+
+  useEffect(() => {
+    if (!selectedVideo || typeof window === "undefined" || window.location.hash !== "#news-video") return;
+    const timer = window.setTimeout(() => document.getElementById("news-video")?.scrollIntoView?.({ behavior: "smooth", block: "center" }), 150);
+    return () => window.clearTimeout(timer);
+  }, [selectedVideo]);
 
   return (
     <>
@@ -127,20 +141,6 @@ function NewsPage() {
                   className="max-h-[520px] w-full object-cover"
                 />
               )}
-              {selectedVideo?.video_path && (
-                <div className="bg-black">
-                  <video
-                    key={selectedVideo.video_path}
-                    src={mediaUrl("sign-videos", selectedVideo.video_path)}
-                    poster={selectedVideo.thumbnail_path ? mediaUrl("site-media", selectedVideo.thumbnail_path) : undefined}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    aria-label={`فيديو الخبر: ${selected.title}`}
-                    className="mx-auto max-h-[520px] w-full"
-                  />
-                </div>
-              )}
               <div className="p-6 sm:p-10">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-primary">{selected.tag}</span>
@@ -151,6 +151,7 @@ function NewsPage() {
                   <CalendarDays className="size-4" />
                   {new Date(selected.published_on).toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" })}
                 </time>
+                {selectedVideo?.video_path && <NewsVideo key={selectedVideo.video_path} video={selectedVideo} title={selected.title} />}
                 <div className="mt-8 whitespace-pre-wrap text-lg leading-9 text-foreground">{selected.body}</div>
               </div>
             </article>
@@ -180,7 +181,7 @@ function NewsPage() {
               <Link
                 to="/news"
                 search={{ newsId: item.id }}
-                aria-label={`فتح تفاصيل الخبر: ${item.title}`}
+                aria-label={`فتح تفاصيل الخبر: ${item.title}${newsVideos[item.id] ? " — يحتوي على فيديو" : ""}`}
                 className={`group grid overflow-hidden rounded-[2rem] border border-border bg-card shadow-soft transition-shadow hover:shadow-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold md:grid-cols-2 ${index % 2 ? "md:[direction:ltr]" : ""}`}
               >
                 <div className="relative h-64 overflow-hidden md:h-full">
@@ -200,13 +201,24 @@ function NewsPage() {
                     <CalendarDays className="size-4" />
                     {new Date(item.published_on).toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" })}
                   </time>
-                  <span className="mt-6 inline-flex w-fit items-center gap-2 rounded-full bg-gold px-5 py-2.5 font-bold text-gold-foreground transition group-hover:brightness-105">
-                    اقرأ المزيد
-                    <ArrowRight className="size-4" />
-                  </span>
+                  <div className="mt-6 flex flex-wrap gap-2">
+                    <span className="inline-flex w-fit items-center gap-2 rounded-full bg-gold px-5 py-2.5 font-bold text-gold-foreground transition group-hover:brightness-105">
+                      اقرأ المزيد
+                      <ArrowRight className="size-4" />
+                    </span>
+                    {newsVideos[item.id] && (
+                      <span
+                        data-news-watch-video=""
+                        onClick={(event) => watchVideo(event, item.id)}
+                        className="inline-flex w-fit items-center gap-2 rounded-full bg-gold px-5 py-2.5 font-bold text-gold-foreground transition hover:brightness-105"
+                      >
+                        <Play className="size-4 fill-current" aria-hidden="true" />
+                        مشاهدة الفيديو
+                      </span>
+                    )}
+                  </div>
                 </div>
               </Link>
-              <div className="mt-1 flex justify-end"><IconTutorialButton tutorialId="news.open-story" label="فتح تفاصيل الخبر" /></div>
             </Reveal>
           ))}
         </section>

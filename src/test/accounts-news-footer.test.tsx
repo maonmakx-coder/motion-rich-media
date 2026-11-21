@@ -1,11 +1,15 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SignVideoRow } from "@/lib/site.functions";
 
 const search = vi.hoisted(() => ({ value: {} as { newsId?: string } }));
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options, useSearch: () => search.value }),
-  Link: ({ children, className, to }: { children: React.ReactNode; className?: string; to?: string }) => <a href={to} className={className}>{children}</a>,
+  useNavigate: () => navigate,
+  Link: ({ children, className, to, search: params, "aria-label": label }: { children: React.ReactNode; className?: string; to?: string; search?: { newsId?: string }; "aria-label"?: string }) => (
+    <a href={params?.newsId ? `${to}?newsId=${params.newsId}` : to} className={className} aria-label={label} onClick={(event) => event.preventDefault()}>{children}</a>
+  ),
   useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => string }) => select({ location: { pathname: "/" } }),
 }));
 vi.mock("@/components/site/Header", () => ({ navItems: [] }));
@@ -156,18 +160,27 @@ describe("news video", () => {
   const news = (id: string, image: string | null) => ({ id, title: `خبر ${id}`, body: "تفاصيل", tag: "عام", published_on: "2026-11-21", urgent: false, image_path: image, published: true });
   const video = (key: string): SignVideoRow => ({ key, label: "فيديو", page: "news-videos", description: "", lesson: "عام", video_path: "news-videos/v.webm", file_name: "v.webm", thumbnail_path: null });
 
-  it("plays the news video on the news page (with controls), with or without a picture", async () => {
-    db.tables["news_items"] = [news("1", null), news("2", "news/p.jpg"), news("3", null)];
+  it("details page: a medium framed video that does not start by itself; one press plays it", async () => {
+    db.tables["news_items"] = [news("1", null), news("2", "news/p.jpg"), news("3", "news/only.jpg"), news("4", null)];
     site.videos = { "news-video:1": video("news-video:1"), "news-video:2": video("news-video:2") };
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
 
     search.value = { newsId: "1" }; // video only
     const first = render(<Page />);
     await flush();
     let article = screen.getByRole("heading", { name: "خبر 1" }).closest("article")!;
-    let player = within(article).getByLabelText("فيديو الخبر: خبر 1");
+    let player = within(article).getByLabelText("فيديو الخبر: خبر 1") as HTMLVideoElement;
     expect(player.tagName).toBe("VIDEO");
-    expect(player).toHaveAttribute("controls");
     expect(player).toHaveAttribute("src", "/api/public/media/sign-videos/news-videos/v.webm");
+    expect(player).not.toHaveAttribute("autoplay");
+    expect(player.className).toContain("object-contain"); // keeps its proportions
+    expect(player.closest("figure")!.className).toContain("max-w-2xl"); // medium, framed
+    expect(player).not.toHaveAttribute("controls"); // preview first
+    expect(play).not.toHaveBeenCalled();
+    fireEvent.click(within(article).getByRole("button", { name: "تشغيل فيديو الخبر: خبر 1" }));
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(player.controls).toBe(true); // then play / pause / volume
+    expect(within(article).queryByRole("button", { name: /تشغيل فيديو الخبر/ })).not.toBeInTheDocument();
     expect(article.querySelector("img")).toBeNull();
     first.unmount();
 
@@ -176,16 +189,45 @@ describe("news video", () => {
     await flush();
     article = screen.getByRole("heading", { name: "خبر 2" }).closest("article")!;
     expect(article.querySelector("img")?.getAttribute("src")).toBe("/api/public/media/site-media/news/p.jpg");
-    player = within(article).getByLabelText("فيديو الخبر: خبر 2");
-    expect(player).toHaveAttribute("controls");
+    player = within(article).getByLabelText("فيديو الخبر: خبر 2") as HTMLVideoElement;
+    expect(within(article).getByRole("button", { name: "تشغيل فيديو الخبر: خبر 2" })).toBeInTheDocument();
     second.unmount();
 
-    search.value = { newsId: "3" }; // neither: the default picture as before
-    render(<Page />);
+    search.value = { newsId: "3" }; // picture only: unchanged
+    const third = render(<Page />);
     await flush();
     article = screen.getByRole("heading", { name: "خبر 3" }).closest("article")!;
+    expect(article.querySelector("img")?.getAttribute("src")).toBe("/api/public/media/site-media/news/only.jpg");
+    expect(article.querySelector("video")).toBeNull();
+    third.unmount();
+
+    search.value = { newsId: "4" }; // neither: the default picture as before
+    render(<Page />);
+    await flush();
+    article = screen.getByRole("heading", { name: "خبر 4" }).closest("article")!;
     expect(article.querySelector("img")).not.toBeNull();
     expect(article.querySelector("video")).toBeNull();
+  });
+
+  it("news cards: «مشاهدة الفيديو» beside «اقرأ المزيد» only when there is a video; it opens the news item at its video", async () => {
+    vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } });
+    db.tables["news_items"] = [news("1", null), news("2", "news/p.jpg")];
+    site.videos = { "news-video:1": video("news-video:1") };
+    search.value = {};
+    render(<Page />);
+    await flush();
+    const withVideo = screen.getByRole("link", { name: /فتح تفاصيل الخبر: خبر 1/ });
+    const without = screen.getByRole("link", { name: /فتح تفاصيل الخبر: خبر 2/ });
+    expect(withVideo).toHaveAttribute("href", "/news?newsId=1");
+    const watch = within(withVideo).getByText("مشاهدة الفيديو").closest("span")!;
+    const readMore = within(withVideo).getByText("اقرأ المزيد").closest("span")!;
+    expect(watch.className).toBe(readMore.className.replace("group-hover:brightness-105", "hover:brightness-105")); // same style
+    expect(watch.querySelector(".lucide-play")).not.toBeNull();
+    expect(within(without).queryByText("مشاهدة الفيديو")).not.toBeInTheDocument();
+    fireEvent.click(watch);
+    expect(navigate).toHaveBeenCalledWith({ to: "/news", search: { newsId: "1" }, hash: "news-video" });
+    // No small sign-language (hand + play) buttons in the news section.
+    expect(document.querySelectorAll("[data-sign-language-ui]")).toHaveLength(0);
   });
 });
 

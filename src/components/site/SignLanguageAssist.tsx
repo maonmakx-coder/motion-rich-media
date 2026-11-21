@@ -328,17 +328,19 @@ export function SignLanguageAssist() {
 
   return (
     <>
-      <div data-sign-language-ui className="fixed left-0 top-[38%] z-[70] -translate-y-1/2 overflow-hidden rounded-r-2xl border border-l-0 border-gold/70 shadow-xl ring-1 ring-gold/20 sm:top-1/2">
+      {/* A small side tab: same place, blue, rounded; opens the page's sign-language video. */}
+      <div data-sign-language-ui className="fixed left-0 top-[38%] z-[70] -translate-y-1/2 overflow-hidden rounded-r-xl border border-l-0 border-gold/60 shadow-md ring-1 ring-gold/15 sm:top-1/2">
         <button
           type="button"
           dir="rtl"
           onClick={() => (viewer ? setViewer(null) : openPage())}
           aria-haspopup="dialog"
           aria-expanded={Boolean(viewer)}
-          className="flex w-16 flex-col items-center justify-center gap-0.5 bg-primary px-1.5 py-2.5 text-[11px] font-bold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold sm:w-[5.5rem] sm:gap-1 sm:px-2 sm:py-3 sm:text-sm"
+          aria-label="لغة الإشارة"
+          className="flex w-11 flex-col items-center justify-center gap-0.5 bg-primary px-1 py-1.5 text-[10px] font-bold leading-tight text-primary-foreground transition hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold sm:w-[3.25rem] sm:py-2 sm:text-[11px]"
         >
-          <Hand className="size-5 sm:size-6" aria-hidden="true" />
-          <span>لغة الإشارة</span>
+          <Hand className="size-4" aria-hidden="true" />
+          <span className="text-center">لغة الإشارة</span>
         </button>
       </div>
 
