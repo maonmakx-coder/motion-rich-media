@@ -19,7 +19,7 @@ const server = vi.hoisted(() => ({ saveSignVideo: vi.fn(), deleteSignVideo: vi.f
 vi.mock("@/lib/admin.functions", () => server);
 const students = vi.hoisted(() => ({ updateStudentProfile: vi.fn(), clearStudentProfile: vi.fn() }));
 vi.mock("@/lib/admin-students.functions", () => students);
-const links = vi.hoisted(() => ({ uploadLibraryVideo: vi.fn(), uploadVideoFile: vi.fn(), uploadCover: vi.fn(), uploadSlotVideo: vi.fn() }));
+const links = vi.hoisted(() => ({ uploadLibraryVideo: vi.fn(), uploadVideoFile: vi.fn(), uploadCover: vi.fn() }));
 vi.mock("@/lib/sign-links-client", () => ({
   SIGN_CONTENT_GROUP: "sign-content",
   ...links,
@@ -29,7 +29,6 @@ const site = vi.hoisted(() => ({ videos: {} as Record<string, SignVideoRow> }));
 vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ videos: site.videos, content: {} }) }));
 
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
-import { ScheduleVideoManager } from "@/components/admin/ScheduleVideoManager";
 import { SignContentManager } from "@/components/admin/SignContentManager";
 import { Route as SignLanguageRoute } from "@/routes/sign-language";
 
@@ -54,7 +53,6 @@ beforeEach(() => {
   links.uploadLibraryVideo.mockResolvedValue({});
   links.uploadVideoFile.mockResolvedValue("sign-library/new.mp4");
   links.uploadCover.mockResolvedValue("sign-library-covers/new.jpg");
-  links.uploadSlotVideo.mockResolvedValue(undefined);
   students.updateStudentProfile.mockResolvedValue({ ok: true });
   students.clearStudentProfile.mockResolvedValue({ ok: true });
   vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -222,46 +220,6 @@ describe("«المسؤول»: «إدارة فيديوهات لغة الإشار�
     });
     expect(links.uploadVideoFile).toHaveBeenCalledWith(file);
     expect(server.saveSignVideo).toHaveBeenLastCalledWith({ data: expect.objectContaining({ key: "sign-library:a", video_path: "sign-library/new.mp4", file_name: "new.mp4", thumbnail_path: "sign-library-covers/new.jpg", page: "sign-content" }) });
-  });
-});
-
-describe("«المسؤول»: the timetable's explanation video", () => {
-  const key = "sign:/schedules#جدول المحاضرات";
-
-  it("uploads the video students open with «مشاهدة الفيديو» under the table", async () => {
-    const onRefresh = vi.fn(async () => {});
-    render(<ScheduleVideoManager videos={{}} onRefresh={onRefresh} />);
-    expect(screen.getByRole("heading", { name: "فيديو شرح الجدول الدراسي" })).toBeInTheDocument();
-    expect(screen.getByText(/لم يُرفع فيديو شرح الجدول بعد/)).toBeInTheDocument();
-    const file = new File([new Uint8Array(10)], "table.mp4", { type: "video/mp4" });
-    fireEvent.change(screen.getByLabelText(/ملف الفيديو من جهازك/), { target: { files: [file] } });
-    expect(screen.getByLabelText("معاينة فيديو شرح الجدول قبل الحفظ")).toHaveAttribute("src", "blob:preview");
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "حفظ الفيديو" }));
-    });
-    expect(links.uploadSlotVideo).toHaveBeenCalledWith(key, "شرح جدول المحاضرات", "الجداول الدراسية", file);
-    expect(onRefresh).toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent("تم حفظ فيديو شرح الجدول");
-  });
-
-  it("keeps the saved video (no delete button) and only replaces it after confirming", async () => {
-    const current = { [key]: row(key, "شرح جدول المحاضرات", { page: "sign-pages", video_path: "sign-pages/t.mp4" }) };
-    render(<ScheduleVideoManager videos={current} onRefresh={vi.fn(async () => {})} />);
-    expect(document.querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/sign-pages/t.mp4");
-    expect(screen.queryByRole("button", { name: /حذف/ })).not.toBeInTheDocument();
-    const file = new File([new Uint8Array(10)], "new.mp4", { type: "video/mp4" });
-    fireEvent.change(screen.getByLabelText(/استبدال الفيديو بملف جديد/), { target: { files: [file] } });
-    vi.mocked(window.confirm).mockReturnValueOnce(false);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "استبدال الفيديو" }));
-    });
-    expect(links.uploadSlotVideo).not.toHaveBeenCalled(); // cancelled: the saved video stays
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "استبدال الفيديو" }));
-    });
-    expect(window.confirm).toHaveBeenLastCalledWith("استبدال فيديو شرح الجدول الحالي بالملف الجديد؟");
-    expect(links.uploadSlotVideo).toHaveBeenCalledWith(key, "شرح جدول المحاضرات", "الجداول الدراسية", file);
-    expect(server.deleteSignVideo).not.toHaveBeenCalled();
   });
 });
 
