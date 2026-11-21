@@ -23,6 +23,7 @@ vi.mock("@/integrations/supabase/client", () => {
       eq: (column: string, value: unknown) => (db.writes.push([table, `eq:${column}`, value]), query),
       insert: (row: unknown) => (db.writes.push([table, "insert", row]), query),
       update: (row: unknown) => (db.writes.push([table, "update", row]), query),
+      delete: () => (db.writes.push([table, "delete", null]), query),
       single: async () => ({ data: { id: "new-item" }, error: null }),
       maybeSingle: async () => ({ data: null, error: null }),
       then: (resolve: (value: unknown) => void) => resolve({ data: db.tables[table] ?? [], error: null }),
@@ -229,31 +230,43 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
     expect(document.querySelector('input[type="file"][accept*="video"]')).toBeNull();
   });
 
-  it("«حذف» deletes only that subject's file after confirming, keeping the subject's data", async () => {
-    const both: LibraryItem[] = [...items, { id: "i2", title: "علم النفس", dept: "العلوم التربوية والنفسية", study_year: "الفرقة الثانية", item_type: "مرجع", format: "Word", file_path: "library/keep.docx", file_name: "keep.docx" }, { id: "i3", title: "بدون ملف", dept: "التربية الفنية", study_year: "الفرقة الأولى", item_type: "محاضرة", format: "PDF", file_path: null, file_name: null }];
+  it("shows a red «حذف» next to «تعديل / رفع ملف» for every file, PDF or Word, and deletes only the chosen one", async () => {
+    const all: LibraryItem[] = [...items, { id: "i2", title: "علم النفس", dept: "العلوم التربوية والنفسية", study_year: "الفرقة الثانية", item_type: "مرجع", format: "Word", file_path: "library/keep.docx", file_name: "keep.docx" }, { id: "i3", title: "تاريخ الفن", dept: "التربية الفنية", study_year: "الفرقة الأولى", item_type: "محاضرة", format: "PDF", file_path: null, file_name: null }];
     const onRefresh = vi.fn(async () => {});
-    render(<LibraryManager items={both} onRefresh={onRefresh} />);
-    // Next to «تعديل / رفع ملف», only where there is a file.
-    expect(screen.getByRole("button", { name: "تعديل أو رفع ملف بدون ملف" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "حذف ملف بدون ملف" })).not.toBeInTheDocument();
-    const remove = screen.getByRole("button", { name: "حذف ملف مدخل تكنولوجيا التعليم" });
-    expect(remove).toHaveTextContent("حذف");
-    expect(remove.parentElement!.contains(screen.getByRole("button", { name: "تعديل أو رفع ملف مدخل تكنولوجيا التعليم" }))).toBe(true);
+    render(<LibraryManager items={all} onRefresh={onRefresh} />);
+    for (const item of all) {
+      const remove = screen.getByRole("button", { name: `حذف ملف ${item.title}` });
+      expect(remove).toHaveTextContent("حذف");
+      expect(remove.querySelector(".lucide-trash2, .lucide-trash-2")).not.toBeNull();
+      expect(remove.className).toContain("bg-destructive");
+      expect(remove.parentElement!.contains(screen.getByRole("button", { name: `تعديل أو رفع ملف ${item.title}` }))).toBe(true);
+    }
 
+    // Cancel: nothing is deleted.
     vi.mocked(window.confirm).mockReturnValueOnce(false);
-    fireEvent.click(remove);
+    fireEvent.click(screen.getByRole("button", { name: "حذف ملف علم النفس" }));
     expect(window.confirm).toHaveBeenCalledWith("هل أنت متأكد من حذف هذا الملف؟");
-    expect(db.writes).toEqual([]); // cancelled: nothing changes
+    expect(db.writes).toEqual([]);
+    expect(db.removed).toEqual([]);
 
+    // Confirm: that entry is deleted from the database (and its stored file), nothing else.
     await act(async () => {
-      fireEvent.click(remove);
+      fireEvent.click(screen.getByRole("button", { name: "حذف ملف علم النفس" }));
     });
-    expect(db.writes).toEqual([["library_items", "update", { file_path: null, file_name: null }], ["library_items", "eq:id", "i1"]]);
-    expect(db.removed).toEqual([["library/old.pdf"]]); // only this file
-    expect(db.writes.some(([, op]) => op === "delete")).toBe(false); // the subject itself stays
-    expect(onRefresh).toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent("تم حذف ملف المادة «مدخل تكنولوجيا التعليم». بيانات المادة باقية");
-    expect(screen.getByRole("button", { name: "تعديل أو رفع ملف مدخل تكنولوجيا التعليم" })).toBeEnabled();
+    expect(db.writes).toEqual([["library_items", "delete", null], ["library_items", "eq:id", "i2"]]);
+    expect(db.removed).toEqual([["library/keep.docx"]]);
+    expect(onRefresh).toHaveBeenCalled(); // the list is reloaded without it
+    expect(screen.getByRole("status")).toHaveTextContent("تم حذف «علم النفس» من ملفات المكتبة.");
+    expect(screen.getByRole("button", { name: "حذف ملف مدخل تكنولوجيا التعليم" })).toBeEnabled();
+  });
+
+  it("deletes an entry that has no uploaded file yet without touching the storage", async () => {
+    render(<LibraryManager items={[{ ...items[0]!, file_path: null, file_name: null }]} onRefresh={vi.fn(async () => {})} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حذف ملف مدخل تكنولوجيا التعليم" }));
+    });
+    expect(db.writes).toEqual([["library_items", "delete", null], ["library_items", "eq:id", "i1"]]);
+    expect(db.removed).toEqual([]);
   });
 });
 

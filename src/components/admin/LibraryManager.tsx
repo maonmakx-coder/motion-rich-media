@@ -33,8 +33,8 @@ function NoticeLine({ notice }: { notice: Notice }) {
 
 /**
  * Admin only: «ملفات المكتبة التعليمية» in one section — the subject's data (subject name, department,
- * year) saved with «حفظ» together with its PDF or Word file. Each saved file can be replaced
- * («تعديل / رفع ملف») or deleted on its own («حذف»), keeping the subject's data.
+ * year) saved with «حفظ» together with its PDF or Word file. Each entry can be edited or have its
+ * file replaced («تعديل / رفع ملف»), or be deleted («حذف», after confirming).
  */
 export function LibraryManager({ items, onRefresh }: Props) {
   const [draft, setDraft] = useState(emptyDraft);
@@ -111,19 +111,20 @@ export function LibraryManager({ items, onRefresh }: Props) {
   }
 
   async function deleteFile(item: LibraryItem) {
-    if (!item.file_path) return;
     if (!window.confirm("هل أنت متأكد من حذف هذا الملف؟")) return;
     if (!saving.begin()) return;
     setNotice(null);
     try {
-      // Only this subject's file is deleted; the subject (name, department, year) stays.
-      const { error } = await supabase.from("library_items").update({ file_path: null, file_name: null }).eq("id", item.id);
+      // Removes this entry from the database and the list, then its stored PDF / Word file (if any).
+      const { error } = await supabase.from("library_items").delete().eq("id", item.id);
       if (error) throw error;
-      const { error: storageError } = await supabase.storage.from("documents").remove([item.file_path]);
-      if (storageError) console.error("Library file could not be removed from storage", storageError);
+      if (item.file_path) {
+        const { error: storageError } = await supabase.storage.from("documents").remove([item.file_path]);
+        if (storageError) console.error("Library file could not be removed from storage", storageError);
+      }
       if (editingId === item.id) resetDraft();
       await onRefresh();
-      setNotice({ tone: "success", text: `تم حذف ملف المادة «${item.title}». بيانات المادة باقية، ويمكنك رفع ملف جديد لها في أي وقت.` });
+      setNotice({ tone: "success", text: `تم حذف «${item.title}» من ملفات المكتبة.` });
     } catch (error) {
       console.error("Library file delete failed", error);
       setNotice({ tone: "error", text: "تعذر حذف الملف. تحقق من الاتصال وصلاحية المسؤول ثم حاول مرة أخرى." });
@@ -187,9 +188,7 @@ export function LibraryManager({ items, onRefresh }: Props) {
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground">{item.format}</span>
                 <button type="button" onClick={() => startEdit(item)} aria-label={`تعديل أو رفع ملف ${item.title}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"><Pencil className="size-3.5" /> تعديل / رفع ملف</button>
-                {item.file_path && (
-                  <button type="button" onClick={() => void deleteFile(item)} disabled={saving.busy} aria-label={`حذف ملف ${item.title}`} className="inline-flex items-center gap-1 rounded-lg border border-destructive/40 px-2.5 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/5 disabled:opacity-50"><Trash2 className="size-3.5" /> حذف</button>
-                )}
+                <button type="button" onClick={() => void deleteFile(item)} disabled={saving.busy} aria-label={`حذف ملف ${item.title}`} className="inline-flex items-center gap-1 rounded-lg bg-destructive px-2.5 py-1.5 text-xs font-bold text-destructive-foreground shadow-sm hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-destructive disabled:opacity-50"><Trash2 className="size-3.5" aria-hidden="true" /> حذف</button>
               </div>
             </li>
           ))}

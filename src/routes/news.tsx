@@ -12,6 +12,8 @@ import { Reveal } from "@/components/site/Reveal";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
+import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
+import { NEWS_VIDEO_PREFIX, videosById } from "@/lib/content-videos";
 
 type NewsItem = {
   id: string;
@@ -49,6 +51,8 @@ function NewsPage() {
   const [items, setItems] = useState<NewsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  // Videos the administrator attached to news items (optional): shown on the news item's page.
+  const [newsVideos, setNewsVideos] = useState<Record<string, SignVideoRow>>({});
 
   useEffect(() => {
     let live = true;
@@ -70,11 +74,20 @@ function NewsPage() {
       setLoading(false);
     };
 
+    const loadVideos = () =>
+      getPublicSiteData()
+        .then((data) => {
+          if (live) setNewsVideos(videosById(data.videos, NEWS_VIDEO_PREFIX));
+        })
+        .catch((error) => console.error("News videos could not be loaded", error));
+
     void loadNews();
+    void loadVideos();
     const channel = supabase
       .channel("published-news-feed")
       .on("postgres_changes", { event: "*", schema: "public", table: "news_items" }, () => {
         void loadNews();
+        void loadVideos();
       })
       .subscribe();
 
@@ -85,6 +98,7 @@ function NewsPage() {
   }, []);
 
   const selected = newsId ? items.find((item) => item.id === newsId) : undefined;
+  const selectedVideo = selected ? newsVideos[selected.id] ?? null : null;
 
   return (
     <>
@@ -105,11 +119,28 @@ function NewsPage() {
             <p className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground">جارٍ تحميل تفاصيل الخبر...</p>
           ) : selected ? (
             <article className="overflow-hidden rounded-[2rem] border border-border bg-card shadow-lift">
-              <img
-                src={selected.image_path ? mediaUrl("site-media", selected.image_path) : fallbackImages[Math.max(0, items.findIndex((item) => item.id === selected.id)) % fallbackImages.length]}
-                alt={selected.title}
-                className="max-h-[520px] w-full object-cover"
-              />
+              {/* A picture, a video or both; the default picture only when there is neither. */}
+              {(selected.image_path || !selectedVideo) && (
+                <img
+                  src={selected.image_path ? mediaUrl("site-media", selected.image_path) : fallbackImages[Math.max(0, items.findIndex((item) => item.id === selected.id)) % fallbackImages.length]}
+                  alt={selected.title}
+                  className="max-h-[520px] w-full object-cover"
+                />
+              )}
+              {selectedVideo?.video_path && (
+                <div className="bg-black">
+                  <video
+                    key={selectedVideo.video_path}
+                    src={mediaUrl("sign-videos", selectedVideo.video_path)}
+                    poster={selectedVideo.thumbnail_path ? mediaUrl("site-media", selectedVideo.thumbnail_path) : undefined}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    aria-label={`فيديو الخبر: ${selected.title}`}
+                    className="mx-auto max-h-[520px] w-full"
+                  />
+                </div>
+              )}
               <div className="p-6 sm:p-10">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-primary">{selected.tag}</span>

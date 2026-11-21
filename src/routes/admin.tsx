@@ -12,8 +12,9 @@ import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
 import { SignContentManager } from "@/components/admin/SignContentManager";
 import { LectureVideoField } from "@/components/admin/LectureVideoField";
 import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
-import { LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, videosById } from "@/lib/content-videos";
-import { unlinkVideo, uploadVideoFor, validateSignVideo } from "@/lib/sign-links-client";
+import { AuthAccountsTable, type AuthAccount } from "@/components/admin/AuthAccountsTable";
+import { LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, NEWS_VIDEO_PREFIX, NEWS_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, newsVideoKey, videosById } from "@/lib/content-videos";
+import { unlinkVideo, uploadVideoFor, validateNewsVideo, validateSignVideo } from "@/lib/sign-links-client";
 
 type AdminScheduleLecture = {
   id: string;
@@ -174,6 +175,9 @@ function AdminPage() {
   const [newsItems, setNewsItems] = useState<AdminNewsItem[]>([]);
   const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
   const [newsImageFile, setNewsImageFile] = useState<File | null>(null);
+  // Optional news video (MP4 or WEBM), saved with the news item and shown on its page.
+  const [newsVideoFile, setNewsVideoFile] = useState<File | null>(null);
+  const [newsVideoInput, setNewsVideoInput] = useState(0);
   const [newsDraft, setNewsDraft] = useState<NewsDraft>({
     title: "",
     body: "",
@@ -191,7 +195,8 @@ function AdminPage() {
   });
   const [libraryItems, setLibraryItems] = useState<AdminLibraryItem[]>([]);
   const [databaseRecords, setDatabaseRecords] = useState<Array<{ id:string; category:string; title:string; detail:string; email:string; created_at:string; raw:Record<string, unknown> }>>([]);
-  const [databaseUsers, setDatabaseUsers] = useState<Array<{ id:string; email:string; full_name:string; created_at:string; last_sign_in_at:string|null }>>([]);
+  const [databaseUsers, setDatabaseUsers] = useState<AuthAccount[]>([]);
+  const [profileNames, setProfileNames] = useState<Record<string, string>>({});
   const [databaseSearch, setDatabaseSearch] = useState("");
   const [databaseTab, setDatabaseTab] = useState("all");
   const [databaseLoading, setDatabaseLoading] = useState(false);
@@ -239,6 +244,7 @@ function AdminPage() {
       for (const x of pageViewsResult.data ?? []) rows.push({id:String(x.id),category:"content",title:"زيارة صفحة",detail:x.path,email:"",created_at:x.created_at,raw:x as unknown as Record<string,unknown>});
       setDatabaseRecords(rows);
       setDatabaseUsers(authUsers);
+      setProfileNames(Object.fromEntries(profiles.filter((p) => p.full_name).map((p) => [p.id, p.full_name])));
     } catch (error) {
       console.error("Database dashboard refresh failed", error);
       setMessage("تعذر تحميل بعض بيانات قاعدة البيانات. تحقق من صلاحيات الجداول.");
@@ -251,6 +257,7 @@ function AdminPage() {
   }
 
   const lectureVideos = useMemo(() => videosById(videos, LECTURE_VIDEO_PREFIX), [videos]);
+  const newsVideos = useMemo(() => videosById(videos, NEWS_VIDEO_PREFIX), [videos]);
 
   const refreshComplaints = useCallback(async () => {
     const [{ data, error }, { data: profiles, error: profilesError }] = await Promise.all([
@@ -644,6 +651,8 @@ function AdminPage() {
       published: false,
     });
     setNewsImageFile(null);
+    setNewsVideoFile(null);
+    setNewsVideoInput((value) => value + 1);
   }
 
   function editNews(item: AdminNewsItem) {
@@ -657,6 +666,8 @@ function AdminPage() {
       published: item.published,
     });
     setNewsImageFile(null);
+    setNewsVideoFile(null);
+    setNewsVideoInput((value) => value + 1);
     document.getElementById("admin-news-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
@@ -668,6 +679,11 @@ function AdminPage() {
     }
     if (newsImageFile && (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(newsImageFile.type) || newsImageFile.size > 20 * 1024 * 1024)) {
       setMessage("صورة الخبر يجب أن تكون JPG أو PNG أو WEBP أو AVIF وبحجم لا يتجاوز 20 ميجابايت.");
+      return;
+    }
+    const newsVideoProblem = newsVideoFile ? validateNewsVideo(newsVideoFile) : null;
+    if (newsVideoProblem) {
+      setMessage(`فيديو الخبر: ${newsVideoProblem}`);
       return;
     }
     if (!begin()) return;
@@ -693,14 +709,32 @@ function AdminPage() {
         published: newsDraft.published,
         ...(uploadedImagePath ? { image_path: uploadedImagePath } : {}),
       };
-      const query = editingNewsId
-        ? supabase.from("news_items").update(payload).eq("id", editingNewsId)
-        : supabase.from("news_items").insert({ ...payload, image_path: uploadedImagePath });
-      const { error } = await query;
-      if (error) throw error;
+      let newsId = editingNewsId;
+      if (editingNewsId) {
+        const { error } = await supabase.from("news_items").update(payload).eq("id", editingNewsId);
+        if (error) throw error;
+      } else {
+        const { data: inserted, error } = await supabase.from("news_items").insert({ ...payload, image_path: uploadedImagePath }).select("id").single();
+        if (error) throw error;
+        newsId = inserted.id;
+      }
+      uploadedImagePath = null; // saved with the news item from here on
+      let videoNote = "";
+      if (newsVideoFile && newsId) {
+        try {
+          await uploadVideoFor(newsVideoKey(newsId), { label: payload.title, lesson: payload.tag, page: NEWS_VIDEOS_GROUP, folder: "news-videos", validate: validateNewsVideo }, newsVideoFile);
+          videoNote = " وتم حفظ فيديو الخبر.";
+        } catch (videoError) {
+          console.error("News video upload failed", videoError);
+          videoNote = newsVideoFile.name.toLowerCase().endsWith(".webm")
+            ? " لكن تعذر رفع فيديو WEBM: التخزين لا يقبل هذه الصيغة بعد (يلزم تفعيلها من Lovable). ارفع الفيديو بصيغة MP4 أو فعّل WEBM ثم أعد المحاولة."
+            : " لكن تعذر رفع الفيديو؛ اضغط «تعديل» على الخبر واختر الفيديو مرة أخرى.";
+        }
+        await refreshVideos().catch((refreshError) => console.error("Videos refresh failed", refreshError));
+      }
       await refreshNews();
       resetNewsDraft();
-      setMessage(editingNewsId ? "تم تعديل الخبر." : "تمت إضافة الخبر.");
+      setMessage((editingNewsId ? "تم تعديل الخبر" : "تمت إضافة الخبر") + (videoNote || "."));
     } catch (error) {
       if (uploadedImagePath) await supabase.storage.from("site-media").remove([uploadedImagePath]);
       console.error("News save failed", error);
@@ -729,12 +763,17 @@ function AdminPage() {
   }
 
   async function deleteNews(item: AdminNewsItem) {
-    if (!window.confirm("هل تريد حذف هذا الخبر نهائيًا؟")) return;
+    const hasVideo = Boolean(newsVideos[item.id]);
+    if (!window.confirm(hasVideo ? "هل تريد حذف هذا الخبر نهائيًا؟ سيُحذف فيديو الخبر معه." : "هل تريد حذف هذا الخبر نهائيًا؟")) return;
     if (!begin()) return;
     setMessage("");
     try {
       const { error } = await supabase.from("news_items").delete().eq("id", item.id);
       if (error) throw error;
+      if (hasVideo) {
+        await deleteSignVideo({ data: { key: newsVideoKey(item.id) } }).catch((videoError) => console.error("News video delete failed", videoError));
+        await refreshVideos().catch(() => undefined);
+      }
       await refreshNews();
       if (editingNewsId === item.id) resetNewsDraft();
       setMessage("تم حذف الخبر.");
@@ -1093,9 +1132,9 @@ function AdminPage() {
               {databaseLoading && <p className="p-6 text-center text-muted-foreground">جارٍ تحميل السجلات الحقيقية...</p>}
             </div>
             <div className="mt-5 border-t border-border pt-5">
-              <h3 className="flex items-center gap-2 font-bold text-foreground"><Users className="size-5"/> حسابات المستخدمين المسجلة في Auth</h3>
+              <h3 className="flex items-center gap-2 font-bold text-foreground"><Users className="size-5"/> حسابات المستخدمين المسجلة في Auth <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">{databaseUsers.length}</span></h3>
               <p className="mt-1 text-xs text-muted-foreground">تُجلب الحسابات من واجهة الإدارة الآمنة على الخادم، ولا يتم عرض كلمات المرور أو تجزئاتها.</p>
-              <div className="mt-3 overflow-x-auto rounded-xl border border-border"><table className="w-full min-w-[600px] text-right text-sm"><thead className="bg-muted"><tr><th className="p-3">الاسم</th><th className="p-3">البريد الإلكتروني</th><th className="p-3">تاريخ التسجيل</th><th className="p-3">آخر تسجيل دخول</th></tr></thead><tbody>{databaseUsers.map(u=><tr key={u.id} className="border-t border-border text-foreground"><td className="p-3">{u.full_name||"—"}</td><td className="p-3" dir="ltr">{u.email}</td><td className="p-3">{new Date(u.created_at).toLocaleString("ar-EG")}</td><td className="p-3">{u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleString("ar-EG"):"لم يسجل الدخول بعد"}</td></tr>)}</tbody></table></div>
+              <AuthAccountsTable accounts={databaseUsers} profileNames={profileNames} loading={databaseLoading} />
             </div>
             <p className="mt-4 text-xs leading-6 text-muted-foreground">تعرض هذه اللوحة بيانات الجداول الموجودة فعلًا، ولا تنشئ سجلات وهمية. قسم الطلبات والنماذج غير متصل بعد لعدم وجود جدول مخصص له في قاعدة البيانات الحالية؛ يلزم إعداد مخططه عبر Lovable قبل تفعيل الحفظ والعرض.</p>
             {databaseSelectedRecord && (
@@ -1282,8 +1321,11 @@ function AdminPage() {
               <label className="space-y-2 text-sm text-foreground">تاريخ النشر
                 <input type="date" value={newsDraft.published_on} onChange={(event) => setNewsDraft((current) => ({ ...current, published_on: event.target.value }))} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
               </label>
-              <label className="space-y-2 text-sm text-foreground sm:col-span-2">صورة الخبر (اختياري)
+              <label className="space-y-2 text-sm text-foreground">صورة الخبر (اختياري)
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setNewsImageFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" />
+              </label>
+              <label className="space-y-2 text-sm text-foreground">فيديو الخبر (اختياري)
+                <input key={newsVideoInput} type="file" accept="video/mp4,video/webm,.mp4,.webm" onChange={(event) => setNewsVideoFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" />
               </label>
               <label className="flex items-center gap-3 text-sm text-foreground"><input type="checkbox" checked={newsDraft.urgent} onChange={(event) => setNewsDraft((current) => ({ ...current, urgent: event.target.checked }))} /> إعلان عاجل</label>
               <label className="flex items-center gap-3 text-sm text-foreground"><input type="checkbox" checked={newsDraft.published} onChange={(event) => setNewsDraft((current) => ({ ...current, published: event.target.checked }))} /> نشر الخبر فور الحفظ</label>
@@ -1298,7 +1340,7 @@ function AdminPage() {
                 <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3">
                   <div className="min-w-0">
                     <p className="font-bold text-foreground">{item.title}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{item.tag} · {new Date(item.published_on).toLocaleDateString("ar-EG")} · {item.published ? "منشور" : "مخفي"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{item.tag} · {new Date(item.published_on).toLocaleDateString("ar-EG")} · {item.published ? "منشور" : "مخفي"}{newsVideos[item.id] ? " · فيديو ▶" : ""}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" disabled={busy} onClick={() => editNews(item)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground">تعديل</button>

@@ -73,12 +73,22 @@ export async function uploadCover(file: File): Promise<string | null> {
   }
 }
 
-/** Stores a video file in the sign-language videos storage and returns its path. */
-export async function uploadVideoFile(file: File, folder = "sign-library") {
-  const invalid = validateSignVideo(file);
+/** News videos: MP4 or WEBM, up to 50 MB. */
+export function validateNewsVideo(file: File) {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (!["mp4", "webm"].includes(extension) || (file.type && !["video/mp4", "video/webm"].includes(file.type))) return "يسمح بفيديو MP4 أو WEBM فقط.";
+  if (file.size > 50 * 1024 * 1024) return "الحد الأقصى لحجم الفيديو 50 ميجابايت.";
+  if (file.size === 0) return "ملف الفيديو فارغ.";
+  return null;
+}
+
+/** Stores a video file in the videos storage and returns its path (MP4 unless `validate` allows more). */
+export async function uploadVideoFile(file: File, folder = "sign-library", validate: (file: File) => string | null = validateSignVideo) {
+  const invalid = validate(file);
   if (invalid) throw new Error(invalid);
-  const videoPath = `${folder}/${crypto.randomUUID()}.mp4`;
-  const { error } = await supabase.storage.from("sign-videos").upload(videoPath, file, { contentType: "video/mp4", upsert: false });
+  const webm = file.name.toLowerCase().endsWith(".webm");
+  const videoPath = `${folder}/${crypto.randomUUID()}.${webm ? "webm" : "mp4"}`;
+  const { error } = await supabase.storage.from("sign-videos").upload(videoPath, file, { contentType: webm ? "video/webm" : "video/mp4", upsert: false });
   if (error) throw error;
   return videoPath;
 }
@@ -131,7 +141,7 @@ export async function unlinkVideo(key: string) {
   return unlinkSignVideo({ data: { key } });
 }
 
-export type KeyedVideoDetails = { label: string; lesson: string; page: string; description?: string; folder?: string };
+export type KeyedVideoDetails = { label: string; lesson: string; page: string; description?: string; folder?: string; validate?: (file: File) => string | null };
 
 /**
  * Uploads a video for one key (a place on the site, a lecture, a library subject) with a cover
@@ -139,7 +149,7 @@ export type KeyedVideoDetails = { label: string; lesson: string; page: string; d
  * uses it. If saving fails, the new files are removed again and nothing changes.
  */
 export async function uploadVideoFor(key: string, details: KeyedVideoDetails, file: File) {
-  const videoPath = await uploadVideoFile(file, details.folder ?? "sign-pages");
+  const videoPath = await uploadVideoFile(file, details.folder ?? "sign-pages", details.validate);
   let coverPath: string | null = null;
   try {
     coverPath = await uploadCover(file);
