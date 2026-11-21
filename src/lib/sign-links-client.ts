@@ -131,21 +131,38 @@ export async function unlinkVideo(key: string) {
   return unlinkSignVideo({ data: { key } });
 }
 
+export type KeyedVideoDetails = { label: string; lesson: string; page: string; description?: string; folder?: string };
+
 /**
- * Uploads a video straight to one place on the site (for example the explanation under the
- * lecture table). A video already there is replaced; its old file is removed when nothing else uses it.
+ * Uploads a video for one key (a place on the site, a lecture, a library subject) with a cover
+ * picture. A video already saved there is replaced; its old file is removed only when nothing else
+ * uses it. If saving fails, the new files are removed again and nothing changes.
  */
-export async function uploadSlotVideo(key: string, title: string, lesson: string, file: File) {
-  const videoPath = await uploadVideoFile(file, "sign-pages");
+export async function uploadVideoFor(key: string, details: KeyedVideoDetails, file: File) {
+  const videoPath = await uploadVideoFile(file, details.folder ?? "sign-pages");
   let coverPath: string | null = null;
   try {
     coverPath = await uploadCover(file);
     await saveSignVideo({
-      data: { key, label: title.trim(), description: "", lesson: lesson.slice(0, 200) || "عام", page: SIGN_PAGES_GROUP, video_path: videoPath, file_name: file.name, thumbnail_path: coverPath },
+      data: {
+        key,
+        label: details.label.trim().slice(0, 200) || "فيديو",
+        description: (details.description ?? "").trim().slice(0, 500),
+        lesson: details.lesson.trim().slice(0, 200) || "عام",
+        page: details.page,
+        video_path: videoPath,
+        file_name: file.name,
+        thumbnail_path: coverPath,
+      },
     });
   } catch (error) {
     await supabase.storage.from("sign-videos").remove([videoPath]);
     if (coverPath) await supabase.storage.from("site-media").remove([coverPath]);
     throw error;
   }
+}
+
+/** Uploads a video straight to one place on the site (for example the explanation under the lecture table). */
+export async function uploadSlotVideo(key: string, title: string, lesson: string, file: File) {
+  await uploadVideoFor(key, { label: title, lesson, page: SIGN_PAGES_GROUP }, file);
 }

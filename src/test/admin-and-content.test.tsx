@@ -244,13 +244,24 @@ describe("«المسؤول»: the timetable's explanation video", () => {
     expect(screen.getByRole("status")).toHaveTextContent("تم حفظ فيديو شرح الجدول");
   });
 
-  it("shows the current video, and deletes it after confirming", async () => {
-    render(<ScheduleVideoManager videos={{ [key]: row(key, "شرح جدول المحاضرات", { page: "sign-pages", video_path: "sign-pages/t.mp4" }) }} onRefresh={vi.fn(async () => {})} />);
+  it("keeps the saved video (no delete button) and only replaces it after confirming", async () => {
+    const current = { [key]: row(key, "شرح جدول المحاضرات", { page: "sign-pages", video_path: "sign-pages/t.mp4" }) };
+    render(<ScheduleVideoManager videos={current} onRefresh={vi.fn(async () => {})} />);
     expect(document.querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/sign-pages/t.mp4");
+    expect(screen.queryByRole("button", { name: /حذف/ })).not.toBeInTheDocument();
+    const file = new File([new Uint8Array(10)], "new.mp4", { type: "video/mp4" });
+    fireEvent.change(screen.getByLabelText(/استبدال الفيديو بملف جديد/), { target: { files: [file] } });
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "حذف الفيديو" }));
+      fireEvent.click(screen.getByRole("button", { name: "استبدال الفيديو" }));
     });
-    expect(server.deleteSignVideo).toHaveBeenCalledWith({ data: { key } });
+    expect(links.uploadSlotVideo).not.toHaveBeenCalled(); // cancelled: the saved video stays
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "استبدال الفيديو" }));
+    });
+    expect(window.confirm).toHaveBeenLastCalledWith("استبدال فيديو شرح الجدول الحالي بالملف الجديد؟");
+    expect(links.uploadSlotVideo).toHaveBeenCalledWith(key, "شرح جدول المحاضرات", "الجداول الدراسية", file);
+    expect(server.deleteSignVideo).not.toHaveBeenCalled();
   });
 });
 
@@ -289,10 +300,24 @@ describe("the public «لغة الإشارة» page", () => {
     expect(screen.getByRole("dialog").querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/sign-library/14.mp4");
   });
 
-  it("says content is coming soon when nothing is published", async () => {
+  it("has no banner, heading, counter or «coming soon» message — nothing shows when nothing is published", async () => {
     site.videos = {};
+    const { container } = render(<Page />);
+    await flush();
+    for (const text of ["لغة الإشارة", "المحتوى التعليمي", "سيتم نشر الدروس والمواد التعليمية هنا قريبًا.", "0 عنصر", "التعلم المرئي والتواصل"]) {
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    }
+    expect(container.querySelector("header, h1, h2, svg")).toBeNull();
+    expect(container.textContent?.trim()).toBe("");
+  });
+
+  it("still shows the published video cards, without the removed heading and counter", async () => {
+    site.videos = { "sign-library:a": row("sign-library:a", "التحية") };
     render(<Page />);
     await flush();
-    expect(screen.getByText("سيتم نشر الدروس والمواد التعليمية هنا قريبًا.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "التحية" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+    expect(screen.queryByText("المحتوى التعليمي")).not.toBeInTheDocument();
+    expect(screen.queryByText(/عنصر$/)).not.toBeInTheDocument();
   });
 });

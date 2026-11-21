@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Hand, Play } from "lucide-react";
+import { Hand, Play } from "lucide-react";
 import { getPublicSiteData } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
 import { SIGN_LIBRARY_PREFIX } from "@/lib/sign-pages";
@@ -17,8 +17,9 @@ export const Route = createFileRoute("/sign-language")({
 });
 
 /**
- * Sign-language content for everyone: the content the administrator published from «المسؤول»,
- * each with its «لغة الإشارة» video. Adding, editing and deleting are only in «المسؤول».
+ * Sign-language content for everyone: the videos the administrator published from «المسؤول»,
+ * as cards. Adding, editing and deleting are only in «المسؤول». The page has no banner, heading,
+ * counter or "coming soon" message: when nothing is published, nothing is shown.
  */
 function SignLanguagePage() {
   const [items, setItems] = useState<Item[]>([]);
@@ -52,24 +53,8 @@ function SignLanguagePage() {
   const shown = category ? items.filter((item) => item.category === category) : items;
 
   return (
-    <section dir="rtl" className="min-h-screen bg-background py-12">
+    <section dir="rtl" className={shown.length > 0 ? "min-h-screen bg-background py-12" : "bg-background py-12"}>
       <div className="mx-auto max-w-6xl px-4">
-        <header className="mb-8 rounded-3xl bg-gradient-to-l from-primary to-primary/80 p-8 text-primary-foreground">
-          <div className="flex items-center gap-4">
-            <span className="grid size-16 place-items-center rounded-2xl bg-white/15"><Hand className="size-9" /></span>
-            <div>
-              <p className="text-sm opacity-80">التعلم المرئي والتواصل</p>
-              <h1 className="text-3xl font-bold">لغة الإشارة</h1>
-              <p className="mt-2 opacity-80">دروس وإشارات ومواد تعليمية منظمة</p>
-            </div>
-          </div>
-        </header>
-
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-2xl font-bold">المحتوى التعليمي</h2>
-          <span className="text-sm text-muted-foreground">{shown.length} عنصر</span>
-        </div>
-
         {categories.length > 1 && (
           <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="التصنيفات">
             {[null, ...categories].map((name) => (
@@ -86,16 +71,7 @@ function SignLanguagePage() {
           </div>
         )}
 
-        {loading ? (
-          <p className="text-muted-foreground">جارٍ تحميل المحتوى...</p>
-        ) : failed ? (
-          <p role="status" className="rounded-lg bg-muted p-3">تعذر تحميل المحتوى. حاول مرة أخرى بعد قليل.</p>
-        ) : shown.length === 0 ? (
-          <div className="rounded-2xl border border-dashed p-12 text-center text-muted-foreground">
-            <BookOpen className="mx-auto mb-3 size-10" />
-            سيتم نشر الدروس والمواد التعليمية هنا قريبًا.
-          </div>
-        ) : (
+        {loading || failed || shown.length === 0 ? null : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {shown.map((item) => (
               <article key={item.key} className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">

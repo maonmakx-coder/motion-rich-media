@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
-import { BookMarked, Download, Eye, FileText, Search, StickyNote } from "lucide-react";
+import { BookMarked, Download, Eye, FileText, Hand, Play, Search, StickyNote } from "lucide-react";
 import heroImg from "@/assets/library.jpg";
 import { Input } from "@/components/ui/input";
 import { PageHero } from "@/components/site/PageHero";
@@ -10,6 +10,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SignVideoViewer } from "@/components/site/SignVideoViewer";
+import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
+import { LIBRARY_VIDEO_PREFIX, libraryVideoKey, videosById } from "@/lib/content-videos";
 
 type LibraryRow = {
   id: string;
@@ -64,6 +67,21 @@ function LibraryPage() {
   );
   const [loading, setLoading] = useState(true);
   const [previewItem, setPreviewItem] = useState<LibraryDisplayItem | null>(null);
+  // Sign-language videos saved for library subjects (separate from the PDF / Word files).
+  const [signVideos, setSignVideos] = useState<Record<string, SignVideoRow>>({});
+  const [watching, setWatching] = useState<LibraryDisplayItem | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getPublicSiteData()
+      .then((data) => {
+        if (live) setSignVideos(videosById(data.videos, LIBRARY_VIDEO_PREFIX));
+      })
+      .catch((error) => console.error("Library videos could not be loaded", error));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -160,6 +178,11 @@ function LibraryPage() {
                   ) : (
                     <p className="mt-5 rounded-lg bg-muted px-3 py-2 text-center text-xs text-muted-foreground">لم يرفع الملف بعد</p>
                   )}
+                  {signVideos[item.id] && (
+                    <button type="button" onClick={() => setWatching(item)} aria-label={`مشاهدة الفيديو: شرح ${item.title} بلغة الإشارة`} className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full bg-gold px-3 py-2 text-sm font-bold text-gold-foreground shadow-sm transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                      <Hand className="size-4" aria-hidden="true" /><Play className="size-3.5 fill-current" aria-hidden="true" /> مشاهدة الفيديو
+                    </button>
+                  )}
                 </motion.article>
               );
             })}
@@ -168,6 +191,14 @@ function LibraryPage() {
         {loading && <p className="mt-8 text-center text-sm text-muted-foreground">جارٍ تحميل ملفات المكتبة...</p>}
         {list.length === 0 && <p className="mt-10 text-center text-muted-foreground">لا توجد نتائج.</p>}
       </section>
+      {watching && signVideos[watching.id] && (
+        <SignVideoViewer
+          heading={`شرح «${watching.title}» بلغة الإشارة`}
+          videos={[{ key: libraryVideoKey(watching.id), title: signVideos[watching.id]!.label, videoPath: signVideos[watching.id]!.video_path, thumbnailPath: signVideos[watching.id]!.thumbnail_path }]}
+          initialKey={libraryVideoKey(watching.id)}
+          onClose={() => setWatching(null)}
+        />
+      )}
       <Dialog open={Boolean(previewItem)} onOpenChange={(open) => { if (!open) setPreviewItem(null); }}>
         <DialogContent className="flex h-[92vh] max-h-[92vh] w-[96vw] max-w-6xl flex-col gap-3 p-4 sm:rounded-2xl">
           <DialogHeader className="shrink-0 pr-8 text-right">

@@ -10,6 +10,8 @@ type Props = {
   videos: ViewerVideo[];
   initialKey: string | null;
   emptyMessage?: string;
+  /** Small label above the title; "لغة الإشارة" unless the video is something else (a lecture video). */
+  eyebrow?: string;
   onClose: () => void;
 };
 
@@ -19,7 +21,7 @@ type FullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void }
  * Sign-language video window: large, centred, responsive on phones and computers, keeping the
  * video's own proportions. Closing it returns the visitor to the same place on the same page.
  */
-export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "لم يُضف فيديو شرح بلغة الإشارة لهذا الجزء بعد.", onClose }: Props) {
+export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "لم يُضف فيديو شرح بلغة الإشارة لهذا الجزء بعد.", eyebrow = "لغة الإشارة", onClose }: Props) {
   const playable = videos.filter((video) => video.videoPath);
   // Nothing plays until chosen when there is no video for exactly this content.
   const [currentKey, setCurrentKey] = useState(initialKey);
@@ -117,7 +119,7 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-gold"><Hand className="size-4" aria-hidden="true" /> لغة الإشارة</p>
+            <p className="flex items-center gap-1.5 text-xs font-bold text-gold">{eyebrow === "لغة الإشارة" ? <Hand className="size-4" aria-hidden="true" /> : <Play className="size-4 fill-current" aria-hidden="true" />} {eyebrow}</p>
             <h2 id="sign-video-heading" className="mt-0.5 text-base font-bold text-foreground sm:text-lg">{heading}</h2>
             {current && current.title !== heading && <p className="text-sm text-muted-foreground">{current.title}</p>}
           </div>

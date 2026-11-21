@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Filter } from "lucide-react";
+import { CalendarDays, Filter, Play } from "lucide-react";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { SignSlotButton } from "@/components/site/SignSlotButton";
 import { SCHEDULE_VIDEO_TEXT } from "@/lib/sign-pages";
+import { SignVideoViewer } from "@/components/site/SignVideoViewer";
+import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
+import { LECTURE_VIDEO_PREFIX, lectureVideoKey, videosById } from "@/lib/content-videos";
 import heroImg from "@/assets/dept-edu.jpg";
 import { PageHero } from "@/components/site/PageHero";
 import { departments, years } from "@/lib/site-data";
@@ -54,6 +57,18 @@ function SchedulesPage() {
   const [lectures, setLectures] = useState<Lecture[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // Videos the administrator attached to lectures; «مشاهدة الفيديو» shows only on those lectures.
+  const [lectureVideos, setLectureVideos] = useState<Record<string, SignVideoRow>>({});
+  const [watching, setWatching] = useState<Lecture | null>(null);
+
+  async function refreshLectureVideos() {
+    try {
+      const data = await getPublicSiteData();
+      setLectureVideos(videosById(data.videos, LECTURE_VIDEO_PREFIX));
+    } catch (videosError) {
+      console.error("Lecture videos could not be loaded", videosError);
+    }
+  }
 
   async function refreshLectures() {
     const { data, error: queryError } = await supabase
@@ -85,7 +100,7 @@ function SchedulesPage() {
             }
           }
         }
-        await refreshLectures();
+        await Promise.all([refreshLectures(), refreshLectureVideos()]);
       } catch (loadError) {
         console.error("Schedule lectures load failed", loadError);
         if (live) setError("تعذر تحميل الجدول الدراسي. حدّث الصفحة أو حاول مرة أخرى.");
@@ -98,6 +113,7 @@ function SchedulesPage() {
     const channel = supabase
       .channel("student-schedule-lectures")
       .on("postgres_changes", { event: "*", schema: "public", table: "schedule_lectures" }, () => {
+        void refreshLectureVideos();
         void refreshLectures().catch((refreshError) => {
           console.error("Schedule realtime refresh failed", refreshError);
           setError("تعذر تحديث الجدول تلقائيًا.");
@@ -243,7 +259,20 @@ function SchedulesPage() {
                           <span className="block text-[0.78em] text-slate-600">إلى</span>
                           <span className="block whitespace-nowrap">{formatTime(item.end_time)}</span>
                         </td>
-                        <td className="px-1 py-2 align-middle font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">{item.subject_name}</td>
+                        <td className="px-1 py-2 align-middle font-bold sm:px-3 sm:py-4 [overflow-wrap:anywhere]">
+                          {item.subject_name}
+                          {lectureVideos[item.id] && (
+                            <button
+                              type="button"
+                              onClick={() => setWatching(item)}
+                              aria-label={`مشاهدة الفيديو: ${item.subject_name}`}
+                              className="mt-1.5 flex min-h-8 w-full max-w-[11rem] items-center justify-center gap-1 rounded-lg bg-primary px-1.5 py-1 text-[0.92em] font-bold leading-tight text-primary-foreground shadow-sm transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary sm:rounded-full sm:px-3"
+                            >
+                              <Play className="size-3 shrink-0 fill-current sm:size-3.5" aria-hidden="true" />
+                              <span>مشاهدة الفيديو</span>
+                            </button>
+                          )}
+                        </td>
                         <td className="px-1 py-2 text-center align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]"><span className="inline-block rounded bg-white/80 px-1 py-1 font-semibold sm:rounded-full sm:px-3">{theoretical ? "نظري" : "عملي"}</span></td>
                         <td className="px-1 py-2 align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]">{item.instructor_name || "—"}</td>
                         <td className="px-1 py-2 align-middle sm:px-3 sm:py-4 [overflow-wrap:anywhere]">
@@ -264,6 +293,20 @@ function SchedulesPage() {
         </div>
         <p className="mt-4 text-xs leading-6 text-muted-foreground">يتم ترتيب المحاضرات تلقائيًا حسب اليوم ووقت البداية. الجدول يتحدث تلقائيًا عند نشر تعديل جديد من الإدارة.</p>
       </section>
+      {watching && lectureVideos[watching.id] && (
+        <SignVideoViewer
+          eyebrow="فيديو المحاضرة"
+          heading={watching.subject_name}
+          videos={[{
+            key: lectureVideoKey(watching.id),
+            title: `${departments.find((item) => item.slug === watching.dept_slug)?.name ?? ""} – ${years[watching.year_index] ?? ""} – ${watching.lecture_type === "theoretical" ? "نظري" : "عملي"}`,
+            videoPath: lectureVideos[watching.id]!.video_path,
+            thumbnailPath: lectureVideos[watching.id]!.thumbnail_path,
+          }]}
+          initialKey={lectureVideoKey(watching.id)}
+          onClose={() => setWatching(null)}
+        />
+      )}
     </>
   );
 }
