@@ -80,18 +80,6 @@ function GoogleMark() {
   );
 }
 
-/** Official Microsoft four-square logo. */
-function MicrosoftMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0">
-      <path fill="#F25022" d="M1 1h10.4v10.4H1z" />
-      <path fill="#7FBA00" d="M12.6 1H23v10.4H12.6z" />
-      <path fill="#00A4EF" d="M1 12.6h10.4V23H1z" />
-      <path fill="#FFB900" d="M12.6 12.6H23V23H12.6z" />
-    </svg>
-  );
-}
-
 const PROVIDER_LABEL: Record<OAuthProvider, string> = { google: "Google", azure: "Microsoft" };
 
 function StudentPage() {
@@ -523,12 +511,12 @@ function StudentPage() {
         <div className="mx-auto mt-8 w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
           <div className="space-y-2 text-center">
             <h2 className="text-xl font-bold text-foreground">تسجيل الدخول إلى حساب الطالب</h2>
-            <p className="text-sm leading-6 text-muted-foreground">استخدم حساب Google أو Microsoft أو البريد الإلكتروني المسجل في ملفك لدى الكلية.</p>
+            <p className="text-sm leading-6 text-muted-foreground">استخدم حساب Google أو البريد الإلكتروني المسجل في ملفك لدى الكلية.</p>
           </div>
           {message && <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
 
           <div className="grid gap-3">
-            {(["google", "azure"] as const).map((provider) => {
+            {(["google"] as const).map((provider) => {
               const unavailable = providers !== null && !providers[provider];
               return (
                 <button
@@ -538,7 +526,7 @@ function StudentPage() {
                   onClick={() => void signInWithProvider(provider)}
                   className="flex min-h-12 w-full flex-wrap items-center justify-center gap-x-3 gap-y-0.5 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
+                  <GoogleMark />
                   <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
                   {unavailable && <span className="w-full text-center text-xs font-normal text-muted-foreground">غير متاح حاليًا</span>}
                 </button>

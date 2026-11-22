@@ -173,10 +173,10 @@ describe("student auth helpers", () => {
 });
 
 describe("student login page", () => {
-  it("offers Google, Microsoft and email login plus account creation", async () => {
+  it("offers Google and email login plus account creation (no Microsoft)", async () => {
     await renderPage();
     expect(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Google" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Microsoft/ })).not.toBeInTheDocument();
     expect(screen.getByText("دخول بالبريد الإلكتروني")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "إنشاء حساب جديد" })).toHaveLength(1);
     expect(screen.getByLabelText("البريد الإلكتروني")).toBeInTheDocument();
@@ -481,21 +481,12 @@ describe("student login page", () => {
     await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledTimes(2));
   });
 
-  it("starts real Microsoft sign-in through Supabase (azure provider)", async () => {
-    await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول باستخدام Microsoft" }));
-    await vi.waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalled());
-    expect(auth.signInWithOAuth).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: "azure", options: expect.objectContaining({ redirectTo: `${window.location.origin}/student` }) }),
-    );
-  });
-
   it("does not send students to a broken page when a provider is not enabled", async () => {
     mockProviders({ google: false, azure: false });
     await renderPage();
     const google = screen.getByRole("button", { name: /تسجيل الدخول باستخدام Google/ });
     expect(google).toBeDisabled();
-    expect(screen.getAllByText("غير متاح حاليًا")).toHaveLength(2);
+    expect(screen.getAllByText("غير متاح حاليًا")).toHaveLength(1);
     expect(auth.signInWithOAuth).not.toHaveBeenCalled();
     // Email login keeps working.
     expect(screen.getByText("دخول بالبريد الإلكتروني").closest("button")).toBeEnabled();
