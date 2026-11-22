@@ -1,9 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSingleAction, withTimeout } from "@/hooks/use-single-action";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
+import { PasswordInput } from "@/components/site/PasswordInput";
 import { departments, years } from "@/lib/site-data";
 import {
   authRedirectErrorMessage,
@@ -303,12 +304,19 @@ function StudentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Sign-in uses only the email and password; the confirmation belongs to «إنشاء حساب جديد». */
+  function switchMode(next: boolean) {
+    setRegister(next);
+    setMessage("");
+    setConfirmPassword("");
+    setConfirmTouched(false);
+  }
+
   async function authenticate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // A new account needs the password typed twice, the same both times.
     if (register && confirmProblem) {
       setConfirmTouched(true);
-      setMessage(confirmProblem);
       confirmRef.current?.focus();
       return;
     }
@@ -537,8 +545,8 @@ function StudentPage() {
 
           <form onSubmit={authenticate} className="space-y-4">
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted p-1">
-              <button type="button" onClick={() => setRegister(false)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${!register ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-background/60"}`}>تسجيل الدخول</button>
-              <button type="button" onClick={() => setRegister(true)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${register ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-background/60"}`}>إنشاء حساب جديد</button>
+              <button type="button" onClick={() => switchMode(false)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${!register ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-background/60"}`}>تسجيل الدخول</button>
+              <button type="button" onClick={() => switchMode(true)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${register ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-background/60"}`}>إنشاء حساب جديد</button>
             </div>
             <div className="flex justify-end">
               <IconTutorialButton tutorialId="student.register" label="إنشاء حساب طالب جديد" />
@@ -569,27 +577,26 @@ function StudentPage() {
               البريد الإلكتروني
               <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
             </label>
-            <label className="block space-y-2 text-sm text-foreground">
-              كلمة المرور
-              <input type="password" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
-            </label>
+            <PasswordInput label="كلمة المرور" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+            {!register && (
+              <div className="-mt-1">
+                <Link to="/reset-password" className="text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">نسيت كلمة المرور؟</Link>
+              </div>
+            )}
             {register && (
               <div className="space-y-1">
-                <label className="block space-y-2 text-sm text-foreground">
-                  تأكيد كلمة المرور
-                  <input
-                    ref={confirmRef}
-                    type="password"
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                    onBlur={() => confirmPassword && setConfirmTouched(true)}
-                    required
-                    aria-invalid={Boolean(confirmTouched && confirmProblem) || (Boolean(confirmPassword) && confirmPassword !== password)}
-                    aria-describedby="confirm-password-error"
-                    className="h-11 w-full rounded-lg border border-input bg-background px-3 aria-[invalid=true]:border-destructive"
-                  />
-                </label>
+                <PasswordInput
+                  label="تأكيد كلمة المرور"
+                  inputRef={confirmRef}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  onBlur={() => confirmPassword && setConfirmTouched(true)}
+                  required
+                  aria-invalid={Boolean(confirmTouched && confirmProblem) || (Boolean(confirmPassword) && confirmPassword !== password)}
+                  aria-describedby="confirm-password-error"
+                  className="h-11 w-full rounded-lg border border-input bg-background px-3 aria-[invalid=true]:border-destructive"
+                />
                 <p id="confirm-password-error" role="alert" className="min-h-5 text-sm font-semibold text-destructive">
                   {(confirmTouched && confirmProblem) || (confirmPassword && confirmPassword !== password) ? confirmProblem : ""}
                 </p>
