@@ -5,6 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { PasswordInput } from "@/components/site/PasswordInput";
 import { useSingleAction, withTimeout } from "@/hooks/use-single-action";
 import { passwordResetErrorMessage } from "@/lib/student-auth";
+import { sendPasswordRecovery } from "@/lib/email-auth-client";
+import { RecaptchaCheckbox } from "@/components/site/RecaptchaCheckbox";
 
 export const Route = createFileRoute("/reset-password")({
   // Account pages are not listed in the sitemap.
@@ -35,6 +37,9 @@ function ResetPasswordPage() {
   const [cooldown, setCooldown] = useState(0);
   const { busy, begin, setBusy } = useSingleAction();
   const confirmRef = useRef<HTMLInputElement>(null);
+  // Google reCAPTCHA «أنا لست روبوتًا» before the code is sent (each token is used once).
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const mismatch = confirm.length > 0 && confirm !== password;
 
   // Opening the recovery link from the email signs the student in for recovery: go to the new password.
@@ -59,16 +64,17 @@ function ResetPasswordPage() {
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
-  async function sendCode(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
+  async function sendCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     const address = email.trim();
     if (!address) return setMessage({ tone: "error", text: "اكتب البريد الإلكتروني المسجل في حسابك." });
     if (address.toLowerCase() === ADMIN_EMAIL) return setMessage({ tone: "error", text: "هذا البريد مخصص لإدارة الموقع ولا تُستعاد كلمة مروره من هنا." });
+    if (!captchaToken) return setMessage({ tone: "error", text: "اضغط «أنا لست روبوتًا» أولًا، ثم «إرسال رمز التحقق»." });
     if (!begin()) return;
     setMessage(null);
+    const token = captchaToken;
     try {
-      const { error } = await withTimeout(supabase.auth.resetPasswordForEmail(address, { redirectTo: `${window.location.origin}/reset-password` }), 30000);
-      if (error) throw error;
+      await withTimeout(sendPasswordRecovery(address, `${window.location.origin}/reset-password`, token), 30000);
       setStep("code");
       setCooldown(RESEND_SECONDS);
       setMessage({ tone: "info", text: "إذا كان هذا البريد مسجلًا لدينا، فقد أرسلنا إليه رمز التحقق. افتح بريدك (وراجع الرسائل غير المرغوب فيها) واكتب الرمز هنا." });
@@ -77,6 +83,8 @@ function ResetPasswordPage() {
       setMessage({ tone: "error", text: passwordResetErrorMessage(error) });
     } finally {
       setBusy(false);
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
     }
   }
 
@@ -162,6 +170,7 @@ function ResetPasswordPage() {
               البريد الإلكتروني المسجل في الحساب
               <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required className={fieldClass} />
             </label>
+            <RecaptchaCheckbox onToken={setCaptchaToken} resetKey={captchaReset} />
             <button disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
               <Mail className="size-4" aria-hidden="true" /> {busy ? "جارٍ الإرسال..." : "إرسال رمز التحقق"}
             </button>
@@ -179,7 +188,7 @@ function ResetPasswordPage() {
               <ShieldCheck className="size-4" aria-hidden="true" /> {busy ? "جارٍ التحقق..." : "تأكيد الرمز"}
             </button>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <button type="button" disabled={busy || cooldown > 0} onClick={() => void sendCode()} className="font-semibold text-primary hover:underline disabled:text-muted-foreground disabled:no-underline">
+              <button type="button" disabled={busy || cooldown > 0} onClick={() => { setStep("email"); setCode(""); setMessage({ tone: "info", text: "اضغط «أنا لست روبوتًا» ثم «إرسال رمز التحقق» لإرسال رمز جديد." }); }} className="font-semibold text-primary hover:underline disabled:text-muted-foreground disabled:no-underline">
                 {cooldown > 0 ? `إعادة إرسال الرمز بعد ${cooldown} ثانية` : "إعادة إرسال الرمز"}
               </button>
               <button type="button" onClick={() => { setStep("email"); setCode(""); setMessage(null); }} className="font-semibold text-muted-foreground hover:underline">تغيير البريد الإلكتروني</button>

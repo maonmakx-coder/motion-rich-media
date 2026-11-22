@@ -5,6 +5,8 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { PasswordInput } from "@/components/site/PasswordInput";
+import { signInWithEmail, signUpWithEmail } from "@/lib/email-auth-client";
+import { RecaptchaCheckbox } from "@/components/site/RecaptchaCheckbox";
 import { departments, years } from "@/lib/site-data";
 import {
   authRedirectErrorMessage,
@@ -78,18 +80,6 @@ function GoogleMark() {
   );
 }
 
-/** Official Microsoft four-square logo. */
-function MicrosoftMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0">
-      <path fill="#F25022" d="M1 1h10.4v10.4H1z" />
-      <path fill="#7FBA00" d="M12.6 1H23v10.4H12.6z" />
-      <path fill="#00A4EF" d="M1 12.6h10.4V23H1z" />
-      <path fill="#FFB900" d="M12.6 12.6H23V23H12.6z" />
-    </svg>
-  );
-}
-
 const PROVIDER_LABEL: Record<OAuthProvider, string> = { google: "Google", azure: "Microsoft" };
 
 function StudentPage() {
@@ -102,6 +92,9 @@ function StudentPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [confirmTouched, setConfirmTouched] = useState(false);
   const confirmRef = useRef<HTMLInputElement>(null);
+  // Google reCAPTCHA «أنا لست روبوتًا» (each token is used once, then the box is cleared).
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const confirmProblem = !confirmPassword ? "أعد كتابة كلمة المرور في خانة «تأكيد كلمة المرور»." : confirmPassword !== password ? "كلمة المرور غير متطابقة" : "";
   const [fullName, setFullName] = useState("");
   const [department, setDepartment] = useState("");
@@ -320,8 +313,13 @@ function StudentPage() {
       confirmRef.current?.focus();
       return;
     }
+    if (!captchaToken) {
+      setMessage("اضغط «أنا لست روبوتًا» أولًا، ثم حاول مرة أخرى.");
+      return;
+    }
     if (!begin()) return;
     setMessage("");
+    const token = captchaToken;
     try {
       const normalizedEmail = email.trim();
       if (register) {
@@ -329,27 +327,24 @@ function StudentPage() {
           setMessage("هذا البريد مخصص لإدارة الموقع ولا يمكن استخدامه لحساب طالب.");
           return;
         }
-        const { data, error } = await withTimeout(supabase.auth.signUp({
+        // Works with Supabase's CAPTCHA protection on or off (see email-auth-client.ts).
+        const created = await withTimeout(signUpWithEmail({
           email: normalizedEmail,
           password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/student`,
-            data: {
-              full_name: fullName.trim(),
-              ...(department ? { department } : {}),
-              ...(studyYear ? { study_year: studyYear } : {}),
-            },
-          },
+          fullName: fullName.trim(),
+          ...(department ? { department } : {}),
+          ...(studyYear ? { studyYear } : {}),
+          redirectTo: `${window.location.origin}/student`,
+          captchaToken: token,
         }), 30000);
-        if (error) throw error;
         // With email confirmation on, Supabase hides existing accounts by
         // returning a user without identities instead of an error.
-        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        if (created.existing) {
           setRegister(false);
           setMessage("هذا البريد مسجل بالفعل. اختر تسجيل الدخول بدل إنشاء حساب جديد.");
           return;
         }
-        if (!data.session) {
+        if (!created.signedIn) {
           setRegister(false);
           setPassword("");
           setConfirmPassword("");
@@ -359,8 +354,7 @@ function StudentPage() {
         }
         // The new session is picked up by onAuthStateChange → syncSession.
       } else {
-        const { error } = await withTimeout(supabase.auth.signInWithPassword({ email: normalizedEmail, password }), 30000);
-        if (error) throw error;
+        await withTimeout(signInWithEmail(normalizedEmail, password, token), 30000);
       }
       setPassword("");
       setConfirmPassword("");
@@ -371,6 +365,9 @@ function StudentPage() {
       setMessage(emailAuthErrorMessage(error, register));
     } finally {
       setBusy(false);
+      // A reCAPTCHA token works once: clear the box for the next try.
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
     }
   }
 
@@ -514,12 +511,12 @@ function StudentPage() {
         <div className="mx-auto mt-8 w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
           <div className="space-y-2 text-center">
             <h2 className="text-xl font-bold text-foreground">تسجيل الدخول إلى حساب الطالب</h2>
-            <p className="text-sm leading-6 text-muted-foreground">استخدم حساب Google أو Microsoft أو البريد الإلكتروني المسجل في ملفك لدى الكلية.</p>
+            <p className="text-sm leading-6 text-muted-foreground">استخدم حساب Google أو البريد الإلكتروني المسجل في ملفك لدى الكلية.</p>
           </div>
           {message && <p role="status" className="rounded-xl border border-border bg-muted p-4 text-sm text-foreground">{message}</p>}
 
           <div className="grid gap-3">
-            {(["google", "azure"] as const).map((provider) => {
+            {(["google"] as const).map((provider) => {
               const unavailable = providers !== null && !providers[provider];
               return (
                 <button
@@ -529,7 +526,7 @@ function StudentPage() {
                   onClick={() => void signInWithProvider(provider)}
                   className="flex min-h-12 w-full flex-wrap items-center justify-center gap-x-3 gap-y-0.5 rounded-xl border border-border bg-background px-4 py-3 font-semibold text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {provider === "google" ? <GoogleMark /> : <MicrosoftMark />}
+                  <GoogleMark />
                   <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
                   {unavailable && <span className="w-full text-center text-xs font-normal text-muted-foreground">غير متاح حاليًا</span>}
                 </button>
@@ -602,6 +599,7 @@ function StudentPage() {
                 </p>
               </div>
             )}
+            <RecaptchaCheckbox onToken={setCaptchaToken} resetKey={captchaReset} />
             <div className="flex items-center gap-2">
               <button disabled={busy} className="w-full flex-1 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
                 {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}

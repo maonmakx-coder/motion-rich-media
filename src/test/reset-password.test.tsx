@@ -15,6 +15,21 @@ const auth = vi.hoisted(() => ({
   listener: null as null | ((event: string) => void),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth } }));
+const serverAuth = vi.hoisted(() => ({ emailPasswordSignIn: vi.fn(), emailSignUp: vi.fn(), emailPasswordRecovery: vi.fn(), getRecaptchaSiteKey: vi.fn() }));
+vi.mock("@/lib/student-email-auth.functions", () => serverAuth);
+const recaptcha = vi.hoisted(() => ({ checked: true, token: "captcha-ok" }));
+vi.mock("@/components/site/RecaptchaCheckbox", async () => {
+  const { useEffect } = await import("react");
+  return {
+    NO_RECAPTCHA: "no-recaptcha",
+    RecaptchaCheckbox: ({ onToken, resetKey }: { onToken: (token: string | null) => void; resetKey: number }) => {
+      useEffect(() => {
+        if (recaptcha.checked) onToken(recaptcha.token);
+      }, [onToken, resetKey]);
+      return <div data-testid="recaptcha" />;
+    },
+  };
+});
 
 import { Route } from "@/routes/reset-password";
 import { passwordResetErrorMessage } from "@/lib/student-auth";
@@ -36,6 +51,13 @@ beforeEach(() => {
   auth.verifyOtp.mockResolvedValue({ data: { session: { access_token: "t" } }, error: null });
   auth.updateUser.mockResolvedValue({ data: {}, error: null });
   auth.signOut.mockResolvedValue({ error: null });
+  recaptcha.checked = true;
+  recaptcha.token = "captcha-ok";
+  // The site's server passes the request on to Supabase Auth (here: the auth mock above).
+  serverAuth.emailPasswordRecovery.mockImplementation(async ({ data }: { data: { email: string; redirectTo: string } }) => {
+    const { error } = await auth.resetPasswordForEmail(data.email, { redirectTo: data.redirectTo });
+    return error ? { ok: false, code: error.code ?? "", message: error.message } : { ok: true };
+  });
   auth.onAuthStateChange.mockImplementation((cb: (event: string) => void) => {
     auth.listener = cb;
     return { data: { subscription: { unsubscribe: vi.fn() } } };
@@ -95,6 +117,33 @@ describe("«نسيت كلمة المرور؟»", () => {
     expect(screen.getByLabelText("كلمة المرور الجديدة")).toBeInTheDocument();
   });
 
+  it("sends the code with the «أنا لست روبوتًا» token, and nothing without it", async () => {
+    recaptcha.checked = false;
+    const first = render(<Page />);
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني المسجل في الحساب"), { target: { value: "student@example.com" } });
+    await submit("إرسال رمز التحقق");
+    expect(serverAuth.emailPasswordRecovery).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("اضغط «أنا لست روبوتًا» أولًا");
+    first.unmount();
+
+    recaptcha.checked = true;
+    render(<Page />);
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني المسجل في الحساب"), { target: { value: "student@example.com" } });
+    await submit("إرسال رمز التحقق");
+    expect(serverAuth.emailPasswordRecovery).toHaveBeenCalledWith({ data: { email: "student@example.com", redirectTo: `${window.location.origin}/reset-password`, captchaToken: "captcha-ok" } });
+    expect(screen.getByLabelText("رمز التحقق")).toBeInTheDocument();
+  });
+
+  it("without reCAPTCHA keys, asks Supabase Auth directly for the code", async () => {
+    recaptcha.token = "no-recaptcha";
+    render(<Page />);
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني المسجل في الحساب"), { target: { value: "student@example.com" } });
+    await submit("إرسال رمز التحقق");
+    expect(serverAuth.emailPasswordRecovery).not.toHaveBeenCalled();
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith("student@example.com", { redirectTo: `${window.location.origin}/reset-password` });
+    expect(screen.getByLabelText("رمز التحقق")).toBeInTheDocument();
+  });
+
   it("does not reset the administrator's account from here", async () => {
     render(<Page />);
     fireEvent.change(screen.getByLabelText("البريد الإلكتروني المسجل في الحساب"), { target: { value: "admin@edusp-portal.app" } });
@@ -103,9 +152,20 @@ describe("«نسيت كلمة المرور؟»", () => {
   });
 
   it("explains the errors of the accounts system clearly", () => {
-    expect(passwordResetErrorMessage(Object.assign(new Error("captcha protection"), { code: "captcha_failed" }))).toContain("CAPTCHA");
+    expect(passwordResetErrorMessage(Object.assign(new Error("captcha protection"), { code: "captcha_failed" }))).toContain("أنا لست روبوتًا");
     expect(passwordResetErrorMessage(Object.assign(new Error("rate"), { code: "over_email_send_rate_limit" }))).toContain("انتظر قليلًا");
     expect(passwordResetErrorMessage(Object.assign(new Error("same"), { code: "same_password" }))).toContain("مختلفة عن كلمة المرور القديمة");
     expect(passwordResetErrorMessage(Object.assign(new Error("Email address is invalid"), { code: "email_address_invalid" }))).toBe("صيغة البريد الإلكتروني غير صحيحة.");
+  });
+});
+
+describe("weak password message", () => {
+  it("names exactly what Supabase asks for", async () => {
+    const { weakPasswordMessage } = await import("@/lib/student-auth");
+    const text = weakPasswordMessage("Password should contain at least one character of each: abcdefghijklmnopqrstuvwxyz, ABCDEFGHIJKLMNOPQRSTUVWXYZ, 0123456789, !@#$%^&*()_+-=[]{};':\"|<>?,./`~.");
+    expect(text).toContain("حرف إنجليزي كبير (A-Z)");
+    expect(text).toContain("رمز مثل");
+    expect(weakPasswordMessage("Password should be at least 10 characters.")).toContain("10 أحرف على الأقل");
+    expect(weakPasswordMessage("Password is known to be weak and easy to guess, please choose a different one.")).toContain("سهلة التخمين");
   });
 });
