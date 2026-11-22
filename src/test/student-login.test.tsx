@@ -68,11 +68,16 @@ function session() {
   };
 }
 
-function fillAndSubmitRegistration(emailValue: string) {
+function fillRegistration(emailValue: string, confirm = "password123") {
   fireEvent.click(screen.getAllByRole("button", { name: "إنشاء حساب جديد" })[0]!);
   fireEvent.change(screen.getByLabelText("الاسم بالكامل"), { target: { value: "طالب جديد" } });
   fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: emailValue } });
   fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "password123" } });
+  fireEvent.change(screen.getByLabelText("تأكيد كلمة المرور"), { target: { value: confirm } });
+}
+
+function fillAndSubmitRegistration(emailValue: string, confirm = "password123") {
+  fillRegistration(emailValue, confirm);
   fireEvent.click(screen.getAllByRole("button", { name: "إنشاء حساب جديد" }).at(-1)!);
 }
 
@@ -239,6 +244,46 @@ describe("student login page", () => {
         }),
       }),
     );
+  });
+
+  it("asks to confirm the password: right under «كلمة المرور», before the create button", async () => {
+    await renderPage();
+    expect(screen.queryByLabelText("تأكيد كلمة المرور")).not.toBeInTheDocument(); // sign-in form: no confirmation
+    fireEvent.click(screen.getAllByRole("button", { name: "إنشاء حساب جديد" })[0]!);
+    const password = screen.getByLabelText("كلمة المرور");
+    const confirm = screen.getByLabelText("تأكيد كلمة المرور");
+    expect(confirm).toHaveAttribute("type", "password");
+    expect(confirm).toBeRequired();
+    expect(confirm.className).toBe(password.className.replace(/$/, " aria-[invalid=true]:border-destructive"));
+    const order = [password, confirm, screen.getAllByRole("button", { name: "إنشاء حساب جديد" }).at(-1)!];
+    expect(order[0]!.compareDocumentPosition(order[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[1]!.compareDocumentPosition(order[2]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("does not create the account when the two passwords differ, and says so", async () => {
+    await renderPage();
+    fillAndSubmitRegistration("new@example.com", "password124");
+    expect(auth.signUp).not.toHaveBeenCalled();
+    expect(screen.getAllByText("كلمة المرور غير متطابقة").length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("تأكيد كلمة المرور")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("تأكيد كلمة المرور")).toHaveFocus();
+  });
+
+  it("does not create the account when «تأكيد كلمة المرور» is empty", async () => {
+    await renderPage();
+    fillRegistration("new@example.com", "");
+    fireEvent.submit(screen.getByLabelText("تأكيد كلمة المرور").closest("form")!); // even if the browser check is skipped
+    expect(auth.signUp).not.toHaveBeenCalled();
+    expect(screen.getAllByText(/أعد كتابة كلمة المرور/).length).toBeGreaterThan(0);
+  });
+
+  it("shows the mismatch while typing, and clears it once they match", async () => {
+    await renderPage();
+    fillRegistration("new@example.com", "pass");
+    expect(screen.getByText("كلمة المرور غير متطابقة")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("تأكيد كلمة المرور"), { target: { value: "password123" } });
+    expect(screen.queryByText("كلمة المرور غير متطابقة")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("تأكيد كلمة المرور")).toHaveAttribute("aria-invalid", "false");
   });
 
   it("tells the student when the email is already registered", async () => {

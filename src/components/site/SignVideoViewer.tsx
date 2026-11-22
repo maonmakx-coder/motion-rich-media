@@ -12,6 +12,8 @@ type Props = {
   emptyMessage?: string;
   /** Small label above the title; "لغة الإشارة" unless the video is something else (a lecture video). */
   eyebrow?: string;
+  /** A short, simple description of what the window explains (shown under the title). */
+  description?: string;
   onClose: () => void;
 };
 
@@ -21,7 +23,7 @@ type FullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void }
  * Sign-language video window: large, centred, responsive on phones and computers, keeping the
  * video's own proportions. Closing it returns the visitor to the same place on the same page.
  */
-export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "لم يُضف فيديو شرح بلغة الإشارة لهذا الجزء بعد.", eyebrow = "لغة الإشارة", onClose }: Props) {
+export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "لم يُضف فيديو شرح بلغة الإشارة لهذا الجزء بعد.", eyebrow = "لغة الإشارة", description, onClose }: Props) {
   const playable = videos.filter((video) => video.videoPath);
   // Nothing plays until chosen when there is no video for exactly this content.
   const [currentKey, setCurrentKey] = useState(initialKey);
@@ -119,9 +121,10 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-gold">{eyebrow === "لغة الإشارة" ? <Hand className="size-4" aria-hidden="true" /> : <Play className="size-4 fill-current" aria-hidden="true" />} {eyebrow}</p>
+            {eyebrow && <p className="flex items-center gap-1.5 text-xs font-bold text-gold">{eyebrow === "لغة الإشارة" ? <Hand className="size-4" aria-hidden="true" /> : <Play className="size-4 fill-current" aria-hidden="true" />} {eyebrow}</p>}
             <h2 id="sign-video-heading" className="mt-0.5 text-base font-bold text-foreground sm:text-lg">{heading}</h2>
-            {current && current.title !== heading && <p className="text-sm text-muted-foreground">{current.title}</p>}
+            {description && <p className="mt-1 text-sm leading-7 text-muted-foreground">{description}</p>}
+            {current && current.title !== heading && !description && <p className="text-sm text-muted-foreground">{current.title}</p>}
           </div>
           <button
             ref={closeRef}
@@ -195,7 +198,7 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
 
         {(playable.length > 1 || (!current && playable.length > 0)) && (
           <div>
-            <h3 className="mb-2 text-sm font-bold text-muted-foreground">{current ? "فيديوهات أخرى في هذه الصفحة" : "فيديوهات لغة الإشارة في هذه الصفحة"}</h3>
+            <h3 className="mb-2 text-sm font-bold text-muted-foreground">{current ? "فيديوهات أخرى في هذه الصفحة" : "فيديوهات الشرح في هذه الصفحة"}</h3>
             <ul className="flex flex-wrap gap-2">
               {playable.map((video) => (
                 <li key={video.key}>
