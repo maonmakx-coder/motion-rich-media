@@ -56,9 +56,7 @@ export function emailAuthErrorMessage(error: unknown, register: boolean) {
   if (code === "email_not_confirmed" || text.includes("email not confirmed")) {
     return "يجب تأكيد البريد الإلكتروني من الرسالة التي وصلتك قبل تسجيل الدخول.";
   }
-  if (code === "weak_password" || text.includes("password should")) {
-    return "كلمة المرور ضعيفة. استخدم 8 أحرف على الأقل تجمع بين حروف وأرقام.";
-  }
+  if (code === "weak_password" || text.includes("password should")) return weakPasswordMessage(error instanceof Error ? error.message : "");
   if (code === "signup_disabled" || text.includes("signups not allowed") || text.includes("signup is disabled")) {
     return "إنشاء الحسابات الجديدة متوقف حاليًا. تواصل مع شؤون الطلاب.";
   }
@@ -200,7 +198,7 @@ export function passwordResetErrorMessage(error: unknown) {
     return "رمز التحقق غير صحيح أو انتهت صلاحيته. اطلب رمزًا جديدًا ثم حاول مرة أخرى.";
   }
   if (code === "same_password" || text.includes("different from the old")) return "اختر كلمة مرور جديدة مختلفة عن كلمة المرور القديمة.";
-  if (code === "weak_password" || text.includes("password should")) return "كلمة المرور ضعيفة. استخدم 8 أحرف على الأقل تجمع بين حروف وأرقام.";
+  if (code === "weak_password" || text.includes("password should")) return weakPasswordMessage(error instanceof Error ? error.message : "");
   if (code === "session_not_found" || text.includes("session") || text.includes("no session")) {
     return "انتهت جلسة الاستعادة. اطلب رمز تحقق جديدًا ثم حاول مرة أخرى.";
   }
@@ -208,4 +206,24 @@ export function passwordResetErrorMessage(error: unknown) {
     return "تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت ثم حاول مرة أخرى.";
   }
   return "تعذر إكمال الطلب. حاول مرة أخرى بعد قليل.";
+}
+
+/**
+ * Says exactly what Supabase Auth's password rules ask for (they are set in the Supabase dashboard:
+ * minimum length, required kinds of characters, and refusing passwords known from leaks).
+ */
+export function weakPasswordMessage(message: string) {
+  const needs: string[] = [];
+  const length = /at least (\d+) characters/i.exec(message)?.[1];
+  if (length) needs.push(`${length} أحرف على الأقل`);
+  const kinds = /one character of each:\s*(.*)$/is.exec(message)?.[1] ?? "";
+  if (kinds.includes("abcdefghijklmnopqrstuvwxyz")) needs.push("حرف إنجليزي صغير (a-z)");
+  if (kinds.includes("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) needs.push("حرف إنجليزي كبير (A-Z)");
+  if (kinds.includes("0123456789")) needs.push("رقم (0-9)");
+  if (/[!@#$%^&*]/.test(kinds)) needs.push("رمز مثل ! @ # $");
+  if (/known|pwned|leaked|easy to guess/i.test(message)) {
+    return "كلمة المرور هذه معروفة وسهلة التخمين (ظهرت في تسريبات سابقة). اختر كلمة مرور أخرى غير مستخدمة في مواقع أخرى.";
+  }
+  if (needs.length === 0) return "كلمة المرور ضعيفة. استخدم 8 أحرف على الأقل تجمع بين حروف إنجليزية كبيرة وصغيرة وأرقام ورموز.";
+  return `كلمة المرور ضعيفة. يجب أن تحتوي على: ${needs.join("، ")}. مثال: Abcd1234!`;
 }

@@ -158,3 +158,14 @@ describe("«نسيت كلمة المرور؟»", () => {
     expect(passwordResetErrorMessage(Object.assign(new Error("Email address is invalid"), { code: "email_address_invalid" }))).toBe("صيغة البريد الإلكتروني غير صحيحة.");
   });
 });
+
+describe("weak password message", () => {
+  it("names exactly what Supabase asks for", async () => {
+    const { weakPasswordMessage } = await import("@/lib/student-auth");
+    const text = weakPasswordMessage("Password should contain at least one character of each: abcdefghijklmnopqrstuvwxyz, ABCDEFGHIJKLMNOPQRSTUVWXYZ, 0123456789, !@#$%^&*()_+-=[]{};':\"|<>?,./`~.");
+    expect(text).toContain("حرف إنجليزي كبير (A-Z)");
+    expect(text).toContain("رمز مثل");
+    expect(weakPasswordMessage("Password should be at least 10 characters.")).toContain("10 أحرف على الأقل");
+    expect(weakPasswordMessage("Password is known to be weak and easy to guess, please choose a different one.")).toContain("سهلة التخمين");
+  });
+});
