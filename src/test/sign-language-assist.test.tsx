@@ -92,7 +92,9 @@ describe("the main «لغة الإشارة» button on the side of the screen", 
     fireEvent.click(screen.getByRole("button", { name: "لغة الإشارة" }));
     const window = viewer();
     expect(window).toHaveAttribute("aria-modal", "true");
-    expect(within(window).getByRole("heading", { name: "شرح الجداول ومواعيد المحاضرات" })).toBeInTheDocument();
+    expect(within(window).getByRole("heading", { name: "شرح الجداول" })).toBeInTheDocument();
+    expect(window).toHaveTextContent("يعرض الجدول الدراسي محاضرات النظري والعملي"); // a short description of the page
+    expect(within(window).queryByText("لغة الإشارة")).not.toBeInTheDocument(); // the phrase is not repeated inside
     expect(src(window)).toBe(played("sign:/schedules"));
     expect(window.querySelector("video")).toHaveAttribute("autoplay");
     expect(window.querySelector("video")?.className).toContain("object-contain"); // never cropped or stretched
@@ -117,7 +119,7 @@ describe("the main «لغة الإشارة» button on the side of the screen", 
     fireEvent.click(screen.getByRole("button", { name: "لغة الإشارة" }));
     const window = viewer();
     expect(window.querySelector("video")).toBeNull();
-    expect(within(window).getByRole("status")).toHaveTextContent("لم يُضف فيديو شرح بلغة الإشارة لهذه الصفحة بعد.");
+    expect(within(window).getByRole("status")).toHaveTextContent("لم يُضف فيديو شرح لهذا القسم بعد.");
     fireEvent.click(within(window).getByRole("button", { name: "شرح تسجيل الدخول" }));
     expect(src(viewer())).toBe(played("sign:*#تسجيل الدخول"));
   });
@@ -127,8 +129,31 @@ describe("the main «لغة الإشارة» button on the side of the screen", 
     site.videos = {};
     await renderAssist();
     fireEvent.click(screen.getByRole("button", { name: "لغة الإشارة" }));
-    expect(within(viewer()).getByRole("status")).toHaveTextContent("لم يُضف فيديو شرح بلغة الإشارة لهذه الصفحة بعد.");
+    expect(within(viewer()).getByRole("status")).toHaveTextContent("لم يُضف فيديو شرح لهذا القسم بعد.");
   });
+});
+
+describe("the window's title follows the current page", () => {
+  const pages: Array<[string, string]> = [
+    ["/", "شرح الرئيسية"],
+    ["/departments", "شرح الأقسام"],
+    ["/schedules", "شرح الجداول"],
+    ["/library", "شرح المكتبة"],
+    ["/news", "شرح الأخبار"],
+    ["/deaf-support", "شرح الصم وضعاف السمع"],
+    ["/guide", "شرح دليل الطالب"],
+    ["/student", "شرح حساب الطالب"],
+  ];
+  for (const [path, heading] of pages) {
+    it(`${path} → «${heading}», with a description`, async () => {
+      router.pathname = path;
+      await renderAssist();
+      fireEvent.click(screen.getByRole("button", { name: "لغة الإشارة" }));
+      const window = viewer();
+      expect(within(window).getByRole("heading", { level: 2 })).toHaveTextContent(heading);
+      expect(window.querySelector("h2 + p")?.textContent?.length).toBeGreaterThan(20);
+    });
+  }
 });
 
 describe("the video window", () => {

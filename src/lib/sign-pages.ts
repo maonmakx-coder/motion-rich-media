@@ -43,6 +43,30 @@ export function normalizePath(path: string) {
   return clean === "" ? "/" : clean;
 }
 
+/**
+ * The «لغة الإشارة» window of each page: its title (changes with the page) and a short, simple
+ * description of what the page contains. The page's own explanation video is shown under it.
+ */
+export function pageWindow(path: string): { heading: string; description: string } {
+  const current = normalizePath(path);
+  const department = departments.find((item) => current === `/departments/${item.slug}`);
+  if (department) return { heading: `شرح قسم ${department.name}`, description: `تعريف بقسم ${department.name}: الدراسة فيه ومجالاته وما يقدمه للطلاب.` };
+  const windows: Record<string, { heading: string; description: string }> = {
+    "/": { heading: "شرح الرئيسية", description: "تعرض الصفحة الرئيسية التعريف بالكلية وآخر الأخبار والمواعيد المهمة، مع الوصول السريع إلى الأقسام والخدمات الطلابية." },
+    "/departments": { heading: "شرح الأقسام", description: "تعرض الأقسام العلمية في الكلية، ويمكنك فتح أي قسم لمعرفة الدراسة فيه ومجالاته." },
+    "/schedules": { heading: "شرح الجداول", description: "يعرض الجدول الدراسي محاضرات النظري والعملي حسب القسم والفرقة واليوم، مع الموعد واسم المادة والدكتور والقاعة والمكان." },
+    "/library": { heading: "شرح المكتبة", description: "تضم المكتبة التعليمية المحاضرات والملخصات والمراجع بصيغة PDF وWord، مع البحث والتصفية حسب القسم والفرقة، والعرض والتنزيل." },
+    "/news": { heading: "شرح الأخبار", description: "تعرض آخر أخبار وإعلانات الكلية؛ اضغط أي خبر لقراءة تفاصيله، أو شاهد الفيديو إن وُجد." },
+    "/deaf-support": { heading: "شرح الصم وضعاف السمع", description: "مساحة خاصة للطلاب الصم وضعاف السمع وطلاب الدمج: معلومات القبول والدمج، وقاموس المصطلحات الجامعية، والتواصل الكتابي مع الإدارة." },
+    "/guide": { heading: "شرح دليل الطالب", description: "يشرح دليل الطالب الجديد خطوات التقديم والأوراق المطلوبة والتنسيق، وما تحتاج معرفته في بداية الدراسة." },
+    "/student": { heading: "شرح حساب الطالب", description: "من حساب الطالب تسجّل الدخول أو تنشئ حسابًا جديدًا، وتحفظ بياناتك لتخصيص الجدول، وترسل الشكاوى والمقترحات وتتابع الردود." },
+    "/gallery": { heading: "شرح معرض الصور", description: "يعرض صور الكلية وأنشطتها وفعالياتها؛ اضغط أي صورة لتكبيرها." },
+    "/sign-language": { heading: "شرح الدروس المرئية", description: "تضم الدروس والمواد التعليمية المصوّرة التي ينشرها المسؤول، ويمكن مشاهدة كل درس بالضغط عليه." },
+    "/admin": { heading: "شرح لوحة المسؤول", description: "من هنا يدير المسؤول محتوى الموقع: الطلاب والحسابات والجداول والمكتبة والأخبار والفيديوهات." },
+  };
+  return windows[current] ?? { heading: `شرح ${pageTitle(current)}`, description: "شرح محتوى هذه الصفحة." };
+}
+
 export function pageTitle(path: string) {
   const normalized = normalizePath(path);
   return SIGN_PAGES.find((page) => page.path === normalized)?.title ?? "هذه الصفحة";

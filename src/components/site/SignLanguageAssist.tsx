@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Hand } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
-import { matchTargets, pageTitle, videosForPage, type LinkableKind, type MatchedTarget, type PageVideo } from "@/lib/sign-pages";
+import { matchTargets, pageWindow, videosForPage, type LinkableKind, type MatchedTarget, type PageVideo } from "@/lib/sign-pages";
 import { SIGN_BUTTON_SIZE, SignLanguageButton } from "@/components/site/SignLanguageButton";
 import { SignVideoViewer, type ViewerVideo } from "@/components/site/SignVideoViewer";
 
@@ -20,7 +20,7 @@ function toViewer(video: PageVideo): ViewerVideo {
   return { key: video.key, title: video.title, videoPath: video.row.video_path, thumbnailPath: video.row.thumbnail_path };
 }
 
-type ViewerState = { heading: string; videos: ViewerVideo[]; initialKey: string | null; emptyMessage?: string };
+type ViewerState = { heading: string; videos: ViewerVideo[]; initialKey: string | null; emptyMessage?: string; description?: string; eyebrow?: string };
 
 // ---------------------------------------------------------------------------------------------
 // The small «لغة الإشارة» button beside every element that has a linked video.
@@ -311,14 +311,17 @@ export function SignLanguageAssist() {
   }, [pathname, content]);
 
   const found = useMemo(() => videosForPage(videos, pathname), [videos, pathname]);
-  const title = pageTitle(pathname);
 
+  // The window of the current page: its own title and description, and its explanation video.
   function openPage() {
+    const info = pageWindow(pathname);
     setViewer({
-      heading: `شرح ${title}`,
+      heading: info.heading,
+      description: info.description,
+      eyebrow: "",
       videos: found.all.map(toViewer),
       initialKey: found.primary?.key ?? null,
-      emptyMessage: "لم يُضف فيديو شرح بلغة الإشارة لهذه الصفحة بعد.",
+      emptyMessage: "لم يُضف فيديو شرح لهذا القسم بعد.",
     });
   }
 
@@ -328,8 +331,9 @@ export function SignLanguageAssist() {
 
   return (
     <>
-      {/* A small side tab: same place, blue, rounded; opens the page's sign-language video. */}
-      <div data-sign-language-ui className="fixed left-0 top-[38%] z-[70] -translate-y-1/2 overflow-hidden rounded-r-xl border border-l-0 border-gold/60 shadow-md ring-1 ring-gold/15 sm:top-1/2">
+      {/* The one «لغة الإشارة» button of the site: fixed on every page (small, blue, rounded, gold
+          edge so it stays clear on any background); it opens the current page's explanation window. */}
+      <div data-sign-language-ui className="fixed left-0 top-[38%] z-[70] -translate-y-1/2 overflow-hidden rounded-r-xl border-2 border-l-0 border-gold shadow-lg shadow-black/25 print:hidden sm:top-1/2">
         <button
           type="button"
           dir="rtl"

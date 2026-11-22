@@ -97,6 +97,11 @@ function StudentPage() {
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // «تأكيد كلمة المرور» (new accounts only): must be filled and match the password.
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [confirmTouched, setConfirmTouched] = useState(false);
+  const confirmRef = useRef<HTMLInputElement>(null);
+  const confirmProblem = !confirmPassword ? "أعد كتابة كلمة المرور في خانة «تأكيد كلمة المرور»." : confirmPassword !== password ? "كلمة المرور غير متطابقة" : "";
   const [fullName, setFullName] = useState("");
   const [department, setDepartment] = useState("");
   const [studyYear, setStudyYear] = useState("");
@@ -300,6 +305,13 @@ function StudentPage() {
 
   async function authenticate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // A new account needs the password typed twice, the same both times.
+    if (register && confirmProblem) {
+      setConfirmTouched(true);
+      setMessage(confirmProblem);
+      confirmRef.current?.focus();
+      return;
+    }
     if (!begin()) return;
     setMessage("");
     try {
@@ -332,6 +344,8 @@ function StudentPage() {
         if (!data.session) {
           setRegister(false);
           setPassword("");
+          setConfirmPassword("");
+          setConfirmTouched(false);
           setMessage("تم إنشاء الحساب. راجع بريدك الإلكتروني واضغط رابط التأكيد، وستعود مباشرة إلى صفحة الطالب.");
           return;
         }
@@ -341,6 +355,8 @@ function StudentPage() {
         if (error) throw error;
       }
       setPassword("");
+      setConfirmPassword("");
+      setConfirmTouched(false);
       setMessage(register ? "تم إنشاء الحساب وتسجيل الدخول بنجاح." : "تم تسجيل الدخول بنجاح.");
     } catch (error) {
       console.error("Student email authentication failed", error);
@@ -557,6 +573,28 @@ function StudentPage() {
               كلمة المرور
               <input type="password" autoComplete={register ? "new-password" : "current-password"} minLength={register ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required className="h-11 w-full rounded-lg border border-input bg-background px-3" />
             </label>
+            {register && (
+              <div className="space-y-1">
+                <label className="block space-y-2 text-sm text-foreground">
+                  تأكيد كلمة المرور
+                  <input
+                    ref={confirmRef}
+                    type="password"
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    onBlur={() => confirmPassword && setConfirmTouched(true)}
+                    required
+                    aria-invalid={Boolean(confirmTouched && confirmProblem) || (Boolean(confirmPassword) && confirmPassword !== password)}
+                    aria-describedby="confirm-password-error"
+                    className="h-11 w-full rounded-lg border border-input bg-background px-3 aria-[invalid=true]:border-destructive"
+                  />
+                </label>
+                <p id="confirm-password-error" role="alert" className="min-h-5 text-sm font-semibold text-destructive">
+                  {(confirmTouched && confirmProblem) || (confirmPassword && confirmPassword !== password) ? confirmProblem : ""}
+                </p>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <button disabled={busy} className="w-full flex-1 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
                 {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}
