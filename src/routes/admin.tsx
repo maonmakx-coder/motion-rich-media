@@ -14,7 +14,7 @@ import { LectureVideoField } from "@/components/admin/LectureVideoField";
 import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
 import { AuthAccountsSection } from "@/components/admin/AuthAccountsSection";
 import type { AuthAccount } from "@/lib/auth-accounts";
-import { LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, NEWS_VIDEO_PREFIX, NEWS_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, newsVideoKey, videosById } from "@/lib/content-videos";
+import { LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, LIBRARY_LECTURE_VIDEO_PREFIX, NEWS_VIDEO_PREFIX, NEWS_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, newsVideoKey, videosById } from "@/lib/content-videos";
 import { unlinkVideo, uploadVideoFor, validateNewsVideo, validateSignVideo } from "@/lib/sign-links-client";
 
 type AdminScheduleLecture = {
@@ -256,6 +256,7 @@ function AdminPage() {
   }
 
   const lectureVideos = useMemo(() => videosById(videos, LECTURE_VIDEO_PREFIX), [videos]);
+  const libraryLectureVideos = useMemo(() => videosById(videos, LIBRARY_LECTURE_VIDEO_PREFIX), [videos]);
   const newsVideos = useMemo(() => videosById(videos, NEWS_VIDEO_PREFIX), [videos]);
 
   const refreshComplaints = useCallback(async () => {
@@ -1297,7 +1298,7 @@ function AdminPage() {
               )}
             </div>
           </section>
-          <LibraryManager items={libraryItems} onRefresh={refreshLibrary} />
+          <LibraryManager items={libraryItems} onRefresh={refreshLibrary} videos={libraryLectureVideos} onVideosRefresh={refreshVideos} />
           <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
             <div>
               <p className="text-sm font-semibold text-gold">مركز الأخبار والإعلانات</p>

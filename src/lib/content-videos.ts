@@ -7,15 +7,19 @@ export const LECTURE_VIDEO_PREFIX = "lecture-video:";
 export const LECTURE_VIDEOS_GROUP = "lecture-videos";
 export const LIBRARY_VIDEO_PREFIX = "library-video:";
 export const LIBRARY_VIDEOS_GROUP = "library-videos";
+// «فيديو المحاضرة» of a library subject (MP4, with the subject's department and year).
+export const LIBRARY_LECTURE_VIDEO_PREFIX = "library-lecture-video:";
+export const LIBRARY_LECTURE_VIDEOS_GROUP = "library-lecture-videos";
 export const NEWS_VIDEO_PREFIX = "news-video:";
 export const NEWS_VIDEOS_GROUP = "news-videos";
 
 export const lectureVideoKey = (lectureId: string) => `${LECTURE_VIDEO_PREFIX}${lectureId}`;
 export const libraryVideoKey = (libraryItemId: string) => `${LIBRARY_VIDEO_PREFIX}${libraryItemId}`;
+export const libraryLectureVideoKey = (libraryItemId: string) => `${LIBRARY_LECTURE_VIDEO_PREFIX}${libraryItemId}`;
 export const newsVideoKey = (newsId: string) => `${NEWS_VIDEO_PREFIX}${newsId}`;
 
 /** Keys that belong to one lecture, library subject or news item, not to page content or the sign library. */
-export const isContentVideoKey = (key: string) => key.startsWith(LECTURE_VIDEO_PREFIX) || key.startsWith(LIBRARY_VIDEO_PREFIX) || key.startsWith(NEWS_VIDEO_PREFIX);
+export const isContentVideoKey = (key: string) => key.startsWith(LECTURE_VIDEO_PREFIX) || key.startsWith(LIBRARY_VIDEO_PREFIX) || key.startsWith(LIBRARY_LECTURE_VIDEO_PREFIX) || key.startsWith(NEWS_VIDEO_PREFIX);
 
 /** id → video, for the rows with a stored file whose key starts with `prefix`. */
 export function videosById(videos: Record<string, SignVideoRow>, prefix: string) {
