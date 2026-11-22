@@ -12,6 +12,9 @@ declare global {
   }
 }
 
+/** Given as the token when the site has no reCAPTCHA keys: the forms then call Supabase Auth directly. */
+export const NO_RECAPTCHA = "no-recaptcha";
+
 let siteKeyRequest: Promise<string | null> | null = null;
 let scriptRequest: Promise<Grecaptcha> | null = null;
 
@@ -63,7 +66,11 @@ export function RecaptchaCheckbox({ onToken, resetKey }: Props) {
     let live = true;
     loadSiteKey().then(async (siteKey) => {
       if (!live) return;
-      if (!siteKey) return setState("off");
+      if (!siteKey) {
+        setState("off");
+        tokenCallback.current(NO_RECAPTCHA);
+        return;
+      }
       try {
         const grecaptcha = await loadScript();
         if (!live || !container.current || widget.current !== null) return;
@@ -86,17 +93,20 @@ export function RecaptchaCheckbox({ onToken, resetKey }: Props) {
   }, []);
 
   useEffect(() => {
-    if (resetKey === 0 || widget.current === null) return;
+    if (resetKey === 0) return;
+    if (state === "off") return tokenCallback.current(NO_RECAPTCHA);
+    if (widget.current === null) return;
     window.grecaptcha?.reset(widget.current);
     tokenCallback.current(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form asks for a reset
   }, [resetKey]);
 
+  if (state === "off") return null; // no keys yet: nothing to show
   return (
     <div className="space-y-1" data-recaptcha={state}>
-      <div ref={container} className={state === "off" || state === "error" ? "hidden" : "min-h-[78px] max-w-full overflow-hidden"} />
+      <div ref={container} className={state === "error" ? "hidden" : "min-h-[78px] max-w-full overflow-hidden"} />
       {state === "loading" && <p className="text-xs text-muted-foreground">جارٍ تحميل التحقق «أنا لست روبوتًا»...</p>}
       {state === "error" && <p className="text-xs font-semibold text-destructive">تعذر تحميل التحقق «أنا لست روبوتًا». تحقق من الاتصال ثم حدّث الصفحة.</p>}
-      {state === "off" && <p className="text-xs text-muted-foreground">التحقق «أنا لست روبوتًا» (reCAPTCHA) لم يُفعَّل بعد من إدارة الموقع.</p>}
     </div>
   );
 }

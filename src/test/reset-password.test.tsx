@@ -17,13 +17,14 @@ const auth = vi.hoisted(() => ({
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth } }));
 const serverAuth = vi.hoisted(() => ({ emailPasswordSignIn: vi.fn(), emailSignUp: vi.fn(), emailPasswordRecovery: vi.fn(), getRecaptchaSiteKey: vi.fn() }));
 vi.mock("@/lib/student-email-auth.functions", () => serverAuth);
-const recaptcha = vi.hoisted(() => ({ checked: true }));
+const recaptcha = vi.hoisted(() => ({ checked: true, token: "captcha-ok" }));
 vi.mock("@/components/site/RecaptchaCheckbox", async () => {
   const { useEffect } = await import("react");
   return {
+    NO_RECAPTCHA: "no-recaptcha",
     RecaptchaCheckbox: ({ onToken, resetKey }: { onToken: (token: string | null) => void; resetKey: number }) => {
       useEffect(() => {
-        if (recaptcha.checked) onToken("captcha-ok");
+        if (recaptcha.checked) onToken(recaptcha.token);
       }, [onToken, resetKey]);
       return <div data-testid="recaptcha" />;
     },
@@ -51,6 +52,7 @@ beforeEach(() => {
   auth.updateUser.mockResolvedValue({ data: {}, error: null });
   auth.signOut.mockResolvedValue({ error: null });
   recaptcha.checked = true;
+  recaptcha.token = "captcha-ok";
   // The site's server passes the request on to Supabase Auth (here: the auth mock above).
   serverAuth.emailPasswordRecovery.mockImplementation(async ({ data }: { data: { email: string; redirectTo: string } }) => {
     const { error } = await auth.resetPasswordForEmail(data.email, { redirectTo: data.redirectTo });
@@ -129,6 +131,16 @@ describe("«نسيت كلمة المرور؟»", () => {
     fireEvent.change(screen.getByLabelText("البريد الإلكتروني المسجل في الحساب"), { target: { value: "student@example.com" } });
     await submit("إرسال رمز التحقق");
     expect(serverAuth.emailPasswordRecovery).toHaveBeenCalledWith({ data: { email: "student@example.com", redirectTo: `${window.location.origin}/reset-password`, captchaToken: "captcha-ok" } });
+    expect(screen.getByLabelText("رمز التحقق")).toBeInTheDocument();
+  });
+
+  it("without reCAPTCHA keys, asks Supabase Auth directly for the code", async () => {
+    recaptcha.token = "no-recaptcha";
+    render(<Page />);
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني المسجل في الحساب"), { target: { value: "student@example.com" } });
+    await submit("إرسال رمز التحقق");
+    expect(serverAuth.emailPasswordRecovery).not.toHaveBeenCalled();
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith("student@example.com", { redirectTo: `${window.location.origin}/reset-password` });
     expect(screen.getByLabelText("رمز التحقق")).toBeInTheDocument();
   });
 

@@ -26,13 +26,14 @@ vi.mock("@/lib/student-auth.functions", () => ({ verifyStudentSignIn }));
 const serverAuth = vi.hoisted(() => ({ emailPasswordSignIn: vi.fn(), emailSignUp: vi.fn(), emailPasswordRecovery: vi.fn(), getRecaptchaSiteKey: vi.fn() }));
 vi.mock("@/lib/student-email-auth.functions", () => serverAuth);
 // «أنا لست روبوتًا»: checked automatically unless a test says otherwise.
-const recaptcha = vi.hoisted(() => ({ checked: true }));
+const recaptcha = vi.hoisted(() => ({ checked: true, token: "captcha-ok" }));
 vi.mock("@/components/site/RecaptchaCheckbox", async () => {
   const { useEffect } = await import("react");
   return {
+    NO_RECAPTCHA: "no-recaptcha",
     RecaptchaCheckbox: ({ onToken, resetKey }: { onToken: (token: string | null) => void; resetKey: number }) => {
       useEffect(() => {
-        if (recaptcha.checked) onToken("captcha-ok");
+        if (recaptcha.checked) onToken(recaptcha.token);
       }, [onToken, resetKey]);
       return <div data-testid="recaptcha" />;
     },
@@ -116,6 +117,7 @@ beforeEach(() => {
   auth.signOut.mockResolvedValue({ error: null });
   auth.setSession.mockResolvedValue({ data: {}, error: null });
   recaptcha.checked = true;
+  recaptcha.token = "captcha-ok";
   // The site's server passes the request on to Supabase Auth (here: the auth mocks above).
   serverAuth.emailPasswordSignIn.mockImplementation(async ({ data }: { data: { email: string; password: string } }) => {
     const { error } = await auth.signInWithPassword({ email: data.email, password: data.password });
@@ -376,6 +378,19 @@ describe("student login page", () => {
     });
     expect(serverAuth.emailPasswordSignIn).toHaveBeenCalledWith({ data: { email: "student@example.com", password: "right-password", captchaToken: "captcha-ok" } });
     expect(auth.setSession).toHaveBeenCalledWith({ access_token: "a", refresh_token: "r" });
+    await screen.findByText(SIGNED_IN_TEXT);
+  });
+
+  it("without reCAPTCHA keys, signs in with Supabase Auth directly", async () => {
+    recaptcha.token = "no-recaptcha";
+    await renderPage();
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: "student@example.com" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "right-password" } });
+    await act(async () => {
+      fireEvent.submit(screen.getByLabelText("كلمة المرور").closest("form")!);
+    });
+    expect(serverAuth.emailPasswordSignIn).not.toHaveBeenCalled();
+    expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: "student@example.com", password: "right-password" });
     await screen.findByText(SIGNED_IN_TEXT);
   });
 
