@@ -23,6 +23,21 @@ const profileUpdate = vi.hoisted(() => vi.fn());
 const verifyStudentSignIn = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/student-auth.functions", () => ({ verifyStudentSignIn }));
+const serverAuth = vi.hoisted(() => ({ emailPasswordSignIn: vi.fn(), emailSignUp: vi.fn(), emailPasswordRecovery: vi.fn(), getRecaptchaSiteKey: vi.fn() }));
+vi.mock("@/lib/student-email-auth.functions", () => serverAuth);
+// «أنا لست روبوتًا»: checked automatically unless a test says otherwise.
+const recaptcha = vi.hoisted(() => ({ checked: true }));
+vi.mock("@/components/site/RecaptchaCheckbox", async () => {
+  const { useEffect } = await import("react");
+  return {
+    RecaptchaCheckbox: ({ onToken, resetKey }: { onToken: (token: string | null) => void; resetKey: number }) => {
+      useEffect(() => {
+        if (recaptcha.checked) onToken("captcha-ok");
+      }, [onToken, resetKey]);
+      return <div data-testid="recaptcha" />;
+    },
+  };
+});
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   Link: ({ children, to, className }: { children: React.ReactNode; to: string; className?: string }) => <a href={to} className={className}>{children}</a>,
@@ -100,6 +115,18 @@ beforeEach(() => {
   auth.signUp.mockResolvedValue({ data: { user: { id: "new", identities: [{}] }, session: null }, error: null });
   auth.signOut.mockResolvedValue({ error: null });
   auth.setSession.mockResolvedValue({ data: {}, error: null });
+  recaptcha.checked = true;
+  // The site's server passes the request on to Supabase Auth (here: the auth mocks above).
+  serverAuth.emailPasswordSignIn.mockImplementation(async ({ data }: { data: { email: string; password: string } }) => {
+    const { error } = await auth.signInWithPassword({ email: data.email, password: data.password });
+    return error ? { ok: false, code: error.code ?? "", message: error.message } : { ok: true, session: { access_token: "a", refresh_token: "r" } };
+  });
+  serverAuth.emailSignUp.mockImplementation(async ({ data }: { data: { email: string; password: string; fullName: string; redirectTo: string } }) => {
+    const { data: created, error } = await auth.signUp({ email: data.email, password: data.password, options: { emailRedirectTo: data.redirectTo, data: { full_name: data.fullName } } });
+    if (error) return { ok: false, code: error.code ?? "", message: error.message };
+    const identities = created.user?.identities;
+    return { ok: true, session: created.session ? { access_token: "a", refresh_token: "r" } : null, existing: Array.isArray(identities) && identities.length === 0 };
+  });
   verifyStudentSignIn.mockResolvedValue({ ok: true });
 });
 
@@ -339,15 +366,48 @@ describe("student login page", () => {
     expect(screen.queryByRole("link", { name: "نسيت كلمة المرور؟" })).not.toBeInTheDocument();
   });
 
-  it("explains the CAPTCHA refusal of the accounts system instead of a vague error", async () => {
-    auth.signInWithPassword.mockResolvedValueOnce({ data: {}, error: Object.assign(new Error("captcha protection: request disallowed (no captcha_token found)"), { code: "captcha_failed" }) });
+  it("sends the «أنا لست روبوتًا» token with the sign-in, through the site's server", async () => {
+    await renderPage();
+    expect(screen.getByTestId("recaptcha")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: "student@example.com" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "right-password" } });
+    await act(async () => {
+      fireEvent.submit(screen.getByLabelText("كلمة المرور").closest("form")!);
+    });
+    expect(serverAuth.emailPasswordSignIn).toHaveBeenCalledWith({ data: { email: "student@example.com", password: "right-password", captchaToken: "captcha-ok" } });
+    expect(auth.setSession).toHaveBeenCalledWith({ access_token: "a", refresh_token: "r" });
+    await screen.findByText(SIGNED_IN_TEXT);
+  });
+
+  it("sends nothing until «أنا لست روبوتًا» is checked", async () => {
+    recaptcha.checked = false;
+    await renderPage();
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: "student@example.com" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "right-password" } });
+    await act(async () => {
+      fireEvent.submit(screen.getByLabelText("كلمة المرور").closest("form")!);
+    });
+    expect(serverAuth.emailPasswordSignIn).not.toHaveBeenCalled();
+    expect(screen.getByText("اضغط «أنا لست روبوتًا» أولًا، ثم حاول مرة أخرى.")).toBeInTheDocument();
+  });
+
+  it("says so when Google refuses the «أنا لست روبوتًا» check", async () => {
+    serverAuth.emailPasswordSignIn.mockResolvedValueOnce({ ok: false, code: "captcha_failed", message: "reCAPTCHA check failed" });
     await renderPage();
     fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: "student@example.com" } });
     fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "x" } });
     await act(async () => {
       fireEvent.submit(screen.getByLabelText("كلمة المرور").closest("form")!);
     });
-    expect(await screen.findByText(/إعداد الحماية \(CAPTCHA\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/لم ينجح التحقق «أنا لست روبوتًا»/)).toBeInTheDocument();
+    expect(auth.setSession).not.toHaveBeenCalled();
+  });
+
+  it("creates the account through the site's server with the «أنا لست روبوتًا» token", async () => {
+    await renderPage();
+    fillAndSubmitRegistration("new@example.com");
+    await screen.findByText(/تم إنشاء الحساب. راجع بريدك الإلكتروني/);
+    expect(serverAuth.emailSignUp).toHaveBeenCalledWith({ data: { email: "new@example.com", password: "password123", fullName: "طالب جديد", redirectTo: `${window.location.origin}/student`, captchaToken: "captcha-ok" } });
   });
 
   it("tells the student when the email is already registered", async () => {

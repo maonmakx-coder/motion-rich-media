@@ -5,6 +5,8 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { PasswordInput } from "@/components/site/PasswordInput";
+import { signInWithEmail, signUpWithEmail } from "@/lib/email-auth-client";
+import { RecaptchaCheckbox } from "@/components/site/RecaptchaCheckbox";
 import { departments, years } from "@/lib/site-data";
 import {
   authRedirectErrorMessage,
@@ -102,6 +104,9 @@ function StudentPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [confirmTouched, setConfirmTouched] = useState(false);
   const confirmRef = useRef<HTMLInputElement>(null);
+  // Google reCAPTCHA «أنا لست روبوتًا» (each token is used once, then the box is cleared).
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const confirmProblem = !confirmPassword ? "أعد كتابة كلمة المرور في خانة «تأكيد كلمة المرور»." : confirmPassword !== password ? "كلمة المرور غير متطابقة" : "";
   const [fullName, setFullName] = useState("");
   const [department, setDepartment] = useState("");
@@ -320,8 +325,13 @@ function StudentPage() {
       confirmRef.current?.focus();
       return;
     }
+    if (!captchaToken) {
+      setMessage("اضغط «أنا لست روبوتًا» أولًا، ثم حاول مرة أخرى.");
+      return;
+    }
     if (!begin()) return;
     setMessage("");
+    const token = captchaToken;
     try {
       const normalizedEmail = email.trim();
       if (register) {
@@ -329,27 +339,24 @@ function StudentPage() {
           setMessage("هذا البريد مخصص لإدارة الموقع ولا يمكن استخدامه لحساب طالب.");
           return;
         }
-        const { data, error } = await withTimeout(supabase.auth.signUp({
+        // Works with Supabase's CAPTCHA protection on or off (see email-auth-client.ts).
+        const created = await withTimeout(signUpWithEmail({
           email: normalizedEmail,
           password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/student`,
-            data: {
-              full_name: fullName.trim(),
-              ...(department ? { department } : {}),
-              ...(studyYear ? { study_year: studyYear } : {}),
-            },
-          },
+          fullName: fullName.trim(),
+          ...(department ? { department } : {}),
+          ...(studyYear ? { studyYear } : {}),
+          redirectTo: `${window.location.origin}/student`,
+          captchaToken: token,
         }), 30000);
-        if (error) throw error;
         // With email confirmation on, Supabase hides existing accounts by
         // returning a user without identities instead of an error.
-        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        if (created.existing) {
           setRegister(false);
           setMessage("هذا البريد مسجل بالفعل. اختر تسجيل الدخول بدل إنشاء حساب جديد.");
           return;
         }
-        if (!data.session) {
+        if (!created.signedIn) {
           setRegister(false);
           setPassword("");
           setConfirmPassword("");
@@ -359,8 +366,7 @@ function StudentPage() {
         }
         // The new session is picked up by onAuthStateChange → syncSession.
       } else {
-        const { error } = await withTimeout(supabase.auth.signInWithPassword({ email: normalizedEmail, password }), 30000);
-        if (error) throw error;
+        await withTimeout(signInWithEmail(normalizedEmail, password, token), 30000);
       }
       setPassword("");
       setConfirmPassword("");
@@ -371,6 +377,9 @@ function StudentPage() {
       setMessage(emailAuthErrorMessage(error, register));
     } finally {
       setBusy(false);
+      // A reCAPTCHA token works once: clear the box for the next try.
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
     }
   }
 
@@ -602,6 +611,7 @@ function StudentPage() {
                 </p>
               </div>
             )}
+            <RecaptchaCheckbox onToken={setCaptchaToken} resetKey={captchaReset} />
             <div className="flex items-center gap-2">
               <button disabled={busy} className="w-full flex-1 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
                 {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}

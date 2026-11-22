@@ -68,6 +68,8 @@ export function emailAuthErrorMessage(error: unknown, register: boolean) {
   if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || text.includes("rate limit")) {
     return "محاولات كثيرة خلال وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.";
   }
+  const human = recaptchaMessage(code);
+  if (human) return human;
   if (code === "captcha_failed" || text.includes("captcha")) {
     return CAPTCHA_MESSAGE;
   }
@@ -164,6 +166,22 @@ export function oauthAuthErrorMessage(error: unknown, provider: OAuthProvider) {
 /** Shown when the accounts system refuses the request because its CAPTCHA protection is on. */
 export const CAPTCHA_MESSAGE = "تعذر إكمال الطلب الآن بسبب إعداد الحماية (CAPTCHA) في نظام الحسابات. استخدم Google لتسجيل الدخول، أو تواصل مع إدارة الموقع.";
 
+/** Messages for the Google reCAPTCHA «أنا لست روبوتًا» check made by the site's server. */
+function recaptchaMessage(code: string) {
+  switch (code) {
+    case "captcha_required":
+      return "اضغط «أنا لست روبوتًا» أولًا، ثم حاول مرة أخرى.";
+    case "captcha_failed":
+      return "لم ينجح التحقق «أنا لست روبوتًا». اضغط عليه مرة أخرى ثم أعد المحاولة.";
+    case "captcha_not_configured":
+      return "التحقق «أنا لست روبوتًا» (reCAPTCHA) لم يُفعَّل بعد من إدارة الموقع، لذلك لا يعمل الدخول بالبريد الآن. استخدم Google.";
+    case "captcha_unavailable":
+      return "تعذر الوصول إلى خدمة التحقق «أنا لست روبوتًا». حاول مرة أخرى بعد قليل.";
+    default:
+      return null;
+  }
+}
+
 /** Messages for «نسيت كلمة المرور؟» (sending the code, checking it, saving the new password). */
 export function passwordResetErrorMessage(error: unknown) {
   const text = error instanceof Error ? error.message.toLowerCase() : "";
@@ -171,6 +189,8 @@ export function passwordResetErrorMessage(error: unknown) {
     typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
       ? error.code
       : "";
+  const human = recaptchaMessage(code);
+  if (human) return human;
   if (code === "captcha_failed" || text.includes("captcha")) return CAPTCHA_MESSAGE;
   if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || text.includes("rate limit")) {
     return "أُرسلت طلبات كثيرة خلال وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.";

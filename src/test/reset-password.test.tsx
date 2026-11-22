@@ -15,6 +15,20 @@ const auth = vi.hoisted(() => ({
   listener: null as null | ((event: string) => void),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth } }));
+const serverAuth = vi.hoisted(() => ({ emailPasswordSignIn: vi.fn(), emailSignUp: vi.fn(), emailPasswordRecovery: vi.fn(), getRecaptchaSiteKey: vi.fn() }));
+vi.mock("@/lib/student-email-auth.functions", () => serverAuth);
+const recaptcha = vi.hoisted(() => ({ checked: true }));
+vi.mock("@/components/site/RecaptchaCheckbox", async () => {
+  const { useEffect } = await import("react");
+  return {
+    RecaptchaCheckbox: ({ onToken, resetKey }: { onToken: (token: string | null) => void; resetKey: number }) => {
+      useEffect(() => {
+        if (recaptcha.checked) onToken("captcha-ok");
+      }, [onToken, resetKey]);
+      return <div data-testid="recaptcha" />;
+    },
+  };
+});
 
 import { Route } from "@/routes/reset-password";
 import { passwordResetErrorMessage } from "@/lib/student-auth";
@@ -36,6 +50,12 @@ beforeEach(() => {
   auth.verifyOtp.mockResolvedValue({ data: { session: { access_token: "t" } }, error: null });
   auth.updateUser.mockResolvedValue({ data: {}, error: null });
   auth.signOut.mockResolvedValue({ error: null });
+  recaptcha.checked = true;
+  // The site's server passes the request on to Supabase Auth (here: the auth mock above).
+  serverAuth.emailPasswordRecovery.mockImplementation(async ({ data }: { data: { email: string; redirectTo: string } }) => {
+    const { error } = await auth.resetPasswordForEmail(data.email, { redirectTo: data.redirectTo });
+    return error ? { ok: false, code: error.code ?? "", message: error.message } : { ok: true };
+  });
   auth.onAuthStateChange.mockImplementation((cb: (event: string) => void) => {
     auth.listener = cb;
     return { data: { subscription: { unsubscribe: vi.fn() } } };
@@ -95,6 +115,23 @@ describe("«نسيت كلمة المرور؟»", () => {
     expect(screen.getByLabelText("كلمة المرور الجديدة")).toBeInTheDocument();
   });
 
+  it("sends the code with the «أنا لست روبوتًا» token, and nothing without it", async () => {
+    recaptcha.checked = false;
+    const first = render(<Page />);
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني المسجل في الحساب"), { target: { value: "student@example.com" } });
+    await submit("إرسال رمز التحقق");
+    expect(serverAuth.emailPasswordRecovery).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("اضغط «أنا لست روبوتًا» أولًا");
+    first.unmount();
+
+    recaptcha.checked = true;
+    render(<Page />);
+    fireEvent.change(screen.getByLabelText("البريد الإلكتروني المسجل في الحساب"), { target: { value: "student@example.com" } });
+    await submit("إرسال رمز التحقق");
+    expect(serverAuth.emailPasswordRecovery).toHaveBeenCalledWith({ data: { email: "student@example.com", redirectTo: `${window.location.origin}/reset-password`, captchaToken: "captcha-ok" } });
+    expect(screen.getByLabelText("رمز التحقق")).toBeInTheDocument();
+  });
+
   it("does not reset the administrator's account from here", async () => {
     render(<Page />);
     fireEvent.change(screen.getByLabelText("البريد الإلكتروني المسجل في الحساب"), { target: { value: "admin@edusp-portal.app" } });
@@ -103,7 +140,7 @@ describe("«نسيت كلمة المرور؟»", () => {
   });
 
   it("explains the errors of the accounts system clearly", () => {
-    expect(passwordResetErrorMessage(Object.assign(new Error("captcha protection"), { code: "captcha_failed" }))).toContain("CAPTCHA");
+    expect(passwordResetErrorMessage(Object.assign(new Error("captcha protection"), { code: "captcha_failed" }))).toContain("أنا لست روبوتًا");
     expect(passwordResetErrorMessage(Object.assign(new Error("rate"), { code: "over_email_send_rate_limit" }))).toContain("انتظر قليلًا");
     expect(passwordResetErrorMessage(Object.assign(new Error("same"), { code: "same_password" }))).toContain("مختلفة عن كلمة المرور القديمة");
     expect(passwordResetErrorMessage(Object.assign(new Error("Email address is invalid"), { code: "email_address_invalid" }))).toBe("صيغة البريد الإلكتروني غير صحيحة.");
