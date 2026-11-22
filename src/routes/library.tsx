@@ -12,7 +12,7 @@ import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SignVideoViewer } from "@/components/site/SignVideoViewer";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
-import { LIBRARY_VIDEO_PREFIX, libraryVideoKey, videosById } from "@/lib/content-videos";
+import { LIBRARY_LECTURE_VIDEO_PREFIX, LIBRARY_VIDEO_PREFIX, libraryVideoKey, videosById } from "@/lib/content-videos";
 
 type LibraryRow = {
   id: string;
@@ -70,12 +70,17 @@ function LibraryPage() {
   // Sign-language videos saved for library subjects (separate from the PDF / Word files).
   const [signVideos, setSignVideos] = useState<Record<string, SignVideoRow>>({});
   const [watching, setWatching] = useState<LibraryDisplayItem | null>(null);
+  // «فيديو المحاضرة» (MP4) saved with each subject in «ملفات المكتبة التعليمية».
+  const [lectureVideos, setLectureVideos] = useState<Record<string, SignVideoRow>>({});
+  const [lectureItem, setLectureItem] = useState<LibraryDisplayItem | null>(null);
 
   useEffect(() => {
     let live = true;
     getPublicSiteData()
       .then((data) => {
-        if (live) setSignVideos(videosById(data.videos, LIBRARY_VIDEO_PREFIX));
+        if (!live) return;
+        setSignVideos(videosById(data.videos, LIBRARY_VIDEO_PREFIX));
+        setLectureVideos(videosById(data.videos, LIBRARY_LECTURE_VIDEO_PREFIX));
       })
       .catch((error) => console.error("Library videos could not be loaded", error));
     return () => {
@@ -159,9 +164,14 @@ function LibraryPage() {
                   </div>
                   <h3 className="mt-4 flex-1 font-bold text-primary">{item.title}</h3>
                   <p className="mt-2 text-xs text-muted-foreground">{item.dept} · {item.year} · {item.type}</p>
+                  {lectureVideos[item.id] && (
+                    <button type="button" onClick={() => setLectureItem(item)} aria-label={`مشاهدة فيديو المحاضرة: ${item.title}`} className="mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full bg-gradient-sea px-3 py-2 text-sm font-bold text-primary-foreground shadow-sm transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
+                      <Play className="size-4 fill-current" aria-hidden="true" /> مشاهدة فيديو المحاضرة
+                    </button>
+                  )}
                   {item.file_path ? (
                     <>
-                    <div className="mt-5 flex gap-2">
+                    <div className={`${lectureVideos[item.id] ? "mt-2" : "mt-5"} flex gap-2`}>
                       {isPdf(item) ? (
                         <button type="button" onClick={() => setPreviewItem(item)} aria-label={`عرض ملف ${item.title} داخل الموقع`} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted">
                           <Eye className="size-4" /> عرض
@@ -200,6 +210,31 @@ function LibraryPage() {
           onClose={() => setWatching(null)}
         />
       )}
+      <Dialog open={Boolean(lectureItem)} onOpenChange={(open) => { if (!open) setLectureItem(null); }}>
+        <DialogContent className="w-[96vw] max-w-3xl gap-3 p-4 sm:rounded-2xl">
+          <DialogHeader className="pr-8 text-right">
+            <DialogTitle>فيديو المحاضرة: {lectureItem?.title}</DialogTitle>
+            <DialogDescription>{lectureItem ? `${lectureItem.dept} · ${lectureItem.year}` : ""}</DialogDescription>
+          </DialogHeader>
+          {lectureItem && lectureVideos[lectureItem.id] && (
+            <>
+              <video
+                key={lectureItem.id}
+                src={mediaUrl("sign-videos", (lectureVideos[lectureItem.id]!.video_path ?? ""))}
+                controls
+                autoPlay
+                playsInline
+                preload="metadata"
+                aria-label={`فيديو المحاضرة: ${lectureItem.title}`}
+                className="aspect-video max-h-[70vh] w-full rounded-lg bg-black object-contain"
+              />
+              <a href={mediaUrl("sign-videos", (lectureVideos[lectureItem.id]!.video_path ?? ""), { download: lectureVideos[lectureItem.id]!.file_name || `${lectureItem.title}.mp4` })} className="inline-flex w-fit items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+                <Download className="size-4" /> تحميل الفيديو
+              </a>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog open={Boolean(previewItem)} onOpenChange={(open) => { if (!open) setPreviewItem(null); }}>
         <DialogContent className="flex h-[92vh] max-h-[92vh] w-[96vw] max-w-6xl flex-col gap-3 p-4 sm:rounded-2xl">
           <DialogHeader className="shrink-0 pr-8 text-right">

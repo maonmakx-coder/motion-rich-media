@@ -49,9 +49,11 @@ vi.mock("@/integrations/supabase/client", () => {
 
 const site = vi.hoisted(() => ({ videos: {} as Record<string, SignVideoRow> }));
 vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ videos: site.videos, content: {} }) }));
-const links = vi.hoisted(() => ({ uploadVideoFor: vi.fn() }));
+const links = vi.hoisted(() => ({ uploadVideoFor: vi.fn(), unlinkVideo: vi.fn(), deleteSignVideo: vi.fn() }));
+vi.mock("@/lib/admin.functions", () => ({ deleteSignVideo: links.deleteSignVideo }));
 vi.mock("@/lib/sign-links-client", () => ({
   uploadVideoFor: links.uploadVideoFor,
+  unlinkVideo: links.unlinkVideo,
   validateSignVideo: (file: File) => (file.name.endsWith(".mp4") ? null : "يسمح برفع فيديو MP4 فقط."),
 }));
 
@@ -78,6 +80,8 @@ beforeEach(() => {
   db.removed = [];
   site.videos = {};
   links.uploadVideoFor.mockResolvedValue(undefined);
+  links.unlinkVideo.mockResolvedValue({ ok: true });
+  links.deleteSignVideo.mockResolvedValue({ ok: true });
   vi.spyOn(window, "confirm").mockReturnValue(true);
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
   URL.createObjectURL = vi.fn(() => "blob:preview");
@@ -231,7 +235,9 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
     for (const text of [/فيديوهات لغة الإشارة للمكتبة/, /عنوان الفيديو/, /حفظ الفيديو/, /لم يُحفظ فيديو لغة إشارة/, /الفيديوهات المحفوظة للمكتبة/]) {
       expect(screen.queryByText(text)).not.toBeInTheDocument();
     }
-    expect(document.querySelector('input[type="file"][accept*="video"]')).toBeNull();
+    // The only video field is «فيديو المحاضرة» (MP4), not a sign-language part.
+    expect(document.querySelectorAll('input[type="file"][accept*="video"]')).toHaveLength(1);
+    expect(screen.getByLabelText(/فيديو المحاضرة \(اختياري\)/)).toHaveAttribute("accept", "video/mp4,.mp4");
   });
 
   it("shows a red «حذف» next to «تعديل / رفع ملف» for every file, PDF or Word, and deletes only the chosen one", async () => {
@@ -292,5 +298,112 @@ describe("the library page: «مشاهدة الفيديو» on subjects with a s
     expect(within(other).queryByRole("button", { name: /مشاهدة الفيديو/ })).not.toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "مشاهدة الفيديو: شرح EDT101 بلغة الإشارة" }));
     expect(screen.getByRole("dialog").querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/library-videos/i1.mp4");
+  });
+});
+
+describe("«فيديو المحاضرة» of library subjects", () => {
+  const items: LibraryItem[] = [
+    { id: "i1", title: "مدخل تكنولوجيا التعليم", dept: "تكنولوجيا التعليم", study_year: "الفرقة الأولى", item_type: "محاضرة", format: "PDF", file_path: "library/old.pdf", file_name: "old.pdf" },
+    { id: "i2", title: "ART202", dept: "التربية الفنية", study_year: "الفرقة الثانية", item_type: "محاضرة", format: "Word", file_path: "library/b.docx", file_name: "b.docx" },
+  ];
+  const saved = { i1: video("library-lecture-video:i1", { label: "مدخل تكنولوجيا التعليم", video_path: "library-lecture-videos/i1.mp4", file_name: "intro.mp4" }) };
+
+  it("adds an optional MP4 field under the subject's file and saves the video with the subject", async () => {
+    const onVideosRefresh = vi.fn(async () => {});
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={{}} onVideosRefresh={onVideosRefresh} />);
+    const fileInput = screen.getByLabelText(/ملف المادة – PDF أو Word/);
+    const videoInput = screen.getByLabelText(/فيديو المحاضرة \(اختياري\) – MP4 حتى 50 ميجابايت/);
+    expect(videoInput).toHaveAttribute("type", "file");
+    expect(videoInput).toHaveAttribute("accept", "video/mp4,.mp4");
+    expect(fileInput.compareDocumentPosition(videoInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("المادة"), { target: { value: "EDT101" } });
+    fireEvent.change(videoInput, { target: { files: [mp4("intro.mp4")] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    });
+    expect(links.uploadVideoFor).toHaveBeenCalledWith(
+      "library-lecture-video:new-item",
+      expect.objectContaining({ label: "EDT101", lesson: "تكنولوجيا التعليم – الفرقة الأولى", page: "library-lecture-videos", folder: "library-lecture-videos" }),
+      expect.any(File),
+    );
+    expect(onVideosRefresh).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("وتم حفظ فيديو المحاضرة.");
+  });
+
+  it("refuses a video that is not MP4, and saves nothing", async () => {
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} />);
+    fireEvent.change(screen.getByLabelText("المادة"), { target: { value: "EDT101" } });
+    fireEvent.change(screen.getByLabelText(/فيديو المحاضرة \(اختياري\)/), { target: { files: [new File(["x"], "clip.mov", { type: "video/quicktime" })] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("يسمح برفع فيديو MP4 فقط.");
+    expect(db.writes).toEqual([]);
+    expect(links.uploadVideoFor).not.toHaveBeenCalled();
+  });
+
+  it("shows the saved video in the list with watch, download and delete, and replaces it from «تعديل»", async () => {
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={saved} onVideosRefresh={vi.fn(async () => {})} />);
+    const row = screen.getByTestId("library-video-i1");
+    expect(row).toHaveTextContent("intro.mp4");
+    expect(screen.queryByTestId("library-video-i2")).not.toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: /تحميل فيديو المحاضرة/ })).toHaveAttribute("href", "/api/public/media/sign-videos/library-lecture-videos/i1.mp4?download=intro.mp4");
+    fireEvent.click(within(row).getByRole("button", { name: /مشاهدة فيديو المحاضرة/ }));
+    expect(document.querySelector('video[src="/api/public/media/sign-videos/library-lecture-videos/i1.mp4"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "تعديل أو رفع ملف مدخل تكنولوجيا التعليم" }));
+    fireEvent.change(screen.getByLabelText(/استبدال فيديو المحاضرة/), { target: { files: [mp4("new.mp4")] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
+    });
+    expect(links.uploadVideoFor).toHaveBeenCalledWith("library-lecture-video:i1", expect.anything(), expect.any(File));
+    expect(screen.getByRole("status")).toHaveTextContent("وتم استبدال فيديو المحاضرة.");
+  });
+
+  it("deletes only the video (after confirming), keeping the subject and its file", async () => {
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={saved} onVideosRefresh={vi.fn(async () => {})} />);
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole("button", { name: /حذف فيديو المحاضرة لمادة مدخل/ }));
+    expect(links.deleteSignVideo).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /حذف فيديو المحاضرة لمادة مدخل/ }));
+    });
+    expect(links.deleteSignVideo).toHaveBeenCalledWith({ data: { key: "library-lecture-video:i1" } });
+    expect(db.writes).toEqual([]);
+    expect(db.removed).toEqual([]);
+  });
+
+  it("keeps the video (in the video library) when its subject is deleted", async () => {
+    render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} videos={saved} onVideosRefresh={vi.fn(async () => {})} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حذف ملف مدخل تكنولوجيا التعليم" }));
+    });
+    expect(links.unlinkVideo).toHaveBeenCalledWith("library-lecture-video:i1");
+    expect(links.deleteSignVideo).not.toHaveBeenCalled();
+  });
+
+  it("library page: «مشاهدة فيديو المحاضرة» above «عرض» and «تنزيل», only on subjects with a video", async () => {
+    const Page = (LibraryRoute as unknown as { options: { component: () => React.JSX.Element } }).options.component;
+    db.tables["library_items"] = [
+      { id: "i1", title: "EDT101", dept: "تكنولوجيا التعليم", study_year: "الفرقة الأولى", item_type: "محاضرة", format: "PDF", file_path: "library/a.pdf", file_name: "a.pdf" },
+      { id: "i2", title: "ART202", dept: "التربية الفنية", study_year: "الفرقة الثانية", item_type: "ملخص", format: "Word", file_path: "library/b.docx", file_name: "b.docx" },
+    ];
+    site.videos = { "library-lecture-video:i1": saved.i1 };
+    render(<Page />);
+    await flush();
+    await flush();
+    const card = screen.getByRole("heading", { name: "EDT101" }).closest("article")!;
+    const other = screen.getByRole("heading", { name: "ART202" }).closest("article")!;
+    const watch = within(card).getByRole("button", { name: "مشاهدة فيديو المحاضرة: EDT101" });
+    expect(watch).toHaveTextContent("مشاهدة فيديو المحاضرة");
+    const view = within(card).getByRole("button", { name: /عرض ملف EDT101/ });
+    expect(watch.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(card).getByText("تنزيل")).toBeInTheDocument();
+    expect(within(other).queryByRole("button", { name: /مشاهدة فيديو المحاضرة/ })).not.toBeInTheDocument();
+    expect(within(other).getByText("تنزيل")).toBeInTheDocument();
+    fireEvent.click(watch);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/library-lecture-videos/i1.mp4");
+    expect(within(dialog).getByRole("link", { name: /تحميل الفيديو/ })).toHaveAttribute("href", "/api/public/media/sign-videos/library-lecture-videos/i1.mp4?download=intro.mp4");
   });
 });
