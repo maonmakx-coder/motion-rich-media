@@ -17,7 +17,6 @@ import { A11yProvider } from "@/components/site/a11y";
 import { Toaster } from "@/components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SignLanguageAssist } from "@/components/site/SignLanguageAssist";
-import { PasswordRecoveryRedirect } from "@/components/site/PasswordRecoveryRedirect";
 
 function NotFoundComponent() {
   return (
@@ -147,7 +146,6 @@ function RootComponent() {
           <Footer />
         </div>
         <SignLanguageAssist />
-        <PasswordRecoveryRedirect />
         <Toaster position="top-center" />
       </A11yProvider>
     </QueryClientProvider>

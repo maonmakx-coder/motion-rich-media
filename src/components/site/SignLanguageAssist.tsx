@@ -311,7 +311,6 @@ export function SignLanguageAssist() {
   }, [pathname, content]);
 
   const found = useMemo(() => videosForPage(videos, pathname), [videos, pathname]);
-  const pageLabel = pageWindow(pathname).label;
 
   // The window of the current page: its own title and description, and its explanation video.
   function openPage() {
@@ -342,13 +341,10 @@ export function SignLanguageAssist() {
           aria-haspopup="dialog"
           aria-expanded={Boolean(viewer)}
           aria-label="لغة الإشارة"
-          aria-describedby="sign-tab-page"
           className="flex w-11 flex-col items-center justify-center gap-0.5 bg-primary px-1 py-1.5 text-[10px] font-bold leading-tight text-primary-foreground transition hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold sm:w-[3.25rem] sm:py-2 sm:text-[11px]"
         >
           <Hand className="size-4" aria-hidden="true" />
           <span className="text-center">لغة الإشارة</span>
-          {/* The current page or department, under «لغة الإشارة»; it follows the page automatically. */}
-          <span id="sign-tab-page" data-testid="sign-tab-page" className="mt-1 block w-full border-t border-gold/60 pt-1 text-center text-gold">{pageLabel}</span>
         </button>
       </div>
 

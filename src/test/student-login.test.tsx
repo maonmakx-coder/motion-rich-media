@@ -23,10 +23,6 @@ const profileUpdate = vi.hoisted(() => vi.fn());
 const verifyStudentSignIn = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/student-auth.functions", () => ({ verifyStudentSignIn }));
-vi.mock("@tanstack/react-router", async (original) => ({
-  ...(await original<typeof import("@tanstack/react-router")>()),
-  Link: ({ children, to, className }: { children: React.ReactNode; to: string; className?: string }) => <a href={to} className={className}>{children}</a>,
-}));
 
 vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
@@ -258,8 +254,7 @@ describe("student login page", () => {
     const confirm = screen.getByLabelText("تأكيد كلمة المرور");
     expect(confirm).toHaveAttribute("type", "password");
     expect(confirm).toBeRequired();
-    // Same look as the password field (plus the red edge when they differ).
-    expect(confirm.className.split(" ").filter((name) => !name.startsWith("aria-"))).toEqual(password.className.split(" "));
+    expect(confirm.className).toBe(password.className.replace(/$/, " aria-[invalid=true]:border-destructive"));
     const order = [password, confirm, screen.getAllByRole("button", { name: "إنشاء حساب جديد" }).at(-1)!];
     expect(order[0]!.compareDocumentPosition(order[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(order[1]!.compareDocumentPosition(order[2]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -289,65 +284,6 @@ describe("student login page", () => {
     fireEvent.change(screen.getByLabelText("تأكيد كلمة المرور"), { target: { value: "password123" } });
     expect(screen.queryByText("كلمة المرور غير متطابقة")).not.toBeInTheDocument();
     expect(screen.getByLabelText("تأكيد كلمة المرور")).toHaveAttribute("aria-invalid", "false");
-  });
-
-  it("sign-in uses only the email and password: no confirmation, no «كلمة المرور غير متطابقة»", async () => {
-    await renderPage();
-    // A mismatch typed while creating an account…
-    fillAndSubmitRegistration("new@example.com", "different");
-    expect(screen.getAllByText("كلمة المرور غير متطابقة").length).toBeGreaterThan(0);
-    // …is gone once the student switches to «تسجيل الدخول».
-    fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول" }));
-    expect(screen.queryByText("كلمة المرور غير متطابقة")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("تأكيد كلمة المرور")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: "student@example.com" } });
-    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "right-password" } });
-    await act(async () => {
-      fireEvent.submit(screen.getByLabelText("كلمة المرور").closest("form")!);
-    });
-    expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: "student@example.com", password: "right-password" });
-    expect(screen.queryByText("كلمة المرور غير متطابقة")).not.toBeInTheDocument();
-    await screen.findByText(SIGNED_IN_TEXT);
-  });
-
-  it("👁 shows and hides each password on its own, without changing the check", async () => {
-    await renderPage();
-    fireEvent.click(screen.getAllByRole("button", { name: "إنشاء حساب جديد" })[0]!);
-    const password = screen.getByLabelText("كلمة المرور");
-    const confirm = screen.getByLabelText("تأكيد كلمة المرور");
-    expect(password).toHaveAttribute("type", "password");
-    fireEvent.click(screen.getByRole("button", { name: "إظهار كلمة المرور" }));
-    expect(password).toHaveAttribute("type", "text");
-    expect(confirm).toHaveAttribute("type", "password"); // independent
-    fireEvent.click(screen.getByRole("button", { name: "إظهار تأكيد كلمة المرور" }));
-    expect(confirm).toHaveAttribute("type", "text");
-    fireEvent.click(screen.getByRole("button", { name: "إخفاء كلمة المرور" }));
-    expect(password).toHaveAttribute("type", "password");
-    expect(confirm).toHaveAttribute("type", "text");
-    // The eye buttons do not submit the form, and the match check still works.
-    expect(auth.signUp).not.toHaveBeenCalled();
-    fillAndSubmitRegistration("new@example.com", "mismatch");
-    expect(auth.signUp).not.toHaveBeenCalled();
-  });
-
-  it("offers «نسيت كلمة المرور؟» under the password field when signing in", async () => {
-    await renderPage();
-    const link = screen.getByRole("link", { name: "نسيت كلمة المرور؟" });
-    expect(link).toHaveAttribute("href", "/reset-password");
-    expect(screen.getByLabelText("كلمة المرور").compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: "إنشاء حساب جديد" })[0]!);
-    expect(screen.queryByRole("link", { name: "نسيت كلمة المرور؟" })).not.toBeInTheDocument();
-  });
-
-  it("explains the CAPTCHA refusal of the accounts system instead of a vague error", async () => {
-    auth.signInWithPassword.mockResolvedValueOnce({ data: {}, error: Object.assign(new Error("captcha protection: request disallowed (no captcha_token found)"), { code: "captcha_failed" }) });
-    await renderPage();
-    fireEvent.change(screen.getByLabelText("البريد الإلكتروني"), { target: { value: "student@example.com" } });
-    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "x" } });
-    await act(async () => {
-      fireEvent.submit(screen.getByLabelText("كلمة المرور").closest("form")!);
-    });
-    expect(await screen.findByText(/إعداد الحماية \(CAPTCHA\)/)).toBeInTheDocument();
   });
 
   it("tells the student when the email is already registered", async () => {

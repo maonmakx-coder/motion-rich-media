@@ -16,7 +16,6 @@ import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as NewsRouteImport } from './routes/news'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SchedulesRouteImport } from './routes/schedules'
 import { Route as SignLanguageRouteImport } from './routes/sign-language'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -58,11 +57,6 @@ const LibraryRoute = LibraryRouteImport.update({
 const NewsRoute = NewsRouteImport.update({
   id: '/news',
   path: '/news',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SchedulesRoute = SchedulesRouteImport.update({
@@ -109,7 +103,6 @@ export interface FileRoutesByFullPath {
   '/guide': typeof GuideRoute
   '/library': typeof LibraryRoute
   '/news': typeof NewsRoute
-  '/reset-password': typeof ResetPasswordRoute
   '/schedules': typeof SchedulesRoute
   '/sign-language': typeof SignLanguageRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -126,7 +119,6 @@ export interface FileRoutesByTo {
   '/guide': typeof GuideRoute
   '/library': typeof LibraryRoute
   '/news': typeof NewsRoute
-  '/reset-password': typeof ResetPasswordRoute
   '/schedules': typeof SchedulesRoute
   '/sign-language': typeof SignLanguageRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -144,7 +136,6 @@ export interface FileRoutesById {
   '/guide': typeof GuideRoute
   '/library': typeof LibraryRoute
   '/news': typeof NewsRoute
-  '/reset-password': typeof ResetPasswordRoute
   '/schedules': typeof SchedulesRoute
   '/sign-language': typeof SignLanguageRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -163,7 +154,6 @@ export interface FileRouteTypes {
     | '/guide'
     | '/library'
     | '/news'
-    | '/reset-password'
     | '/schedules'
     | '/sign-language'
     | '/sitemap.xml'
@@ -180,7 +170,6 @@ export interface FileRouteTypes {
     | '/guide'
     | '/library'
     | '/news'
-    | '/reset-password'
     | '/schedules'
     | '/sign-language'
     | '/sitemap.xml'
@@ -197,7 +186,6 @@ export interface FileRouteTypes {
     | '/guide'
     | '/library'
     | '/news'
-    | '/reset-password'
     | '/schedules'
     | '/sign-language'
     | '/sitemap.xml'
@@ -215,7 +203,6 @@ export interface RootRouteChildren {
   GuideRoute: typeof GuideRoute
   LibraryRoute: typeof LibraryRoute
   NewsRoute: typeof NewsRoute
-  ResetPasswordRoute: typeof ResetPasswordRoute
   SchedulesRoute: typeof SchedulesRoute
   SignLanguageRoute: typeof SignLanguageRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -274,13 +261,6 @@ declare module '@tanstack/react-router' {
       path: '/news'
       fullPath: '/news'
       preLoaderRoute: typeof NewsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/schedules': {
@@ -343,7 +323,6 @@ const rootRouteChildren: RootRouteChildren = {
   GuideRoute: GuideRoute,
   LibraryRoute: LibraryRoute,
   NewsRoute: NewsRoute,
-  ResetPasswordRoute: ResetPasswordRoute,
   SchedulesRoute: SchedulesRoute,
   SignLanguageRoute: SignLanguageRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
