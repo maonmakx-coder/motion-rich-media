@@ -133,6 +133,21 @@ describe("the main «لغة الإشارة» button on the side of the screen", 
   });
 });
 
+describe("the page name under «لغة الإشارة» on the side button", () => {
+  const names: Array<[string, string]> = [["/", "الرئيسية"], ["/schedules", "الجداول"], ["/library", "المكتبة"], ["/news", "الأخبار"], ["/departments/art-education", "التربية الفنية"]];
+  for (const [path, name] of names) {
+    it(`${path} → «${name}»`, async () => {
+      router.pathname = path;
+      await renderAssist();
+      const button = screen.getByRole("button", { name: "لغة الإشارة" });
+      const label = within(button).getByTestId("sign-tab-page");
+      expect(label).toHaveTextContent(name);
+      expect(label.textContent).not.toContain("لغة الإشارة"); // the phrase is not repeated in the name
+      expect(button).toHaveAccessibleDescription(name);
+    });
+  }
+});
+
 describe("the window's title follows the current page", () => {
   const pages: Array<[string, string]> = [
     ["/", "شرح الرئيسية"],
