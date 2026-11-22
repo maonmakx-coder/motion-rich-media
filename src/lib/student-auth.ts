@@ -68,9 +68,6 @@ export function emailAuthErrorMessage(error: unknown, register: boolean) {
   if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || text.includes("rate limit")) {
     return "محاولات كثيرة خلال وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.";
   }
-  if (code === "captcha_failed" || text.includes("captcha")) {
-    return CAPTCHA_MESSAGE;
-  }
   if (text.includes("failed to fetch") || text.includes("network")) {
     return "تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت ثم حاول مرة أخرى.";
   }
@@ -159,33 +156,4 @@ export function oauthAuthErrorMessage(error: unknown, provider: OAuthProvider) {
     return "تعذر الاتصال بخدمة تسجيل الدخول. تحقق من الإنترنت ثم حاول مرة أخرى.";
   }
   return `تعذر بدء تسجيل الدخول باستخدام ${name}. حاول مرة أخرى أو استخدم البريد الإلكتروني.`;
-}
-
-/** Shown when the accounts system refuses the request because its CAPTCHA protection is on. */
-export const CAPTCHA_MESSAGE = "تعذر إكمال الطلب الآن بسبب إعداد الحماية (CAPTCHA) في نظام الحسابات. استخدم Google لتسجيل الدخول، أو تواصل مع إدارة الموقع.";
-
-/** Messages for «نسيت كلمة المرور؟» (sending the code, checking it, saving the new password). */
-export function passwordResetErrorMessage(error: unknown) {
-  const text = error instanceof Error ? error.message.toLowerCase() : "";
-  const code =
-    typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
-      ? error.code
-      : "";
-  if (code === "captcha_failed" || text.includes("captcha")) return CAPTCHA_MESSAGE;
-  if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || text.includes("rate limit")) {
-    return "أُرسلت طلبات كثيرة خلال وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.";
-  }
-  if (code === "email_address_invalid" || (text.includes("email address") && text.includes("invalid"))) return "صيغة البريد الإلكتروني غير صحيحة.";
-  if (code === "otp_expired" || code === "otp_disabled" || text.includes("expired") || text.includes("invalid") || text.includes("token")) {
-    return "رمز التحقق غير صحيح أو انتهت صلاحيته. اطلب رمزًا جديدًا ثم حاول مرة أخرى.";
-  }
-  if (code === "same_password" || text.includes("different from the old")) return "اختر كلمة مرور جديدة مختلفة عن كلمة المرور القديمة.";
-  if (code === "weak_password" || text.includes("password should")) return "كلمة المرور ضعيفة. استخدم 8 أحرف على الأقل تجمع بين حروف وأرقام.";
-  if (code === "session_not_found" || text.includes("session") || text.includes("no session")) {
-    return "انتهت جلسة الاستعادة. اطلب رمز تحقق جديدًا ثم حاول مرة أخرى.";
-  }
-  if (text.includes("failed to fetch") || text.includes("network") || text.includes("انتهت مهلة")) {
-    return "تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت ثم حاول مرة أخرى.";
-  }
-  return "تعذر إكمال الطلب. حاول مرة أخرى بعد قليل.";
 }
