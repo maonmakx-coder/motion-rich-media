@@ -996,12 +996,20 @@ function AdminPage() {
   }
 
   async function openAttachment(path: string) {
-    const { data, error } = await supabase.storage.from("complaint-attachments").createSignedUrl(path, 300);
-    if (error || !data.signedUrl) {
+    // Download with the admin's own session (storage rules checked on every open) instead of minting a shareable link.
+    const viewer = window.open("", "_blank");
+    const { data, error } = await supabase.storage.from("complaint-attachments").download(path);
+    if (error || !data) {
+      viewer?.close();
       setMessage("تعذر فتح الصورة المرفقة.");
       return;
     }
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    const objectUrl = URL.createObjectURL(data);
+    if (viewer) {
+      viewer.opener = null;
+      viewer.location.href = objectUrl;
+    }
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   }
 
   async function signOut() {
