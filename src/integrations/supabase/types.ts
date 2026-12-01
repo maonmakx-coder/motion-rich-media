@@ -21,6 +21,7 @@ export type Database = {
           ip: string
           success: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: never
@@ -49,6 +50,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           admin_reply?: string | null
           attachments?: string[]
@@ -86,6 +88,7 @@ export type Database = {
           image_path: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           caption?: string
           category?: string
@@ -116,6 +119,7 @@ export type Database = {
           study_year: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dept: string
@@ -152,6 +156,7 @@ export type Database = {
           title: string
           urgent: boolean
         }
+        ComputedFields: never
         Insert: {
           body?: string
           created_at?: string
@@ -182,6 +187,7 @@ export type Database = {
           id: number
           path: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: never
@@ -204,6 +210,7 @@ export type Database = {
           study_year: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           department?: string | null
@@ -236,6 +243,7 @@ export type Database = {
           updated_at: string
           year_index: number
         }
+        ComputedFields: never
         Insert: {
           dept_slug: string
           file_name?: string
@@ -276,6 +284,7 @@ export type Database = {
           updated_at: string
           year_index: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           day_of_week: number
@@ -321,6 +330,7 @@ export type Database = {
           updated_at: string
           video_path: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
@@ -354,6 +364,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           key: string
           kind?: string
@@ -375,6 +386,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
