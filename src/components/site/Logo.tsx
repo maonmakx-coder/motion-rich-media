@@ -1,12 +1,12 @@
 import { cn } from "@/lib/utils";
-import collegeLogo from "@/assets/college-logo.png.asset.json";
+import collegeLogo from "@/assets/college-logo.svg";
 
 // Official college emblem supplied by the college (lighthouse shield).
 export function Logo({ light = false, className }: { light?: boolean; className?: string }) {
   return (
     <span className={cn("flex items-center gap-3", className)}>
       <img
-        src={collegeLogo.url}
+        src={collegeLogo}
         alt="شعار كلية التربية النوعية"
         width={40}
         height={55}
