@@ -69,10 +69,14 @@ function safeRedirect(target: string | undefined) {
   if (!target) return undefined;
   try {
     const url = new URL(target);
-    const origin = getRequestHeader("origin");
-    const sameSite = origin ? new URL(origin).host === url.host : false;
     const host = url.hostname;
-    if (sameSite || host === "motion-rich-media.lovable.app" || host.endsWith(".lovable.app") || host === "localhost" || host === "127.0.0.1") return url.toString();
+    const allowed = new Set([
+      "motion-rich-media.lovable.app",
+      "id-preview--88da9081-5812-4419-b860-723af004db83.lovable.app",
+      "localhost",
+      "127.0.0.1",
+    ]);
+    if (allowed.has(host) && (url.protocol === "https:" || host === "localhost" || host === "127.0.0.1")) return url.toString();
   } catch {
     // ignore malformed addresses
   }
