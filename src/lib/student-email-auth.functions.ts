@@ -111,7 +111,7 @@ function tokensOf(json: Record<string, unknown>): SessionTokens | null {
 }
 
 export const emailPasswordSignIn = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ email, password: z.string().min(1).max(200), captchaToken }).parse(d))
+  .validator((d: unknown) => z.object({ email, password: z.string().min(1).max(200), captchaToken }).parse(d))
   .handler(async ({ data }): Promise<{ ok: true; session: SessionTokens } | ServerAuthError> => {
     const human = await verifyRecaptcha(data.captchaToken);
     if (!human.ok) return human;
@@ -124,7 +124,7 @@ export const emailPasswordSignIn = createServerFn({ method: "POST" })
   });
 
 export const emailSignUp = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       email,
       password: z.string().min(8).max(200),
@@ -156,7 +156,7 @@ export const emailSignUp = createServerFn({ method: "POST" })
   });
 
 export const emailPasswordRecovery = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ email, redirectTo: z.string().max(500).optional(), captchaToken }).parse(d))
+  .validator((d: unknown) => z.object({ email, redirectTo: z.string().max(500).optional(), captchaToken }).parse(d))
   .handler(async ({ data }): Promise<{ ok: true } | ServerAuthError> => {
     const human = await verifyRecaptcha(data.captchaToken);
     if (!human.ok) return human;

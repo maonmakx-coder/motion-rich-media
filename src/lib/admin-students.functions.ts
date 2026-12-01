@@ -22,7 +22,7 @@ const yearValues = years.map((_, index) => String(index)) as [string, ...string[
 // Admin only: correct a student's saved details (name, department, year).
 export const updateStudentProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       id: z.string().uuid(),
       full_name: z.string().trim().min(1).max(200),
@@ -47,7 +47,7 @@ export const updateStudentProfile = createServerFn({ method: "POST" })
 // The student's account and sign-in stay as they are; the student can save new details later.
 export const clearStudentProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertSiteAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

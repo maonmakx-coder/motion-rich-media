@@ -17,7 +17,7 @@ export type AdminLoginResult =
 // Public endpoint: verifies the admin passcode on the server (stored as a secret, never in the
 // browser), rate-limits wrong attempts, then returns a real session for the single admin account.
 export const adminLogin = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => z.object({ passcode: z.string().trim().min(1).max(64) }).parse(d))
+  .validator((d: unknown) => z.object({ passcode: z.string().trim().min(1).max(64) }).parse(d))
   .handler(async ({ data }): Promise<AdminLoginResult> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const ip = (getRequestHeader("cf-connecting-ip") || getRequestHeader("x-forwarded-for")?.split(",")[0] || "unknown").trim().slice(0, 64);
@@ -80,7 +80,7 @@ async function isFileShared(db: SupabaseClient<Database>, column: "video_path" |
 // Admin only: permanently delete a user account.
 export const deleteUserAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ userId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ userId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
     const { data: role, error: roleError } = await context.supabase
@@ -101,7 +101,7 @@ export const deleteUserAccount = createServerFn({ method: "POST" })
 // Admin-only metadata management for the persistent sign-language video bucket.
 export const saveSignVideo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({
+  .validator((d: unknown) => z.object({
     key: z.string().trim().min(1).max(300),
     label: z.string().trim().min(1).max(200),
     description: z.string().trim().max(500).optional().default(""),
@@ -143,7 +143,7 @@ export const saveSignVideo = createServerFn({ method: "POST" })
 
 export const deleteSignVideo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ key: z.string().trim().min(1).max(300) }).parse(d))
+  .validator((d: unknown) => z.object({ key: z.string().trim().min(1).max(300) }).parse(d))
   .handler(async ({ data, context }) => {
     const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
     const { data: role, error: roleError } = await context.supabase
@@ -173,7 +173,7 @@ export const deleteSignVideo = createServerFn({ method: "POST" })
 // link is the last place its video is used, the record is moved to the video library instead.
 export const unlinkSignVideo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ key: z.string().trim().min(1).max(300) }).parse(d))
+  .validator((d: unknown) => z.object({ key: z.string().trim().min(1).max(300) }).parse(d))
   .handler(async ({ data, context }) => {
     const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
     const { data: role, error: roleError } = await context.supabase
