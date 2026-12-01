@@ -1,5 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PUBLIC_BUCKETS } from "@/lib/media";
+import { createClient } from "@supabase/supabase-js";
+import { PUBLIC_BUCKETS, type PublicBucket } from "@/lib/media";
+
+// Each servable file must be referenced by a row the public can read (RLS hides
+// unpublished rows from the publishable client), so unlisted or draft files 404.
+const REFERENCES: Record<PublicBucket, Array<[string, string]>> = {
+  "sign-videos": [["sign_videos", "video_path"]],
+  "site-media": [["gallery_images", "image_path"], ["news_items", "image_path"], ["sign_videos", "thumbnail_path"], ["site_content", "value"]],
+  documents: [["library_items", "file_path"], ["schedule_files", "file_path"]],
+};
+
+async function isPubliclyReferenced(bucket: PublicBucket, path: string) {
+  const url = process.env["SUPABASE_URL"];
+  const anon = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !anon) return false;
+  const db = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  for (const [table, column] of REFERENCES[bucket]) {
+    const { data, error } = await db.from(table as never).select(column).eq(column, path).limit(1);
+    if (!error && data && data.length > 0) return true;
+  }
+  return false;
+}
 
 // Streams files from the private site buckets (videos, images, documents) with
 // range support so videos can seek. Complaint attachments are never served here.
@@ -12,6 +33,9 @@ export const Route = createFileRoute("/api/public/media/$")({
         const [bucket, ...rest] = splat.split("/");
         const path = rest.map((s) => decodeURIComponent(s)).join("/");
         if (!bucket || !(PUBLIC_BUCKETS as readonly string[]).includes(bucket) || !path || path.includes("..")) {
+          return new Response("Not found", { status: 404 });
+        }
+        if (!(await isPubliclyReferenced(bucket as PublicBucket, path))) {
           return new Response("Not found", { status: 404 });
         }
         const base = process.env["SUPABASE_URL"];
