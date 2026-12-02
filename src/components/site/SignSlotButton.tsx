@@ -1,7 +1,8 @@
-import { useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Hand, Play } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
+import { loadPublicSignVideos } from "@/lib/public-sign-videos";
 import { findSlotVideo, normalizeSectionTitle, slotVideoKeys } from "@/lib/sign-pages";
 import { SignLanguageButton } from "@/components/site/SignLanguageButton";
 import { SignVideoViewer } from "@/components/site/SignVideoViewer";
@@ -22,23 +23,50 @@ type Props = {
    * "play": the site's small «شاهد الفيديو ▶» button (the same as "icon").
    */
   variant?: "icon" | "watch" | "play";
+  /** Show the button only when a video is saved for this content (no button, no space otherwise). */
+  onlyWhenSaved?: boolean;
 };
 
 /**
  * A card's own «لغة الإشارة» button: always shown in the card, it plays the video linked to this
  * content, or says the video is not available yet.
  */
-export function SignSlotButton({ text, label, extraKeys = [], matchLabels = false, className, variant = "icon" }: Props) {
+export function SignSlotButton({ text, label, extraKeys = [], matchLabels = false, className, variant = "icon", onlyWhenSaved = false }: Props) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [loading, setLoading] = useState(false);
   const [viewer, setViewer] = useState<{ key: string | null; row: SignVideoRow | null; error: string | null } | null>(null);
   const name = label ?? `شرح «${text}»`;
+  // onlyWhenSaved: undefined while reading, null when no video is saved.
+  const [saved, setSaved] = useState<{ key: string; row: SignVideoRow } | null | undefined>(undefined);
+  const extraKeysId = extraKeys.join("\n");
+
+  useEffect(() => {
+    if (!onlyWhenSaved) return;
+    let cancelled = false;
+    loadPublicSignVideos()
+      .then((videos) => {
+        if (cancelled) return;
+        const found = findSlotVideo(videos, slotVideoKeys(pathname, text, extraKeysId ? extraKeysId.split("\n") : []), text, matchLabels);
+        setSaved(found?.row.video_path ? { key: found.key, row: found.row } : null);
+      })
+      .catch((error) => {
+        console.error("Sign-language video lookup failed", error);
+        if (!cancelled) setSaved(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [onlyWhenSaved, pathname, text, extraKeysId, matchLabels]);
 
   async function open(event: MouseEvent<HTMLButtonElement>) {
     // The button sits on cards that open a page or flip when pressed: only the video opens.
     event.preventDefault();
     event.stopPropagation();
     if (loading) return;
+    if (onlyWhenSaved && saved) {
+      setViewer({ key: saved.key, row: saved.row, error: null });
+      return;
+    }
     setLoading(true);
     try {
       const data = await getPublicSiteData();
@@ -51,6 +79,10 @@ export function SignSlotButton({ text, label, extraKeys = [], matchLabels = fals
       setLoading(false);
     }
   }
+
+  // No saved video: nothing is shown. The hidden marker keeps the page-wide sign-language tools from
+  // adding a second button for this text.
+  if (onlyWhenSaved && !saved) return <span hidden data-sign-language-ui="" data-sign-slot={normalizeSectionTitle(text)} />;
 
   return (
     <>

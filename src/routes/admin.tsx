@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
 import { IconTutorialManager } from "@/components/admin/IconTutorialManager";
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
+import { GuideStepVideosManager } from "@/components/admin/GuideStepVideosManager";
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
 import { CourseRegistrationTrackingPanel } from "@/components/admin/CourseRegistrationTrackingPanel";
 import { SignContentManager } from "@/components/admin/SignContentManager";
@@ -1099,6 +1100,8 @@ function AdminPage() {
           <IconTutorialManager videos={videos} onRefresh={refreshVideos} />
 
           <SignPageVideosManager videos={videos} onRefresh={refreshVideos} />
+
+          <GuideStepVideosManager videos={videos} onRefresh={refreshVideos} />
 
           <button type="button" aria-expanded={databasePanelOpen} aria-controls="admin-database-panel" onClick={() => setDatabasePanelOpen((open) => !open)} className="flex w-full items-center gap-4 rounded-2xl border-2 border-primary/40 bg-card p-5 text-right shadow-soft transition hover:border-primary hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"><Database className="size-8" aria-hidden="true" /></span>

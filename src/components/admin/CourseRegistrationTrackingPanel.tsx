@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { BookOpen, ClipboardList, Eye, Plus, RefreshCw, Save, Search, Trash2 } from "lucide-react";
+import { BookOpen, ClipboardList, Eye, Filter, Plus, RefreshCw, RotateCcw, Save, Search, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { departments, years } from "@/lib/site-data";
 import {
@@ -16,6 +16,7 @@ import {
   registrationDb,
   registrationStats,
   registrationWindowState,
+  scopeRegistrationRows,
   windowStateLabel,
   type Course,
   type RawCourse,
@@ -33,7 +34,6 @@ const yearName = (value: string | number | null) => (value === null || value ===
 // A student's own department / year («—» when the student has not saved it yet).
 const studentDepartment = (slug: string | null) => (slug ? departments.find((d) => d.slug === slug)?.name ?? slug : "—");
 const studentYear = (value: string | null) => (value === null || value === "" ? "—" : years[Number(value)] ?? value);
-const normalize = (text: string) => text.replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim().toLowerCase();
 
 /** ISO time → value for <input type="datetime-local"> in the viewer's local time, and back. */
 function toLocalInput(iso: string | null) {
@@ -71,6 +71,8 @@ export function CourseRegistrationTrackingPanel() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<RegistrationFilter>("all");
   const [query, setQuery] = useState("");
+  const [department, setDepartment] = useState("");
+  const [studyYear, setStudyYear] = useState("");
   const [courseDraft, setCourseDraft] = useState<CourseDraft>(emptyCourseDraft);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -116,13 +118,21 @@ export function CourseRegistrationTrackingPanel() {
   }, [load]);
 
   const rows = useMemo(() => buildStudentRegistrationRows(profiles, registrations, courses, ADMIN_EMAIL), [profiles, registrations, courses]);
-  const stats = registrationStats(rows);
+  // Department, year and search together; the numbers above follow them.
+  const scopedRows = useMemo(() => scopeRegistrationRows(rows, { department, studyYear, query }), [rows, department, studyYear, query]);
+  const stats = registrationStats(scopedRows);
+  const filtersActive = Boolean(department || studyYear || query.trim() || filter !== "all");
   const visibleRows = useMemo(() => {
-    const term = normalize(query);
-    return filterRegistrationRows(rows, filter)
-      .filter((row) => !term || normalize(`${row.full_name} ${row.email ?? ""} ${row.student_code ?? ""}`).includes(term))
+    return filterRegistrationRows(scopedRows, filter)
       .sort((a, b) => Number(b.registered) - Number(a.registered) || (b.savedAt ?? "").localeCompare(a.savedAt ?? "") || a.full_name.localeCompare(b.full_name, "ar"));
-  }, [rows, filter, query]);
+  }, [scopedRows, filter]);
+  const filterCount = (id: RegistrationFilter) => (id === "all" ? stats.total : id === "registered" ? stats.registered : stats.notRegistered);
+  function showAllStudents() {
+    setDepartment("");
+    setStudyYear("");
+    setQuery("");
+    setFilter("all");
+  }
   const windowState = registrationWindowState(settings);
 
   async function run(action: () => Promise<void>, success: string, failure: string) {
@@ -238,26 +248,45 @@ export function CourseRegistrationTrackingPanel() {
         <div className="rounded-xl bg-primary/10 p-4"><p className="text-sm text-muted-foreground">نسبة التسجيل</p><p className="mt-1 text-2xl font-bold text-primary" data-stat="rate">{stats.rate.toLocaleString("ar-EG")}٪</p></div>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="space-y-3 rounded-xl border border-border bg-background p-3 sm:p-4" role="search" aria-label="تصفية الطلاب">
+        <p className="flex items-center gap-2 text-sm font-bold text-foreground"><Filter className="size-4 text-primary" aria-hidden="true" /> تصفية الطلاب</p>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_220px_180px_auto]">
+          <label className="relative sm:col-span-2 lg:col-span-1">
+            <span className="sr-only">البحث عن طالب</span>
+            <Search className="absolute right-3 top-3 size-4 text-muted-foreground" aria-hidden="true" />
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو البريد أو الرقم الجامعي..." className="h-10 w-full rounded-lg border border-input bg-background pr-9 pl-3 text-sm text-foreground" />
+          </label>
+          <select value={department} onChange={(event) => setDepartment(event.target.value)} aria-label="اختيار القسم" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground">
+            <option value="">كل الأقسام</option>
+            {departments.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+          </select>
+          <select value={studyYear} onChange={(event) => setStudyYear(event.target.value)} aria-label="اختيار الفرقة" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground">
+            <option value="">كل الفرق</option>
+            {years.map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
+          </select>
+          <button type="button" onClick={showAllStudents} disabled={!filtersActive} className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-50">
+            <RotateCcw className="size-4" aria-hidden="true" /> عرض كل الطلاب
+          </button>
+        </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="فلتر حالة التسجيل">
           {FILTERS.map((item) => (
             <button key={item.id} type="button" onClick={() => setFilter(item.id)} aria-pressed={filter === item.id} className={filter === item.id ? "min-h-10 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground" : "min-h-10 rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted"}>
-              {item.label}
+              {item.label} ({filterCount(item.id).toLocaleString("ar-EG")})
             </button>
           ))}
         </div>
-        <label className="relative flex-1">
-          <span className="sr-only">البحث عن طالب</span>
-          <Search className="absolute right-3 top-3 size-4 text-muted-foreground" aria-hidden="true" />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو البريد أو الرقم الجامعي..." className="h-10 w-full rounded-lg border border-input bg-background pr-9 pl-3 text-sm text-foreground" />
-        </label>
+        <p role="status" className="text-sm text-muted-foreground" data-students-shown>
+          يتم عرض <span className="font-bold text-foreground">{visibleRows.length.toLocaleString("ar-EG")}</span> من <span className="font-bold text-foreground">{rows.length.toLocaleString("ar-EG")}</span> طالب
+          {department && <> · {studentDepartment(department)}</>}
+          {studyYear && <> · {studentYear(studyYear)}</>}
+        </p>
       </div>
 
       {error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{error}</p>}
       {loading ? (
         <p role="status" className="text-muted-foreground">جارٍ تحميل التسجيلات...</p>
       ) : visibleRows.length === 0 ? (
-        <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا يوجد طلاب مطابقون لهذا الفلتر.</p>
+        <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا يوجد طلاب مطابقون لهذه الاختيارات. جرّب قسمًا أو فرقة أخرى، أو اضغط «عرض كل الطلاب».</p>
       ) : (
         <>
           {/* Phones: one card per student with the same details as the table. */}

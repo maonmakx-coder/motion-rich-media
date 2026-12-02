@@ -191,6 +191,25 @@ export function registrationStats(rows: StudentRegistrationRow[]) {
   return { total, registered, notRegistered: total - registered, rate: total === 0 ? 0 : Math.round((registered / total) * 100) };
 }
 
+export type StudentScope = { department: string; studyYear: string; query: string };
+
+/** Arabic-insensitive search text: أ/إ/آ → ا, ى → ي, ة → ه, lower case, single spaces. */
+export const normalizeSearch = (text: string) => text.replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * Students matching the department, the year and the search (name, email or student code), all
+ * together. An empty department / year / search means «all».
+ */
+export function scopeRegistrationRows(rows: StudentRegistrationRow[], scope: StudentScope) {
+  const term = normalizeSearch(scope.query);
+  return rows.filter(
+    (row) =>
+      (!scope.department || row.department === scope.department) &&
+      (!scope.studyYear || row.study_year === scope.studyYear) &&
+      (!term || normalizeSearch(`${row.full_name} ${row.email ?? ""} ${row.student_code ?? ""}`).includes(term)),
+  );
+}
+
 export function filterRegistrationRows(rows: StudentRegistrationRow[], filter: RegistrationFilter) {
   if (filter === "registered") return rows.filter((row) => row.registered);
   if (filter === "not-registered") return rows.filter((row) => !row.registered);
