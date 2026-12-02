@@ -26,10 +26,10 @@ beforeEach(() => {
   vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
-describe("admin: «إدارة فيديوهات خطوات التقديم»", () => {
+describe("admin: «رحلتك في ست خطوات» inside «إدارة فيديوهات لغة الإشارة»", () => {
   it("lists the six steps with their status", () => {
     render(<GuideStepVideosManager videos={{ "sign:/guide#تجهيز الأوراق": row("sign:/guide#تجهيز الأوراق", "شرح تجهيز الأوراق") }} onRefresh={onRefresh as never} />);
-    expect(screen.getByRole("heading", { name: "إدارة فيديوهات خطوات التقديم" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "فيديوهات «رحلتك في ست خطوات»" })).toBeInTheDocument();
     expect(within(screen.getByRole("list")).getAllByRole("heading").map((h) => h.textContent)).toEqual(STEPS);
     expect(step("تجهيز الأوراق")).toHaveTextContent("تم حفظ الفيديو");
     expect(step("التنسيق")).toHaveTextContent("لا يوجد فيديو");

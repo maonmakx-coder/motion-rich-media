@@ -13,6 +13,7 @@ type Notice = { tone: "success" | "error"; text: string };
 /**
  * Admin only: «إدارة فيديوهات خطوات التقديم». One video per step of «رحلتك في ست خطوات»; a saved
  * video shows the step's «شاهد الفيديو» button to students, deleting it hides the button again.
+ * Shown inside «إدارة فيديوهات لغة الإشارة».
  */
 export function GuideStepVideosManager({ videos, onRefresh }: Props) {
   const [files, setFiles] = useState<Record<string, File | null>>({});
@@ -86,10 +87,10 @@ export function GuideStepVideosManager({ videos, onRefresh }: Props) {
   }
 
   return (
-    <section aria-labelledby="guide-step-videos-title" className="space-y-5 rounded-2xl border-2 border-primary/25 bg-card p-5 shadow-soft sm:p-6">
+    <section aria-labelledby="guide-step-videos-title" data-guide-step-videos className="space-y-5 rounded-2xl border-2 border-gold/40 bg-gold/5 p-4 sm:p-5">
       <div>
         <p className="flex items-center gap-2 text-sm font-semibold text-gold"><Footprints className="size-4" aria-hidden="true" /> دليل الطالب الجديد · رحلتك في ست خطوات</p>
-        <h2 id="guide-step-videos-title" className="mt-1 text-2xl font-bold text-foreground">إدارة فيديوهات خطوات التقديم</h2>
+        <h3 id="guide-step-videos-title" className="mt-1 text-xl font-bold text-foreground">فيديوهات «رحلتك في ست خطوات»</h3>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
           لكل خطوة فيديو مستقل. اضغط «رفع فيديو» واختر فيديو MP4 من جهازك، ثم «حفظ الفيديو». يظهر زر «شاهد الفيديو» للطلاب بجانب عنوان الخطوة فقط بعد حفظ فيديو لها، ويختفي عند حذفه.
         </p>
@@ -111,7 +112,7 @@ export function GuideStepVideosManager({ videos, onRefresh }: Props) {
                 <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-sea text-primary-foreground"><step.icon className="size-5" aria-hidden="true" /></span>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold text-terracotta">الخطوة {(index + 1).toLocaleString("ar-EG")}</p>
-                  <h3 className="font-bold text-foreground">{step.t}</h3>
+                  <h4 className="font-bold text-foreground">{step.t}</h4>
                 </div>
                 {row ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-3 py-1 text-xs font-bold text-success"><CheckCircle2 className="size-4" aria-hidden="true" /> تم حفظ الفيديو</span>
