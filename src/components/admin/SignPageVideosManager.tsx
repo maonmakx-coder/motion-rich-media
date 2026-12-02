@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { CheckCircle2, CircleDashed, FileVideo, Hand, Link2, Play, RefreshCw, Unlink, Upload, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { CheckCircle2, CircleDashed, FileVideo, Hand, Link2, Play, RefreshCw, Save, Unlink, Video, X } from "lucide-react";
 import { mediaUrl } from "@/lib/media";
 import type { SignVideoRow } from "@/lib/site.functions";
 import {
@@ -45,6 +45,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const coverage = useMemo(() => pageCoverage(videos), [videos]);
   const found = useMemo(() => videosForPage(videos, path), [videos, path]);
@@ -94,6 +95,28 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
     setPreviewKey(null);
   }
 
+  /** «تغيير الفيديو»: open a saved link in the form, so a new video can be chosen and saved for the same place. */
+  function editLink(video: PageVideo) {
+    if (video.target === null) {
+      setTarget(WHOLE_PAGE);
+      setOtherText("");
+    } else if (!video.phrase && items.some((item) => item.text === video.target)) {
+      setTarget(video.target);
+      setOtherText("");
+    } else {
+      setTarget(OTHER_TEXT);
+      setOtherText(video.target);
+    }
+    setPhrase(video.phrase);
+    setSiteWide(video.siteWide);
+    setTitle(video.title);
+    setTitleEdited(true);
+    setFile(null);
+    setInputVersion((value) => value + 1);
+    setMessage({ tone: "success", text: `اختر الفيديو الجديد لـ«${video.target ?? `صفحة ${pageTitle(path)}`}» ثم اضغط «حفظ الفيديو».` });
+    formRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -112,7 +135,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
     try {
       const video: LibraryVideo = source === "upload" ? await uploadLibraryVideo(file!, title) : picked!;
       await linkVideo(key, title, text ?? WHOLE_PAGE_LESSON, video);
-      setMessage({ tone: "success", text: existing ? "تم استبدال الفيديو المرتبط. الفيديو السابق باقٍ في المكتبة." : `تم ربط الفيديو ${text ? `بـ«${text}»` : `بصفحة ${pageTitle(path)}`}.` });
+      setMessage({ tone: "success", text: existing ? `تم حفظ الفيديو الجديد لـ«${text ?? `صفحة ${pageTitle(path)}`}». الفيديو السابق باقٍ في المكتبة.` : `تم حفظ الفيديو وربطه ${text ? `بـ«${text}»` : `بصفحة ${pageTitle(path)}`}.` });
       setFile(null);
       setInputVersion((value) => value + 1);
       await onRefresh();
@@ -153,7 +176,10 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
             <p className="text-xs text-muted-foreground">{video.target === null ? "شرح الصفحة كاملة" : video.phrase ? `كلمة أو عبارة: «${video.target}»` : `النص: «${video.target}»`}</p>
             {missing && <p className="mt-1 text-xs font-semibold text-gold">قد لا يكون هذا النص ظاهرًا الآن في الصفحة؛ الربط محفوظ، ويمكنك ربط الفيديو بالنص الجديد.</p>}
           </div>
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" disabled={busy} onClick={() => editLink(video)} aria-label={`تغيير فيديو ${video.title}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-primary/40 bg-primary/5 px-2.5 py-1.5 text-xs font-bold text-primary hover:bg-primary/10 disabled:opacity-50">
+              <Video className="size-3.5" aria-hidden="true" /> تغيير الفيديو
+            </button>
             <button type="button" onClick={() => setPreviewKey(previewKey === video.key ? null : video.key)} aria-label={`${previewKey === video.key ? "إخفاء" : "تشغيل"} ${video.title}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted">
               {previewKey === video.key ? <X className="size-3.5" /> : <Play className="size-3.5" />} {previewKey === video.key ? "إخفاء" : "تشغيل"}
             </button>
@@ -200,7 +226,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
         </table>
       </div>
 
-      <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-5 md:grid-cols-2" aria-label="ربط فيديو لغة إشارة بصفحة أو نص">
+      <form ref={formRef} onSubmit={submit} className="scroll-mt-28 grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-5 md:grid-cols-2" aria-label="ربط فيديو لغة إشارة بصفحة أو نص">
         <label className="space-y-2 text-sm font-semibold text-foreground">
           الصفحة
           <select value={path} onChange={(event) => choosePage(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
@@ -269,10 +295,14 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
             </select>
           </label>
         ) : (
-          <label className="space-y-2 text-sm font-semibold text-foreground">
-            فيديو لغة الإشارة (MP4 حتى 50 ميجابايت)
-            <input key={inputVersion} type="file" accept="video/mp4,.mp4" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="block w-full rounded-lg border border-dashed border-input bg-muted/40 p-2 text-sm" />
-          </label>
+          <div className="space-y-2 text-sm font-semibold text-foreground">
+            <span>فيديو لغة الإشارة (MP4 حتى 50 ميجابايت)</span>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border-2 border-dashed border-primary/40 bg-primary/5 p-2 text-primary transition hover:bg-primary/10 focus-within:outline focus-within:outline-2 focus-within:outline-primary">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-primary-foreground"><Video className="size-4" aria-hidden="true" /> اختيار فيديو</span>
+              <span className={`min-w-0 truncate text-sm ${file ? "font-semibold text-foreground" : "font-normal text-muted-foreground"}`}>{file ? file.name : "لم يتم اختيار فيديو"}</span>
+              <input key={inputVersion} type="file" accept="video/mp4,.mp4" aria-label="فيديو لغة الإشارة (MP4 حتى 50 ميجابايت)" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="sr-only" />
+            </label>
+          </div>
         )}
         <label className="space-y-2 text-sm font-semibold text-foreground">
           عنوان الفيديو
@@ -281,7 +311,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
         {existing && <p className="rounded-lg bg-gold/10 p-3 text-sm text-foreground md:col-span-2">لهذا الجزء فيديو مرتبط بالفعل («{existing.label}»). الحفظ يستبدل الربط، ويبقى الفيديو السابق في المكتبة.</p>}
         <div className="flex flex-wrap items-center gap-3 md:col-span-2">
           <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-60">
-            {source === "upload" ? <Upload className="size-4" /> : <Link2 className="size-4" />} {busy ? "جارٍ الحفظ..." : source === "upload" ? "رفع الفيديو وربطه" : "ربط الفيديو"}
+            <Save className="size-4" aria-hidden="true" /> {busy ? "جارٍ الحفظ..." : "حفظ الفيديو"}
           </button>
           {message && <p role={message.tone === "error" ? "alert" : "status"} className={message.tone === "error" ? "text-sm font-semibold text-destructive" : "text-sm font-semibold text-success"}>{message.text}</p>}
         </div>

@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { PageHero, SectionTitle } from "@/components/site/PageHero";
 import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { DeptCard } from "@/components/site/DeptCard";
-import { DepartmentVideoButton } from "@/components/site/DepartmentVideoButton";
+import { SignSlotButton } from "@/components/site/SignSlotButton";
+import { pageVideoKey } from "@/lib/sign-pages";
 import { departments } from "@/lib/site-data";
 
 export const Route = createFileRoute("/departments/$slug")({
@@ -52,21 +53,17 @@ function DeptPage() {
       <section className="mx-auto grid max-w-7xl gap-10 px-4 py-20 lg:grid-cols-3">
         <div className="space-y-10 lg:col-span-2">
           <Reveal>
-            <Block icon={Info} title="نبذة عن القسم">
+            <Block icon={Info} title="نبذة عن القسم" deptName={dept.name} extraVideoKeys={[pageVideoKey(`/departments/${dept.slug}`)]}>
               <p className="text-lg text-muted-foreground">{dept.about}</p>
               {!dept.verified && (
                 <p className="mt-4 rounded-xl border border-alert bg-alert/15 p-3 text-sm">
                   بعض بيانات هذا القسم في انتظار الاعتماد الرسمي من إدارة الكلية، وستُحدَّث فور توفرها.
                 </p>
               )}
-              <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-gold/40 bg-secondary p-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm font-semibold text-secondary-foreground">شاهد شرح القسم للطلاب بلغة الإشارة.</p>
-                <DepartmentVideoButton slug={dept.slug} name={dept.name} />
-              </div>
             </Block>
           </Reveal>
           <Reveal>
-            <Block icon={Target} title="أهداف القسم">
+            <Block icon={Target} title="أهداف القسم" deptName={dept.name}>
               <ul className="space-y-3">
                 {dept.goals.map((g) => (
                   <li key={g} className="flex gap-3"><CheckCircle2 className="mt-1 size-5 shrink-0 text-success" /> {g}</li>
@@ -75,7 +72,7 @@ function DeptPage() {
             </Block>
           </Reveal>
           <Reveal>
-            <Block icon={BookOpen} title="من المواد الدراسية">
+            <Block icon={BookOpen} title="من المواد الدراسية" deptName={dept.name}>
               <Stagger className="flex flex-wrap gap-2" gap={0.04}>
                 {dept.courses.map((c) => (
                   <StaggerItem key={c}>
@@ -87,10 +84,10 @@ function DeptPage() {
           </Reveal>
           <div className="grid gap-6 md:grid-cols-2">
             <Reveal from="right">
-              <Block icon={Layers} title="طبيعة الدراسة"><p className="text-muted-foreground">{dept.studyNature}</p></Block>
+              <Block icon={Layers} title="طبيعة الدراسة" deptName={dept.name}><p className="text-muted-foreground">{dept.studyNature}</p></Block>
             </Reveal>
             <Reveal from="left">
-              <Block icon={Briefcase} title="مجالات العمل">
+              <Block icon={Briefcase} title="مجالات العمل" deptName={dept.name}>
                 <ul className="space-y-2">{dept.careers.map((c) => <li key={c} className="flex gap-2"><span className="mt-2.5 size-2 shrink-0 rounded-full bg-gold" />{c}</li>)}</ul>
               </Block>
             </Reveal>
@@ -131,13 +128,27 @@ function DeptPage() {
   );
 }
 
-function Block({ icon: Icon, title, children }: { icon: typeof Info; title: string; children: React.ReactNode }) {
+/**
+ * A section of the department page. Beside its title is the section's own small sign-language
+ * video button: it plays the video the administrator linked to this title on this department's
+ * page (key «sign:/departments/<slug>#<title>»), so every section of every department has its own video.
+ */
+function Block({ icon: Icon, title, deptName, extraVideoKeys, children }: { icon: typeof Info; title: string; deptName: string; extraVideoKeys?: string[]; children: React.ReactNode }) {
   return (
     <div className="rounded-3xl border border-border bg-card p-7 shadow-soft">
-      <h2 className="mb-5 flex items-center gap-3 text-2xl font-bold text-primary">
-        <span className="grid size-11 place-items-center rounded-xl bg-gradient-gold text-gold-foreground"><Icon className="size-5" /></span>
-        {title}
-      </h2>
+      <div className="mb-5 flex items-center gap-3">
+        <h2 className="flex min-w-0 items-center gap-3 text-2xl font-bold text-primary">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-gold text-gold-foreground"><Icon className="size-5" /></span>
+          {title}
+        </h2>
+        <SignSlotButton
+          text={title}
+          label={`${title} – قسم ${deptName}`}
+          extraKeys={extraVideoKeys ?? []}
+          // Larger invisible touch area around the small button, for phones.
+          className="relative shrink-0 after:absolute after:-inset-2 after:content-['']"
+        />
+      </div>
       {children}
     </div>
   );
