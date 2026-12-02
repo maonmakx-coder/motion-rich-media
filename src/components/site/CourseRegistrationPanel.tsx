@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { Session } from "@supabase/supabase-js";
-import { CalendarCheck, CheckCircle2, CircleDashed, ClipboardCheck, ListChecks, LogIn, Save, UserRound } from "lucide-react";
+import { BadgeCheck, CalendarCheck, CheckCircle2, CircleDashed, ClipboardCheck, ListChecks, LockKeyhole, LogIn, Save, UnlockKeyhole, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { departments, years } from "@/lib/site-data";
 import {
   COURSE_COLUMNS,
+  REGISTRATION_COLUMNS,
   SAVE_SUCCESS_MESSAGE,
   SETTINGS_COLUMNS,
+  STUDENT_CODE_MIN,
+  canChangeRegistration,
+  validStudentCode,
   coursesForStudent,
   formatDateTime,
   coursesCountLabel,
@@ -53,6 +57,8 @@ export function CourseRegistrationPanel() {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [codeState, setCodeState] = useState<{ tone: "success" | "error" | "info"; text: string } | null>(null);
+  const codeSavingRef = useRef(false);
   // True right after a successful save, until the student changes something again.
   const [justSaved, setJustSaved] = useState(false);
 
@@ -99,14 +105,14 @@ export function CourseRegistrationPanel() {
     };
   }, []);
 
-  const loadStudentData = useCallback(async (id: string) => {
+  const loadStudentData = useCallback(async (id: string, keepNotice = false) => {
     setLoading(true);
-    setNotice(null);
+    if (!keepNotice) setNotice(null);
     try {
       const [profileResult, coursesResult, registrationResult] = await Promise.all([
         registrationDb.from("profiles").select("full_name,email,department,study_year,student_code").eq("id", id).maybeSingle(),
         registrationDb.from("course_catalog").select(COURSE_COLUMNS).order("sort_order").order("name"),
-        registrationDb.from("course_registrations").select("user_id,course_ids,created_at,updated_at").eq("user_id", id).maybeSingle(),
+        registrationDb.from("course_registrations").select(REGISTRATION_COLUMNS).eq("user_id", id).maybeSingle(),
       ]);
       if (profileResult.error) throw profileResult.error;
       if (coursesResult.error) throw coursesResult.error;
@@ -144,14 +150,44 @@ export function CourseRegistrationPanel() {
   const selectedCount = studentCourses.filter((course) => selected.has(course.id)).length;
   const selectedHours = studentCourses.filter((course) => selected.has(course.id)).reduce((sum, course) => sum + course.credit_hours, 0);
   const missingDetails = Boolean(profile) && (!profile?.department || !profile?.study_year);
-  const dirty =
-    studentCourses.some((course) => selected.has(course.id) !== savedIds.has(course.id)) || (studentCode.trim() !== (profile?.student_code ?? ""));
+  const dirty = studentCourses.some((course) => selected.has(course.id) !== savedIds.has(course.id));
   const savedList = useMemo(() => savedCourses(registration?.course_ids ?? [], studentCourses), [registration, studentCourses]);
-  // First save: «حفظ المواد». After that, changing the choices offers «حفظ التعديلات».
-  const saveLabel = registration ? "حفظ التعديلات" : "حفظ المواد";
+  // A saved registration is final, unless the administrator opened changes («أنت مسجل بالفعل»).
+  const canChange = canChangeRegistration(registration, settings);
+  const locked = Boolean(registration) && !canChange;
+  const canChoose = windowState.open && !locked;
+  // First save: «حفظ التسجيل». When the administrator opened changes: «حفظ التعديلات».
+  const saveLabel = registration ? "حفظ التعديلات" : "حفظ التسجيل";
+  const savedCode = profile?.student_code?.trim() ?? "";
+
+  /** Saves the student code to the student's account the first time it is written. */
+  async function saveStudentCode() {
+    if (!userId || savedCode || codeSavingRef.current) return;
+    const code = studentCode.trim();
+    if (!code) return;
+    if (!validStudentCode(code)) {
+      setCodeState({ tone: "error", text: `اكتب الكود الجامعي كاملًا (${STUDENT_CODE_MIN} أحرف أو أرقام على الأقل).` });
+      return;
+    }
+    codeSavingRef.current = true;
+    setCodeState({ tone: "info", text: "جارٍ حفظ الكود في حسابك..." });
+    try {
+      const { data, error } = await registrationDb.from("profiles").update({ student_code: code }).eq("id", userId).select("student_code").single();
+      if (error) throw error;
+      const stored = String((data as { student_code: string | null }).student_code ?? code);
+      setProfile((previous) => (previous ? { ...previous, student_code: stored } : previous));
+      setStudentCode(stored);
+      setCodeState({ tone: "success", text: "تم حفظ الكود الجامعي في حسابك." });
+    } catch (error) {
+      console.error("Student code could not be saved", error);
+      setCodeState({ tone: "error", text: "تعذر حفظ الكود الجامعي. تحقق من الاتصال ثم حاول مرة أخرى." });
+    } finally {
+      codeSavingRef.current = false;
+    }
+  }
 
   function toggle(id: string) {
-    if (!windowState.open) return;
+    if (!canChoose) return;
     setNotice(null);
     setJustSaved(false);
     setSelected((previous) => {
@@ -168,28 +204,29 @@ export function CourseRegistrationPanel() {
       setNotice({ tone: "error", text: "باب التسجيل مغلق حاليًا، لذلك لا يمكن تعديل التسجيل." });
       return;
     }
+    if (locked) {
+      setNotice({ tone: "error", text: "أنت مسجل بالفعل. لا يمكن تعديل التسجيل إلا إذا فتح المسؤول إمكانية التعديل." });
+      return;
+    }
     const courseIds = studentCourses.filter((course) => selected.has(course.id)).map((course) => course.id);
     if (courseIds.length === 0) {
       setNotice({ tone: "error", text: "اختر مادة واحدة على الأقل قبل الحفظ." });
       return;
     }
+    if (!window.confirm(registration ? "حفظ التعديلات على تسجيلك؟ بعد الحفظ يُغلق التعديل مرة أخرى." : "حفظ تسجيل المواد؟ بعد الحفظ لا يمكنك تعديل التسجيل إلا إذا فتح المسؤول إمكانية التعديل.")) return;
     savingRef.current = true;
     setSaving(true);
     setNotice(null);
     setJustSaved(false);
     try {
-      const code = studentCode.trim();
-      if (code !== (profile?.student_code ?? "")) {
-        const { error: codeError } = await registrationDb.from("profiles").update({ student_code: code || null }).eq("id", userId);
-        if (codeError) throw codeError;
-        setProfile((previous) => (previous ? { ...previous, student_code: code || null } : previous));
-      }
+      // A code written but not saved yet is saved with the registration (never cleared).
+      if (!savedCode && validStudentCode(studentCode)) await saveStudentCode();
       // One registration per student: the account id is the key, so saving again updates it.
       // The save date and time are stamped by the database (now()) at this moment, never typed in.
       const { data, error } = await registrationDb
         .from("course_registrations")
         .upsert({ user_id: userId, course_ids: courseIds }, { onConflict: "user_id" })
-        .select("user_id,course_ids,created_at,updated_at")
+        .select(REGISTRATION_COLUMNS)
         .single();
       if (error) throw error;
       const saved = data as CourseRegistration;
@@ -198,8 +235,10 @@ export function CourseRegistrationPanel() {
       setJustSaved(true);
     } catch (error) {
       console.error("Course registration could not be saved", error);
-      const closed = typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "42501";
-      setNotice({ tone: "error", text: closed ? "تعذر الحفظ لأن باب التسجيل مغلق حاليًا." : "تعذر حفظ تسجيل المواد. حاول مرة أخرى." });
+      const refused = typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "42501";
+      setNotice({ tone: "error", text: refused ? (registrationWindowState(settings).open ? "أنت مسجل بالفعل، ولا يمكن تعديل التسجيل إلا إذا فتح المسؤول إمكانية التعديل." : "تعذر الحفظ لأن باب التسجيل مغلق حاليًا.") : "تعذر حفظ تسجيل المواد. حاول مرة أخرى." });
+      // Show what the database holds now (for example, a registration saved from another device).
+      if (refused) void loadStudentData(userId, true);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -239,7 +278,7 @@ export function CourseRegistrationPanel() {
             <ListChecks className="size-8 shrink-0 text-terracotta" />
             <div className="min-w-0">
               <h2 className="text-xl font-bold text-primary">تسجيل المواد – قائمة المواد</h2>
-              <p className="text-sm text-muted-foreground">اختر موادك ثم اضغط «حفظ المواد». يُحفظ التسجيل في حسابك ويظهر عند عودتك.</p>
+              <p className="text-sm text-muted-foreground">اختر موادك ثم اضغط «حفظ التسجيل». يُحفظ التسجيل مرة واحدة في حسابك ويظهر عند عودتك.</p>
             </div>
           </div>
 
@@ -269,13 +308,40 @@ export function CourseRegistrationPanel() {
                   <div><dt className="inline text-muted-foreground">القسم: </dt><dd className="inline font-semibold text-foreground">{departmentName(profile.department) || "—"}</dd></div>
                   <div><dt className="inline text-muted-foreground">الفرقة: </dt><dd className="inline font-semibold text-foreground">{yearName(profile.study_year) || "—"}</dd></div>
                 </dl>
-                <label className="mt-4 block max-w-sm space-y-1 text-sm text-foreground">
-                  الكود / الرقم الجامعي (اختياري)
-                  <input value={studentCode} onChange={(event) => {
-                    setStudentCode(event.target.value);
-                    setJustSaved(false);
-                  }} maxLength={40} disabled={!windowState.open} inputMode="numeric" className="h-11 w-full rounded-lg border border-input bg-background px-3 disabled:opacity-60" />
-                </label>
+                {savedCode ? (
+                  <div className="mt-4 text-sm" data-student-code-saved>
+                    <p><span className="text-muted-foreground">الكود / الرقم الجامعي: </span><bdi dir="ltr" className="font-bold text-foreground">{savedCode}</bdi>
+                      <span className="ms-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-xs font-bold text-success"><BadgeCheck className="size-3.5" aria-hidden="true" /> محفوظ في حسابك</span>
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">لتعديل الكود تواصل مع إدارة الكلية.</p>
+                  </div>
+                ) : (
+                  <div className="mt-4 max-w-sm space-y-1 text-sm text-foreground">
+                    <label className="block space-y-1">
+                      الكود / الرقم الجامعي (اختياري)
+                      <input
+                        value={studentCode}
+                        onChange={(event) => {
+                          setStudentCode(event.target.value);
+                          setCodeState(null);
+                        }}
+                        onBlur={() => void saveStudentCode()}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void saveStudentCode();
+                          }
+                        }}
+                        maxLength={40}
+                        inputMode="numeric"
+                        dir="ltr"
+                        className="h-11 w-full rounded-lg border border-input bg-background px-3 text-right"
+                      />
+                    </label>
+                    <p className="text-xs text-muted-foreground">يُحفظ الكود في حسابك تلقائيًا بعد كتابته، ولا يُطلب منك مرة أخرى.</p>
+                    {codeState && <p role={codeState.tone === "error" ? "alert" : "status"} className={codeState.tone === "error" ? "text-xs font-semibold text-destructive" : codeState.tone === "success" ? "text-xs font-semibold text-success" : "text-xs text-muted-foreground"}>{codeState.text}</p>}
+                  </div>
+                )}
                 {missingDetails && (
                   <p className="mt-3 text-sm text-muted-foreground">
                     لم تحفظ القسم والفرقة بعد، لذلك تظهر المواد العامة فقط.{" "}
@@ -288,11 +354,24 @@ export function CourseRegistrationPanel() {
                 عدد المواد المسجلة: {savedCount.toLocaleString("ar-EG")} من {studentCourses.length.toLocaleString("ar-EG")}
               </p>
 
-              {!windowState.open && (
+              {locked && registration && (
+                <div role="status" data-already-registered className="rounded-2xl border-2 border-success bg-success/10 p-5">
+                  <p className="flex items-center gap-2 text-xl font-bold text-success"><LockKeyhole className="size-6 shrink-0" aria-hidden="true" /> أنت مسجل بالفعل</p>
+                  <p className="mt-1 text-sm text-foreground">تم حفظ تسجيلك، ولا يمكن التسجيل مرة أخرى أو التعديل إلا إذا فتح المسؤول إمكانية التعديل.</p>
+                </div>
+              )}
+              {!locked && registration && windowState.open && (
+                <p role="status" data-edit-open className="flex items-start gap-2 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm font-semibold text-primary">
+                  <UnlockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  {registration.edit_unlocked ? "سمح لك المسؤول بتعديل تسجيلك مرة واحدة. بعد «حفظ التعديلات» يُغلق التعديل مرة أخرى." : "فتح المسؤول إمكانية تعديل التسجيل حاليًا. عدّل اختياراتك ثم اضغط «حفظ التعديلات»."}
+                </p>
+              )}
+
+              {!windowState.open && !locked && (
                 <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{windowStateLabel(windowState)}، لذلك يظهر تسجيلك للعرض فقط ولا يمكن تعديله الآن.</p>
               )}
 
-              {studentCourses.length === 0 ? (
+              {locked ? null : studentCourses.length === 0 ? (
                 <p className="rounded-xl bg-muted p-5 text-muted-foreground">لم تُضف مواد لقسمك وفرقتك بعد. ستظهر هنا عندما تضيفها إدارة الكلية.</p>
               ) : (
                 <ul className="space-y-3">
@@ -301,8 +380,8 @@ export function CourseRegistrationPanel() {
                     const isSaved = savedIds.has(course.id);
                     return (
                       <li key={course.id}>
-                        <label className={`flex cursor-pointer items-center gap-4 rounded-2xl border-2 p-4 transition ${checked ? "border-primary bg-primary/5" : "border-border bg-background hover:border-primary/40"} ${windowState.open ? "" : "cursor-not-allowed opacity-80"}`}>
-                          <input type="checkbox" checked={checked} disabled={!windowState.open} onChange={() => toggle(course.id)} className="size-6 shrink-0 accent-[var(--color-primary)]" aria-describedby={`course-${course.id}-meta`} />
+                        <label className={`flex cursor-pointer items-center gap-4 rounded-2xl border-2 p-4 transition ${checked ? "border-primary bg-primary/5" : "border-border bg-background hover:border-primary/40"} ${canChoose ? "" : "cursor-not-allowed opacity-80"}`}>
+                          <input type="checkbox" checked={checked} disabled={!canChoose} onChange={() => toggle(course.id)} className="size-6 shrink-0 accent-[var(--color-primary)]" aria-describedby={`course-${course.id}-meta`} />
                           <span className="min-w-0 flex-1">
                             <span className="block font-bold text-foreground">{course.name}</span>
                             <span id={`course-${course.id}-meta`} className="mt-1 block text-sm text-muted-foreground">
@@ -320,7 +399,7 @@ export function CourseRegistrationPanel() {
                 </ul>
               )}
 
-              {studentCourses.length > 0 && (
+              {!locked && studentCourses.length > 0 && (
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground">
                     المواد المختارة الآن: {selectedCount.toLocaleString("ar-EG")} · مجموع الساعات: {formatHours(selectedHours)}
@@ -328,16 +407,14 @@ export function CourseRegistrationPanel() {
                   <button
                     type="button"
                     onClick={() => void save()}
-                    disabled={saving || !windowState.open || selectedCount === 0 || (Boolean(registration) && !dirty)}
+                    disabled={saving || !canChoose || selectedCount === 0 || (Boolean(registration) && !dirty)}
                     className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 py-4 text-lg font-bold text-primary-foreground shadow-soft transition hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Save className="size-5" aria-hidden="true" />
                     {saving ? "جارٍ الحفظ..." : saveLabel}
                   </button>
-                  {windowState.open && registration && (
-                    <p className="text-center text-sm text-muted-foreground">
-                      {dirty ? "لديك تعديلات لم تُحفظ بعد. اضغط «حفظ التعديلات» لتحديث تسجيلك." : "لتعديل تسجيلك، غيّر اختياراتك ثم اضغط «حفظ التعديلات»."}
-                    </p>
+                  {canChoose && registration && dirty && (
+                    <p className="text-center text-sm text-muted-foreground">لديك تعديلات لم تُحفظ بعد. اضغط «حفظ التعديلات» لتحديث تسجيلك.</p>
                   )}
                 </div>
               )}

@@ -28,10 +28,11 @@ type Props = {
 };
 
 /**
- * A card's own «لغة الإشارة» button: always shown in the card, it plays the video linked to this
- * content, or says the video is not available yet.
+ * A card's own «شاهد الفيديو» button. It appears only once a video is saved for this content
+ * (onlyWhenSaved, the default); with onlyWhenSaved={false} it is always shown and says when no
+ * video is available yet.
  */
-export function SignSlotButton({ text, label, extraKeys = [], matchLabels = false, className, variant = "icon", onlyWhenSaved = false }: Props) {
+export function SignSlotButton({ text, label, extraKeys = [], matchLabels = false, className, variant = "icon", onlyWhenSaved = true }: Props) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [loading, setLoading] = useState(false);
   const [viewer, setViewer] = useState<{ key: string | null; row: SignVideoRow | null; error: string | null } | null>(null);

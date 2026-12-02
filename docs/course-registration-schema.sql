@@ -93,3 +93,75 @@ GRANT INSERT, UPDATE, DELETE ON public.course_catalog TO authenticated;
 GRANT UPDATE ON public.course_registration_settings TO authenticated;
 GRANT INSERT, UPDATE ON public.course_registrations TO authenticated;
 GRANT SELECT ON public.course_registration_settings TO anon;
+
+-- ---------------------------------------------------------------------------------------------
+-- 2026-12-02: one registration per student, locked after the first save; the student code is
+-- saved once and then changed by the site administrator only.
+-- ---------------------------------------------------------------------------------------------
+
+-- The administrator can let every registered student change their registration…
+ALTER TABLE public.course_registration_settings ADD COLUMN IF NOT EXISTS allow_changes boolean NOT NULL DEFAULT false;
+-- …or one student (cleared again by that student's next save).
+ALTER TABLE public.course_registrations ADD COLUMN IF NOT EXISTS edit_unlocked boolean NOT NULL DEFAULT false;
+
+CREATE OR REPLACE FUNCTION private.course_registration_changes_allowed()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+  SELECT COALESCE((SELECT s.allow_changes FROM public.course_registration_settings AS s WHERE s.id), false)
+$$;
+REVOKE ALL ON FUNCTION private.course_registration_changes_allowed() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.course_registration_changes_allowed() TO authenticated, service_role;
+
+-- A student changes a saved registration only when the administrator allowed it.
+DROP POLICY IF EXISTS "Student updates own registration while open" ON public.course_registrations;
+CREATE POLICY "Student updates own registration when allowed" ON public.course_registrations
+  FOR UPDATE TO authenticated
+  USING (user_id = auth.uid() AND NOT private.is_site_admin() AND private.course_registration_open()
+         AND (edit_unlocked OR private.course_registration_changes_allowed()))
+  WITH CHECK (user_id = auth.uid() AND private.course_registration_open());
+-- The administrator only switches «السماح بالتعديل» for a student (the trigger keeps everything else).
+CREATE POLICY "Site admin allows a student to edit" ON public.course_registrations
+  FOR UPDATE TO authenticated USING (private.is_site_admin()) WITH CHECK (private.is_site_admin());
+
+CREATE OR REPLACE FUNCTION public.course_registrations_normalize()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND private.is_site_admin() THEN
+    -- Administrator: only «السماح بالتعديل» changes; the student's courses and save time stay.
+    NEW.user_id := OLD.user_id;
+    NEW.course_ids := OLD.course_ids;
+    NEW.created_at := OLD.created_at;
+    NEW.updated_at := OLD.updated_at;
+    RETURN NEW;
+  END IF;
+  NEW.course_ids := COALESCE(ARRAY(
+    SELECT DISTINCT c.id FROM public.course_catalog AS c WHERE c.id = ANY (NEW.course_ids)
+  ), '{}');
+  IF array_length(NEW.course_ids, 1) IS NULL OR array_length(NEW.course_ids, 1) = 0 THEN
+    RAISE EXCEPTION 'اختر مادة واحدة على الأقل' USING ERRCODE = '22023';
+  END IF;
+  NEW.updated_at := now();
+  -- A student's save uses up a one-time permission; a student can never grant it.
+  NEW.edit_unlocked := false;
+  IF TG_OP = 'INSERT' THEN NEW.created_at := now(); ELSE NEW.created_at := OLD.created_at; NEW.user_id := OLD.user_id; END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.course_registrations_normalize() FROM PUBLIC, anon, authenticated;
+
+-- The student code: the student saves it once; after that only the administrator (server, service
+-- role) changes it. A student's own update keeps the saved code.
+CREATE OR REPLACE FUNCTION public.profiles_keep_student_code()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  NEW.student_code := NULLIF(btrim(NEW.student_code), '');
+  IF auth.uid() IS NOT NULL AND auth.uid() = OLD.id AND NOT private.is_site_admin()
+     AND OLD.student_code IS NOT NULL AND btrim(OLD.student_code) <> '' THEN
+    NEW.student_code := OLD.student_code;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.profiles_keep_student_code() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS profiles_keep_student_code ON public.profiles;
+CREATE TRIGGER profiles_keep_student_code BEFORE UPDATE OF student_code ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.profiles_keep_student_code();

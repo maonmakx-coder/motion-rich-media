@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { PageHero, SectionTitle } from "@/components/site/PageHero";
 import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { faqs, years } from "@/lib/site-data";
-import { SignSlotButton } from "@/components/site/SignSlotButton";
+import { WatchVideo } from "@/components/site/WatchVideoButton";
 import { pageVideoKey } from "@/lib/sign-pages";
 
 export const Route = createFileRoute("/guide")({
@@ -138,12 +138,4 @@ function GuidePage() {
       </section>
     </>
   );
-}
-
-/**
- * The page's small blue «شاهد الفيديو ▶» button: shown only when the admin has saved a video for
- * this title, and plays that video. No video saved → no button and no empty space.
- */
-function WatchVideo({ text, label, extraKeys }: { text: string; label?: string; extraKeys?: string[] }) {
-  return <SignSlotButton variant="play" onlyWhenSaved text={text} label={label ?? `شرح «${text}»`} extraKeys={extraKeys ?? []} />;
 }

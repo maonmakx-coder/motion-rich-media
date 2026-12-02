@@ -181,8 +181,9 @@ describe("student login page", () => {
     expect(screen.getAllByRole("button", { name: "إنشاء حساب جديد" })).toHaveLength(1);
     expect(screen.getByLabelText("البريد الإلكتروني")).toBeInTheDocument();
     expect(screen.getByLabelText("كلمة المرور")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "شاهد الفيديو: شرح تسجيل الدخول بالبريد الإلكتروني" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "شاهد الفيديو: شرح إنشاء حساب طالب جديد" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "نسيت كلمة المرور؟" })).toBeInTheDocument();
+    // No «شاهد الفيديو» buttons on the login page.
+    expect(screen.queryByRole("button", { name: /شاهد الفيديو/ })).not.toBeInTheDocument();
   });
 
   it("logs in with email and password and opens the student area", async () => {
