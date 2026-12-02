@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { PageHero, SectionTitle } from "@/components/site/PageHero";
 import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { DeptCard } from "@/components/site/DeptCard";
+import { DepartmentVideoButton } from "@/components/site/DepartmentVideoButton";
 import { departments } from "@/lib/site-data";
 
 export const Route = createFileRoute("/departments/$slug")({
@@ -58,6 +59,10 @@ function DeptPage() {
                   بعض بيانات هذا القسم في انتظار الاعتماد الرسمي من إدارة الكلية، وستُحدَّث فور توفرها.
                 </p>
               )}
+              <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-gold/40 bg-secondary p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm font-semibold text-secondary-foreground">شاهد شرح القسم للطلاب بلغة الإشارة.</p>
+                <DepartmentVideoButton slug={dept.slug} name={dept.name} />
+              </div>
             </Block>
           </Reveal>
           <Reveal>
