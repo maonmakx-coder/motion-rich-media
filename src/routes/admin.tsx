@@ -11,7 +11,6 @@ import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager"
 import { SiteVideoLibraryManager } from "@/components/admin/SiteVideoLibraryManager";
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
 import { CourseRegistrationTrackingPanel } from "@/components/admin/CourseRegistrationTrackingPanel";
-import { SignContentManager } from "@/components/admin/SignContentManager";
 import { LectureVideoField } from "@/components/admin/LectureVideoField";
 import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
 import { AuthAccountsSection } from "@/components/admin/AuthAccountsSection";
@@ -1096,8 +1095,6 @@ function AdminPage() {
           <AuthAccountsSection />
 
           <SiteVideoLibraryManager videos={videos} onRefresh={refreshVideos} />
-
-          <SignContentManager videos={videos} onRefresh={refreshVideos} />
 
           <IconTutorialManager videos={videos} onRefresh={refreshVideos} />
 

@@ -153,37 +153,25 @@ describe("admin: linking sign-language videos to pages and content", () => {
     expect(screen.getByRole("status")).toHaveTextContent("تم حفظ الفيديو الجديد لـ«مواعيد المحاضرات»");
   });
 
-  it("is named «إدارة فيديوهات لغة الإشارة» and shows which texts have a video and which need one", async () => {
+  it("is named «إدارة فيديوهات لغة الإشارة», has no «حالة الفيديوهات» list, and links an upload to the chosen text", async () => {
     await renderManager({ "sign:/schedules#مواعيد المحاضرات": row("sign:/schedules#مواعيد المحاضرات", "شرح المواعيد") });
     expect(screen.getByRole("heading", { name: "إدارة فيديوهات لغة الإشارة" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("الصفحة"), { target: { value: "/schedules" } });
     await waitFor(() => expect(screen.getByText("عناصر الصفحة الحالية: 5")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "تحتاج إلى فيديو (3)" })).toBeInTheDocument();
-    // Texts without a video: «غير موجود – يحتاج إلى إضافة فيديو» and an «إضافة فيديو» button.
-    const missing = document.querySelectorAll('[data-sign-status="missing"]');
-    expect([...missing].map((item) => item.querySelector(".text-sm")?.textContent)).toEqual(["الجداول", "الجداول الدراسية", "إظهار كل الجداول"]);
-    expect(missing[0]).toHaveTextContent("غير موجود – يحتاج إلى إضافة فيديو");
+    // The status list is gone: no title, no rows, no «إضافة فيديو» / «يحتاج إلى إضافة فيديو».
+    expect(screen.queryByText(/حالة الفيديوهات في صفحة/)).not.toBeInTheDocument();
+    expect(document.querySelectorAll("[data-sign-status]")).toHaveLength(0);
+    expect(screen.queryByText(/يحتاج إلى إضافة فيديو/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^إضافة فيديو لـ/ })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "لها فيديو (1)" }));
-    const linked = document.querySelector('[data-sign-status="linked"]')!;
-    expect(linked).toHaveTextContent("مواعيد المحاضرات");
-    expect(linked).toHaveTextContent("الفيديو موجود");
-    expect(screen.getByRole("button", { name: "تعديل أو استبدال فيديو «مواعيد المحاضرات»" })).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "حذف فيديو «مواعيد المحاضرات»" }));
-    });
-    expect(links.unlinkVideo).toHaveBeenCalledWith("sign:/schedules#مواعيد المحاضرات");
-
-    // «إضافة فيديو» → «رفع فيديو» → «حفظ الفيديو» links the upload to exactly that text.
-    fireEvent.click(screen.getByRole("button", { name: "تحتاج إلى فيديو (3)" }));
-    fireEvent.click(screen.getByRole("button", { name: "إضافة فيديو لـ«الجداول الدراسية»" }));
-    expect(screen.getByLabelText(/ما الذي يشرحه الفيديو/)).toHaveValue("الجداول الدراسية");
-    expect(screen.getByText("رفع فيديو")).toBeInTheDocument();
+    // The form still links an upload to exactly the chosen text.
+    fireEvent.change(screen.getByLabelText(/ما الذي يشرحه الفيديو/), { target: { value: "الجداول الدراسية" } });
     fireEvent.change(screen.getByLabelText(/فيديو لغة الإشارة \(MP4/), { target: { files: [mp4()] } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "حفظ الفيديو" }));
     });
     expect(links.linkVideo).toHaveBeenCalledWith("sign:/schedules#الجداول الدراسية", "شرح «الجداول الدراسية»", "الجداول الدراسية", uploaded);
+    expect(links.unlinkVideo).not.toHaveBeenCalled();
   });
 
   it("does nothing when the admin cancels «حذف»", async () => {
@@ -202,5 +190,15 @@ describe("«رحلتك في ست خطوات» is not a separate admin section an
     render(<SignPageVideosManager videos={{}} onRefresh={vi.fn(async () => {})} />);
     expect(screen.queryByText(/فيديوهات «رحلتك في ست خطوات»/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "إدارة فيديوهات لغة الإشارة" })).toBeInTheDocument();
+  });
+});
+
+describe("admin page sections", () => {
+  it("no longer shows the «للمسؤول فقط» sign-language videos section", async () => {
+    const fs = await import("node:fs");
+    const admin = fs.readFileSync("src/routes/admin.tsx", "utf8");
+    expect(admin).not.toContain("SignContentManager");
+    expect(admin).toContain("<SignPageVideosManager");
+    expect(admin).toContain("<SiteVideoLibraryManager");
   });
 });

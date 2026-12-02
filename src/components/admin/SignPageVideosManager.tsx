@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { AlertCircle, CheckCircle2, CircleDashed, FileVideo, Hand, Link2, Play, Plus, RefreshCw, Save, Trash2, Upload, Video, X } from "lucide-react";
+import { CheckCircle2, CircleDashed, FileVideo, Hand, Link2, Play, RefreshCw, Save, Trash2, Upload, Video, X } from "lucide-react";
 import { mediaUrl } from "@/lib/media";
 import type { SignVideoRow } from "@/lib/site.functions";
 import {
@@ -24,7 +24,6 @@ import { linkVideo, unlinkVideo, uploadLibraryVideo, validateSignVideo } from "@
 const WHOLE_PAGE = "__page__";
 const OTHER_TEXT = "__other__";
 const AREA_LABELS: Record<PageItem["area"], string> = { top: "أعلى الموقع والقائمة الرئيسية", page: "محتوى الصفحة", bottom: "أسفل الموقع" };
-type StatusFilter = "missing" | "linked" | "all";
 
 type Props = { videos: Record<string, SignVideoRow>; onRefresh: () => Promise<void> };
 
@@ -46,7 +45,6 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("missing");
   const formRef = useRef<HTMLFormElement>(null);
 
   const coverage = useMemo(() => pageCoverage(videos), [videos]);
@@ -120,20 +118,6 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
     formRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }
 
-  /** «إضافة فيديو» for a text that has none yet: selects it in the form, ready for «رفع فيديو». */
-  function addFor(item: PageItem) {
-    setTarget(item.text);
-    setOtherText("");
-    setPhrase(false);
-    setSiteWide(item.area !== "page");
-    setTitleEdited(false);
-    setSource("upload");
-    setFile(null);
-    setInputVersion((value) => value + 1);
-    setMessage({ tone: "success", text: `اضغط «رفع فيديو» واختر فيديو MP4 لـ«${item.text}»، ثم اضغط «حفظ الفيديو».` });
-    formRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -183,17 +167,6 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
 
   const own = [...(found.page ? [found.page] : []), ...[...found.targets, ...found.phrases].filter((video) => !video.siteWide)];
   const everywhere = [...found.targets, ...found.phrases].filter((video) => video.siteWide);
-
-  // Every text on the page, with its video status («موجود» / «يحتاج إلى فيديو»).
-  const linkedByKey = new Map([...own, ...everywhere].map((video) => [video.key, video]));
-  const statusRows = items.map((item) => {
-    const itemKey = targetVideoKey(item.area === "page" ? path : SITE_WIDE, item.text);
-    return { item, video: videos[itemKey]?.video_path ? linkedByKey.get(itemKey) ?? null : null };
-  });
-  const pageRows = statusRows.filter((entry) => entry.item.area === "page");
-  const missingCount = pageRows.filter((entry) => !entry.video).length;
-  const linkedCount = pageRows.length - missingCount;
-  const shownRows = pageRows.filter((entry) => (statusFilter === "all" ? true : statusFilter === "missing" ? !entry.video : Boolean(entry.video)));
 
   const renderLink = (video: PageVideo) => {
     const missing = video.target !== null && !video.phrase && !video.siteWide && scanState === "done" && items.length > 0 && !items.some((item) => item.text === video.target);
@@ -253,68 +226,6 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
-
-      <div className="space-y-3 rounded-2xl border border-border bg-background p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="sign-status-title" className="flex items-center gap-2 font-bold text-foreground"><Video className="size-5 text-primary" aria-hidden="true" /> حالة الفيديوهات في صفحة {pageTitle(path)}</h3>
-          <div role="group" aria-label="عرض النصوص حسب حالة الفيديو" className="flex flex-wrap gap-1.5 text-xs">
-            {([
-              ["missing", `تحتاج إلى فيديو (${missingCount})`],
-              ["linked", `لها فيديو (${linkedCount})`],
-              ["all", `الكل (${pageRows.length})`],
-            ] as const).map(([value, label]) => (
-              <button key={value} type="button" aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)} className={statusFilter === value ? "rounded-full bg-primary px-3 py-1.5 font-bold text-primary-foreground" : "rounded-full border border-border px-3 py-1.5 font-semibold text-foreground hover:bg-muted"}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {scanState === "loading" ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground"><RefreshCw className="size-4 animate-spin" aria-hidden="true" /> جارٍ قراءة نصوص الصفحة...</p>
-        ) : scanState === "failed" ? (
-          <p className="text-sm text-muted-foreground">تعذر قراءة نصوص الصفحة الآن؛ يمكنك اختيار «نص أو كلمة أخرى» في النموذج وكتابة النص.</p>
-        ) : shownRows.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">{statusFilter === "missing" ? "كل نصوص هذه الصفحة لها فيديو." : statusFilter === "linked" ? "لم يُضف فيديو لأي نص في هذه الصفحة بعد." : "لا توجد نصوص في هذه الصفحة."}</p>
-        ) : (
-          <ul aria-labelledby="sign-status-title" className="max-h-[28rem] space-y-1.5 overflow-y-auto pe-1">
-            {shownRows.map(({ item, video }) => (
-              <li key={item.text} data-sign-status={video ? "linked" : "missing"} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs text-muted-foreground">{KIND_LABELS[item.kind]}</p>
-                  <p className="line-clamp-2 text-sm font-semibold text-foreground">{item.text}</p>
-                </div>
-                {video ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-success"><CheckCircle2 className="size-4" aria-hidden="true" /> الفيديو موجود</span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-terracotta"><AlertCircle className="size-4" aria-hidden="true" /> غير موجود – يحتاج إلى إضافة فيديو</span>
-                )}
-                <div className="flex flex-wrap gap-1.5">
-                  {video ? (
-                    <>
-                      <button type="button" onClick={() => setPreviewKey(previewKey === video.key ? null : video.key)} aria-label={`تشغيل فيديو «${item.text}»`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted">
-                        <Play className="size-3.5" aria-hidden="true" /> تشغيل
-                      </button>
-                      <button type="button" disabled={busy} onClick={() => editLink(video)} aria-label={`تعديل أو استبدال فيديو «${item.text}»`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-primary/40 bg-primary/5 px-2.5 py-1.5 text-xs font-bold text-primary hover:bg-primary/10 disabled:opacity-50">
-                        <Video className="size-3.5" aria-hidden="true" /> تعديل / استبدال
-                      </button>
-                      <button type="button" disabled={busy} onClick={() => void unlink(video)} aria-label={`حذف فيديو «${item.text}»`} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-destructive/40 px-2.5 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/5 disabled:opacity-50">
-                        <Trash2 className="size-3.5" aria-hidden="true" /> حذف
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" disabled={busy} onClick={() => addFor(item)} aria-label={`إضافة فيديو لـ«${item.text}»`} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:brightness-110 disabled:opacity-50">
-                      <Plus className="size-3.5" aria-hidden="true" /> إضافة فيديو
-                    </button>
-                  )}
-                </div>
-                {video && previewKey === video.key && video.row.video_path && (
-                  <video src={mediaUrl("sign-videos", video.row.video_path)} controls autoPlay playsInline className="aspect-video w-full max-w-xl rounded-lg bg-black" />
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
 
       <form ref={formRef} onSubmit={submit} className="scroll-mt-28 grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-5 md:grid-cols-2" aria-label="ربط فيديو لغة إشارة بصفحة أو نص">
