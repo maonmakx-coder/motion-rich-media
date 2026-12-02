@@ -48,7 +48,7 @@ describe("department sections: one small video button beside each title, each wi
   it("shows the same small ▶ button beside every section title, outside the heading text", () => {
     render(<Sections slug="educational-technology" />);
     for (const title of SECTIONS) {
-      const button = screen.getByRole("button", { name: `لغة الإشارة: ${title} – قسم تكنولوجيا التعليم` });
+      const button = screen.getByRole("button", { name: `شاهد الفيديو: ${title} – قسم تكنولوجيا التعليم` });
       expect(button.querySelector(".lucide-play")).not.toBeNull();
       expect(button.className).toContain("h-7");
       // The heading keeps exactly its text, so the admin's link to it stays the same.
@@ -68,7 +68,7 @@ describe("department sections: one small video button beside each title, each wi
     };
     render(<Sections slug="educational-technology" />);
     const open = async (title: string) => {
-      await press(screen.getByRole("button", { name: `لغة الإشارة: ${title} – قسم تكنولوجيا التعليم` }));
+      await press(screen.getByRole("button", { name: `شاهد الفيديو: ${title} – قسم تكنولوجيا التعليم` }));
       const dialog = screen.getByRole("dialog");
       const source = dialog.querySelector("video")?.getAttribute("src") ?? null;
       const text = dialog.textContent ?? "";

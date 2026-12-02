@@ -71,17 +71,6 @@ function DeptPage() {
               </ul>
             </Block>
           </Reveal>
-          <Reveal>
-            <Block icon={BookOpen} title="من المواد الدراسية" deptName={dept.name}>
-              <Stagger className="flex flex-wrap gap-2" gap={0.04}>
-                {dept.courses.map((c) => (
-                  <StaggerItem key={c}>
-                    <span className="inline-block rounded-full border border-border bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground transition hover:-translate-y-1 hover:bg-gold hover:text-gold-foreground">{c}</span>
-                  </StaggerItem>
-                ))}
-              </Stagger>
-            </Block>
-          </Reveal>
           <div className="grid gap-6 md:grid-cols-2">
             <Reveal from="right">
               <Block icon={Layers} title="طبيعة الدراسة" deptName={dept.name}><p className="text-muted-foreground">{dept.studyNature}</p></Block>
