@@ -230,7 +230,7 @@ describe("section headings", () => {
       <section><h2> الجداول   الدراسية </h2><h3>الفرقة الأولى</h3></section>
       <h2>الجداول الدراسية</h2>
       <div role="dialog"><h2>نافذة</h2></div>
-      <div data-sign-language-ui><h2>لغة الإشارة: الجداول</h2></div>
+      <div data-sign-language-ui><h2>شاهد الفيديو: الجداول</h2></div>
       <h3></h3>
     </main>
     <footer><h2>تواصل معنا</h2></footer>

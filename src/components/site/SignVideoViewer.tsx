@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Hand, Maximize, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
+import { Hand, Maximize, Pause, Play, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { mediaUrl } from "@/lib/media";
 
@@ -71,6 +71,14 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
     // Only when the video changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.key]);
+
+  /** «إعادة»: plays the video again from the start. */
+  function restart() {
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = 0;
+    void video.play?.()?.catch(() => setPaused(true));
+  }
 
   function togglePlay() {
     const video = videoRef.current;
@@ -175,6 +183,9 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
               <button type="button" onClick={togglePlay} className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground">
                 {paused ? <Play className="size-4 fill-current" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}
                 {paused ? "تشغيل" : "إيقاف مؤقت"}
+              </button>
+              <button type="button" onClick={restart} className="inline-flex h-10 items-center gap-2 rounded-full border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted">
+                <RotateCcw className="size-4" aria-hidden="true" /> إعادة
               </button>
               <button type="button" onClick={toggleMute} aria-pressed={muted} className="inline-flex h-10 items-center gap-2 rounded-full border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted">
                 {muted ? <VolumeX className="size-4" aria-hidden="true" /> : <Volume2 className="size-4" aria-hidden="true" />}

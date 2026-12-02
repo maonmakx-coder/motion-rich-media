@@ -33,6 +33,7 @@ beforeEach(() => {
   links.unlinkVideo.mockResolvedValue({ ok: true, keptInLibrary: true });
   links.uploadLibraryVideo.mockResolvedValue(uploaded);
   vi.stubGlobal("fetch", vi.fn(async () => new Response(pageHtml, { status: 200 })));
+  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 describe("admin: linking sign-language videos to pages and content", () => {
@@ -114,7 +115,7 @@ describe("admin: linking sign-language videos to pages and content", () => {
     expect(links.uploadLibraryVideo).not.toHaveBeenCalled();
   });
 
-  it("shows coverage, keeps links whose text changed, and unlinks without deleting the video", async () => {
+  it("shows coverage, keeps links whose text changed, and «حذف الفيديو» removes it from that text", async () => {
     await renderManager({
       "sign:/schedules": row("sign:/schedules", "شرح الجداول"),
       "sign:/schedules#جداول قديمة": row("sign:/schedules#جداول قديمة", "شرح قديم"),
@@ -128,10 +129,11 @@ describe("admin: linking sign-language videos to pages and content", () => {
     expect(screen.getByText("روابط تظهر في كل صفحات الموقع")).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "إلغاء ربط شرح قديم" }));
+      fireEvent.click(screen.getByRole("button", { name: "حذف فيديو شرح قديم" }));
     });
+    expect(window.confirm).toHaveBeenCalled();
     expect(links.unlinkVideo).toHaveBeenCalledWith("sign:/schedules#جداول قديمة");
-    expect(screen.getByRole("status")).toHaveTextContent("الفيديو باقٍ في مكتبة الفيديوهات");
+    expect(screen.getByRole("status")).toHaveTextContent("تم حذف الفيديو من «جداول قديمة»");
   });
 
   it("«تغيير الفيديو» opens a saved link in the form; «حفظ الفيديو» saves the new video to the same place", async () => {
@@ -149,5 +151,48 @@ describe("admin: linking sign-language videos to pages and content", () => {
     });
     expect(links.linkVideo).toHaveBeenCalledWith("sign:/schedules#مواعيد المحاضرات", "شرح المواعيد", "مواعيد المحاضرات", uploaded);
     expect(screen.getByRole("status")).toHaveTextContent("تم حفظ الفيديو الجديد لـ«مواعيد المحاضرات»");
+  });
+
+  it("is named «إدارة فيديوهات لغة الإشارة» and shows which texts have a video and which need one", async () => {
+    await renderManager({ "sign:/schedules#مواعيد المحاضرات": row("sign:/schedules#مواعيد المحاضرات", "شرح المواعيد") });
+    expect(screen.getByRole("heading", { name: "إدارة فيديوهات لغة الإشارة" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("الصفحة"), { target: { value: "/schedules" } });
+    await waitFor(() => expect(screen.getByText("عناصر الصفحة الحالية: 5")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "تحتاج إلى فيديو (3)" })).toBeInTheDocument();
+    // Texts without a video: «غير موجود – يحتاج إلى إضافة فيديو» and an «إضافة فيديو» button.
+    const missing = document.querySelectorAll('[data-sign-status="missing"]');
+    expect([...missing].map((item) => item.querySelector(".text-sm")?.textContent)).toEqual(["الجداول", "الجداول الدراسية", "إظهار كل الجداول"]);
+    expect(missing[0]).toHaveTextContent("غير موجود – يحتاج إلى إضافة فيديو");
+
+    fireEvent.click(screen.getByRole("button", { name: "لها فيديو (1)" }));
+    const linked = document.querySelector('[data-sign-status="linked"]')!;
+    expect(linked).toHaveTextContent("مواعيد المحاضرات");
+    expect(linked).toHaveTextContent("الفيديو موجود");
+    expect(screen.getByRole("button", { name: "تعديل أو استبدال فيديو «مواعيد المحاضرات»" })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حذف فيديو «مواعيد المحاضرات»" }));
+    });
+    expect(links.unlinkVideo).toHaveBeenCalledWith("sign:/schedules#مواعيد المحاضرات");
+
+    // «إضافة فيديو» → «رفع فيديو» → «حفظ الفيديو» links the upload to exactly that text.
+    fireEvent.click(screen.getByRole("button", { name: "تحتاج إلى فيديو (3)" }));
+    fireEvent.click(screen.getByRole("button", { name: "إضافة فيديو لـ«الجداول الدراسية»" }));
+    expect(screen.getByLabelText(/ما الذي يشرحه الفيديو/)).toHaveValue("الجداول الدراسية");
+    expect(screen.getByText("رفع فيديو")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/فيديو لغة الإشارة \(MP4/), { target: { files: [mp4()] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حفظ الفيديو" }));
+    });
+    expect(links.linkVideo).toHaveBeenCalledWith("sign:/schedules#الجداول الدراسية", "شرح «الجداول الدراسية»", "الجداول الدراسية", uploaded);
+  });
+
+  it("does nothing when the admin cancels «حذف»", async () => {
+    vi.mocked(window.confirm).mockReturnValue(false);
+    await renderManager({ "sign:/schedules": row("sign:/schedules", "شرح الجداول") });
+    fireEvent.click(screen.getByRole("button", { name: "إدارة فيديوهات صفحة الجداول ومواعيد المحاضرات" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "حذف فيديو شرح الجداول" }));
+    });
+    expect(links.unlinkVideo).not.toHaveBeenCalled();
   });
 });

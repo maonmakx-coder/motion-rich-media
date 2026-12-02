@@ -44,9 +44,9 @@ describe("«لغة الإشارة» inside each department card", () => {
     expect(within(link).getByRole("img", { name: department.name })).toBeInTheDocument();
     expect(within(link).getByRole("heading", { name: department.name })).toBeInTheDocument();
     expect(within(link).getByText(/استكشف القسم/)).toBeInTheDocument();
-    const button = screen.getByRole("button", { name: `لغة الإشارة: شرح قسم ${department.name}` });
+    const button = screen.getByRole("button", { name: `شاهد الفيديو: شرح قسم ${department.name}` });
     expect(link.contains(button)).toBe(false); // no button inside a link
-    expect(button.querySelector(".lucide-hand")).not.toBeNull();
+    expect(button).toHaveTextContent("شاهد الفيديو");
     expect(button.querySelector(".lucide-play")).not.toBeNull();
     expect(button.className).toContain("absolute");
   });
@@ -54,7 +54,7 @@ describe("«لغة الإشارة» inside each department card", () => {
   it("plays the department's video linked from the admin panel", async () => {
     site.videos = { [`sign:/departments#${department.name}`]: row(`sign:/departments#${department.name}`, "شرح القسم") };
     render(<DeptCard d={department} />);
-    await click(screen.getByRole("button", { name: /لغة الإشارة: شرح قسم/ }));
+    await click(screen.getByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
     const window = screen.getByRole("dialog");
     expect(window.querySelector("video")?.getAttribute("src")).toContain(encodeURIComponent(encodeURIComponent("شرح القسم")));
     expect(window.querySelector("video")).toHaveAttribute("autoplay");
@@ -64,20 +64,20 @@ describe("«لغة الإشارة» inside each department card", () => {
     router.pathname = "/";
     site.videos = { [`sign:/departments/${department.slug}`]: row(`sign:/departments/${department.slug}`, "شرح صفحة القسم") };
     render(<DeptCard d={department} />);
-    await click(screen.getByRole("button", { name: /لغة الإشارة: شرح قسم/ }));
+    await click(screen.getByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
     expect(screen.getByRole("dialog").querySelector("video")).not.toBeNull();
   });
 
   it("says the video is not available yet when none is linked", async () => {
     render(<DeptCard d={department} />);
-    await click(screen.getByRole("button", { name: /لغة الإشارة: شرح قسم/ }));
+    await click(screen.getByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
     expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent("فيديو لغة الإشارة غير متوفر حاليًا لهذا الجزء.");
     expect(screen.getByRole("dialog").querySelector("video")).toBeNull();
   });
 
   it("covers every department of the site", () => {
     render(<>{departments.map((d) => <DeptCard key={d.slug} d={d} />)}</>);
-    expect(screen.getAllByRole("button", { name: /^لغة الإشارة: شرح قسم / })).toHaveLength(departments.length);
+    expect(screen.getAllByRole("button", { name: /^شاهد الفيديو: شرح قسم / })).toHaveLength(departments.length);
   });
 });
 
@@ -89,7 +89,7 @@ describe("«لغة الإشارة» buttons in cards (terms, lecture table)", ()
         <SignSlotButton text="المحاضرة" label="شرح مصطلح «المحاضرة»" matchLabels />
       </div>,
     );
-    await click(screen.getByRole("button", { name: "لغة الإشارة: شرح مصطلح «المحاضرة»" }));
+    await click(screen.getByRole("button", { name: "شاهد الفيديو: شرح مصطلح «المحاضرة»" }));
     expect(onCard).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
@@ -98,7 +98,7 @@ describe("«لغة الإشارة» buttons in cards (terms, lecture table)", ()
     router.pathname = "/deaf-support";
     site.videos = { "deaf-support:term:1": row("deaf-support:term:1", "المحاضرة", { page: "/deaf-support" }) };
     render(<SignSlotButton text="المحاضرة" matchLabels />);
-    await click(screen.getByRole("button", { name: "لغة الإشارة: شرح «المحاضرة»" }));
+    await click(screen.getByRole("button", { name: "شاهد الفيديو: شرح «المحاضرة»" }));
     expect(screen.getByRole("dialog").querySelector("video")).not.toBeNull();
   });
 
