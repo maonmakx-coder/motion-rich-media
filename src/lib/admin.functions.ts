@@ -201,6 +201,38 @@ export const unlinkSignVideo = createServerFn({ method: "POST" })
   });
 
 
+// Admin only («مكتبة فيديوهات الموقع»): show a video in another place of the site. The record keeps
+// its file, name and cover; only where it is shown changes. Nothing is overwritten.
+export const moveSignVideo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => z.object({
+    from: z.string().trim().min(1).max(300),
+    to: z.string().trim().min(1).max(300),
+    lesson: z.string().trim().min(1).max(200),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
+    const { data: role, error: roleError } = await context.supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
+    if (!/^(sign:|sign-library:)/.test(data.from) || !data.to.startsWith("sign:")) throw new Error("يمكن نقل فيديوهات الصفحات والنصوص فقط");
+    if (data.from === data.to) return { ok: true };
+    const { data: taken, error: takenError } = await context.supabase.from("sign_videos").select("key").eq("key", data.to).maybeSingle();
+    if (takenError) throw new Error("تعذر قراءة بيانات الفيديو");
+    if (taken) throw new Error("يوجد فيديو محفوظ بالفعل في هذا المكان. احذفه أو استبدله أولًا.");
+    const { data: moved, error } = await context.supabase
+      .from("sign_videos")
+      .update({ key: data.to, page: "sign-pages", lesson: data.lesson })
+      .eq("key", data.from)
+      .select("key");
+    if (error || !moved?.length) throw new Error("تعذر نقل الفيديو");
+    return { ok: true };
+  });
+
 // Admin-only directory of Auth accounts. Password hashes and credentials are never returned.
 export const listAdminAuthUsers = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
