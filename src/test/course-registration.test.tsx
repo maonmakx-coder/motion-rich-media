@@ -2,6 +2,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildStudentRegistrationRows,
+  coursesCountLabel,
+  formatSaveDate,
+  formatSaveTime,
   coursesForStudent,
   filterRegistrationRows,
   registeredCount,
@@ -24,6 +27,7 @@ const db = vi.hoisted(() => ({
   settings: { is_open: true, opens_at: null, closes_at: null, note: "", updated_at: "2026-12-01T00:00:00Z" } as Record<string, unknown>,
   profile: { full_name: "طالب تجريبي", email: "s@example.com", department: "educational-technology", study_year: "0", student_code: null } as Record<string, unknown>,
   upserts: 0,
+  saveTimes: ["2026-12-02T14:10:00Z", "2026-12-02T15:25:00Z", "2026-12-02T16:00:00Z"],
 }));
 
 vi.mock("@/integrations/supabase/client", () => {
@@ -38,7 +42,8 @@ vi.mock("@/integrations/supabase/client", () => {
         if (pending) {
           db.upserts += 1;
           const previous = db.registrations.get(pending.user_id);
-          const row = { user_id: pending.user_id, course_ids: pending.course_ids, created_at: previous?.created_at ?? "2026-12-02T10:00:00Z", updated_at: "2026-12-02T10:05:00Z" };
+          const savedAt = db.saveTimes[db.upserts - 1] ?? "2026-12-02T17:00:00Z";
+          const row = { user_id: pending.user_id, course_ids: pending.course_ids, created_at: previous?.created_at ?? savedAt, updated_at: savedAt };
           db.registrations.set(pending.user_id, row);
           return { data: row, error: null };
         }
@@ -90,6 +95,13 @@ describe("course registration helpers", () => {
     const list = [course("general"), course("tech-1", { dept_slug: "educational-technology", year_index: 0 }), course("tech-2", { dept_slug: "educational-technology", year_index: 1 }), course("music-1", { dept_slug: "music-education", year_index: 0 })];
     expect(coursesForStudent(list, "educational-technology", "0").map((c) => c.id)).toEqual(["general", "tech-1"]);
     expect(coursesForStudent(list, null, null).map((c) => c.id)).toEqual(["general"]);
+  });
+
+  it("formats the save date and time in the college's time zone, and counts courses in Arabic", () => {
+    expect(formatSaveDate("2026-12-02T14:10:00Z")).toBe("02/12/2026");
+    expect(formatSaveTime("2026-12-02T14:10:00Z")).toBe("04:10 م");
+    expect(formatSaveDate(null)).toBe("—");
+    expect([1, 2, 3, 11].map(coursesCountLabel)).toEqual(["مادة واحدة", "مادتان", "3 مواد", "11 مادة"]);
   });
 
   it("counts only existing, distinct courses", () => {
@@ -151,19 +163,32 @@ describe("CourseRegistrationPanel", () => {
     expect(screen.getByText(/ET101/)).toBeInTheDocument();
     expect(screen.getAllByText("غير مسجلة")).toHaveLength(2);
 
+    expect(screen.queryByText(/حالة التسجيل/)).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("checkbox", { name: /مقدمة في تكنولوجيا التعليم/ }));
-    fireEvent.click(screen.getByRole("button", { name: "حفظ تسجيل المواد" }));
+    fireEvent.click(screen.getByRole("button", { name: "حفظ المواد" }));
     await flush();
-    expect(screen.getByText("تم حفظ تسجيل المواد بنجاح")).toBeInTheDocument();
+    const summary = () => document.querySelector("[data-saved-summary]") as HTMLElement;
+    expect(summary()).toHaveTextContent("حالة التسجيل: تم حفظ المواد بنجاح");
+    expect(summary()).toHaveTextContent("عدد المواد المسجلة: مادة واحدة");
+    expect(summary()).toHaveTextContent("مقدمة في تكنولوجيا التعليم");
+    expect(summary()).toHaveTextContent("تاريخ الحفظ: 02/12/2026");
+    expect(summary()).toHaveTextContent("وقت الحفظ: 04:10 م");
     expect(screen.getByText(/عدد المواد المسجلة: ١ من ٢/)).toBeInTheDocument();
     expect(db.registrations.get("student-1")?.course_ids).toEqual(["c1"]);
+    // Nothing changed yet: «حفظ التعديلات» waits for a change.
+    expect(screen.getByRole("button", { name: "حفظ التعديلات" })).toBeDisabled();
 
-    // Edit and save again: the same registration row is updated.
+    // Edit and save again: the same registration row is updated, with a new save time.
     fireEvent.click(screen.getByRole("checkbox", { name: /لغة إنجليزية/ }));
-    fireEvent.click(screen.getByRole("button", { name: "حفظ تسجيل المواد" }));
+    expect(summary()).toHaveTextContent("التعديلات الحالية لم تُحفظ بعد");
+    fireEvent.click(screen.getByRole("button", { name: "حفظ التعديلات" }));
     await flush();
     expect(db.registrations.size).toBe(1);
     expect(db.registrations.get("student-1")?.course_ids).toEqual(["c1", "c2"]);
+    expect(summary()).toHaveTextContent("عدد المواد المسجلة: مادتان");
+    expect(summary()).toHaveTextContent("لغة إنجليزية");
+    expect(summary()).toHaveTextContent("وقت الحفظ: 05:25 م");
 
     // Coming back shows what was saved.
     view.unmount();
@@ -179,6 +204,6 @@ describe("CourseRegistrationPanel", () => {
     render(<CourseRegistrationPanel />);
     await flush();
     expect(screen.getByRole("checkbox", { name: /لغة إنجليزية/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "حفظ تسجيل المواد" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "حفظ المواد" })).toBeDisabled();
   });
 });

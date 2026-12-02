@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { BookOpen, ClipboardList, Plus, RefreshCw, Save, Search, Trash2 } from "lucide-react";
+import { BookOpen, ClipboardList, Eye, Plus, RefreshCw, Save, Search, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { departments, years } from "@/lib/site-data";
 import {
   COURSE_COLUMNS,
   SETTINGS_COLUMNS,
   buildStudentRegistrationRows,
+  coursesCountLabel,
+  formatSaveDate,
+  formatSaveTime,
+  savedCourses,
   filterRegistrationRows,
-  formatDateTime,
   formatHours,
   normalizeCourse,
   registrationDb,
@@ -18,6 +22,7 @@ import {
   type CourseRegistration,
   type RegistrationFilter,
   type RegistrationSettings,
+  type StudentRegistrationRow,
 } from "@/lib/course-registration";
 
 const ADMIN_EMAIL = "admin@edusp-portal.app";
@@ -25,6 +30,9 @@ const AUTO_REFRESH_MS = 30000;
 
 const departmentName = (slug: string | null) => (slug ? departments.find((d) => d.slug === slug)?.name ?? slug : "كل الأقسام");
 const yearName = (value: string | number | null) => (value === null || value === "" ? "كل الفرق" : years[Number(value)] ?? String(value));
+// A student's own department / year («—» when the student has not saved it yet).
+const studentDepartment = (slug: string | null) => (slug ? departments.find((d) => d.slug === slug)?.name ?? slug : "—");
+const studentYear = (value: string | null) => (value === null || value === "" ? "—" : years[Number(value)] ?? value);
 const normalize = (text: string) => text.replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim().toLowerCase();
 
 /** ISO time → value for <input type="datetime-local"> in the viewer's local time, and back. */
@@ -39,7 +47,7 @@ const fromLocalInput = (value: string) => (value ? new Date(value).toISOString()
 
 const FILTERS: Array<{ id: RegistrationFilter; label: string }> = [
   { id: "all", label: "كل الطلاب" },
-  { id: "registered", label: "تم التسجيل" },
+  { id: "registered", label: "تم الحفظ" },
   { id: "not-registered", label: "لم يسجل بعد" },
 ];
 
@@ -66,6 +74,7 @@ export function CourseRegistrationTrackingPanel() {
   const [courseDraft, setCourseDraft] = useState<CourseDraft>(emptyCourseDraft);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [openStudentId, setOpenStudentId] = useState<string | null>(null);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -114,8 +123,6 @@ export function CourseRegistrationTrackingPanel() {
       .filter((row) => !term || normalize(`${row.full_name} ${row.email ?? ""} ${row.student_code ?? ""}`).includes(term))
       .sort((a, b) => Number(b.registered) - Number(a.registered) || (b.savedAt ?? "").localeCompare(a.savedAt ?? "") || a.full_name.localeCompare(b.full_name, "ar"));
   }, [rows, filter, query]);
-  const courseNames = useMemo(() => new Map(courses.map((course) => [course.id, course.name])), [courses]);
-  const registrationsByUser = useMemo(() => new Map(registrations.map((item) => [item.user_id, item])), [registrations]);
   const windowState = registrationWindowState(settings);
 
   async function run(action: () => Promise<void>, success: string, failure: string) {
@@ -192,14 +199,22 @@ export function CourseRegistrationTrackingPanel() {
 
   const statusBadge = (registered: boolean) => (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${registered ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"}`}>
-      <span aria-hidden="true">{registered ? "🟢" : "🔴"}</span> {registered ? "تم التسجيل" : "لم يسجل بعد"}
+      <span aria-hidden="true">{registered ? "🟢" : "🔴"}</span> {registered ? "تم الحفظ" : "لم يسجل بعد"}
     </span>
   );
-  const registeredList = (userId: string) => {
-    const ids = registrationsByUser.get(userId)?.course_ids ?? [];
-    const names = ids.map((id) => courseNames.get(id)).filter(Boolean);
-    return names.length ? names.join("، ") : "";
-  };
+  const courseNamesOf = (row: StudentRegistrationRow) => savedCourses(row.courseIds, courses).map((course) => course.name);
+  const openStudent = rows.find((row) => row.id === openStudentId) ?? null;
+  const openStudentCourses = openStudent ? savedCourses(openStudent.courseIds, courses) : [];
+  const viewButton = (row: StudentRegistrationRow, className = "") => (
+    <button
+      type="button"
+      onClick={() => setOpenStudentId(row.id)}
+      aria-label={`عرض بيانات ${row.full_name || "الطالب"}`}
+      className={`inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-primary/40 px-3 py-2 text-sm font-semibold text-primary transition hover:bg-primary/5 ${className}`}
+    >
+      <Eye className="size-4" aria-hidden="true" /> عرض البيانات
+    </button>
+  );
 
   return (
     <section id="course-registration-tracking" className="scroll-mt-28 space-y-5 rounded-2xl border border-border bg-card p-5 shadow-soft">
@@ -218,8 +233,8 @@ export function CourseRegistrationTrackingPanel() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">إجمالي الطلاب</p><p className="mt-1 text-2xl font-bold text-foreground" data-stat="total">{stats.total.toLocaleString("ar-EG")}</p></div>
-        <div className="rounded-xl bg-success/10 p-4"><p className="text-sm text-muted-foreground">سجّلوا</p><p className="mt-1 text-2xl font-bold text-success" data-stat="registered">{stats.registered.toLocaleString("ar-EG")}</p></div>
-        <div className="rounded-xl bg-destructive/10 p-4"><p className="text-sm text-muted-foreground">لم يسجلوا</p><p className="mt-1 text-2xl font-bold text-destructive" data-stat="not-registered">{stats.notRegistered.toLocaleString("ar-EG")}</p></div>
+        <div className="rounded-xl bg-success/10 p-4"><p className="text-sm text-muted-foreground">سجّلوا المواد</p><p className="mt-1 text-2xl font-bold text-success" data-stat="registered">{stats.registered.toLocaleString("ar-EG")}</p></div>
+        <div className="rounded-xl bg-destructive/10 p-4"><p className="text-sm text-muted-foreground">لم يسجلوا بعد</p><p className="mt-1 text-2xl font-bold text-destructive" data-stat="not-registered">{stats.notRegistered.toLocaleString("ar-EG")}</p></div>
         <div className="rounded-xl bg-primary/10 p-4"><p className="text-sm text-muted-foreground">نسبة التسجيل</p><p className="mt-1 text-2xl font-bold text-primary" data-stat="rate">{stats.rate.toLocaleString("ar-EG")}٪</p></div>
       </div>
 
@@ -245,49 +260,66 @@ export function CourseRegistrationTrackingPanel() {
         <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا يوجد طلاب مطابقون لهذا الفلتر.</p>
       ) : (
         <>
-          {/* Phones: one card per student. */}
-          <ul className="space-y-3 md:hidden">
-            {visibleRows.map((row) => (
-              <li key={row.id} className="space-y-2 rounded-xl border border-border p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-bold text-foreground">{row.full_name || "—"}</p>
-                    <p className="break-all text-xs text-muted-foreground">{row.email ?? ""}</p>
+          {/* Phones: one card per student with the same details as the table. */}
+          <ul className="space-y-3 lg:hidden">
+            {visibleRows.map((row) => {
+              const names = courseNamesOf(row);
+              return (
+                <li key={row.id} className="space-y-3 rounded-xl border border-border p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-foreground">{row.full_name || "—"}</p>
+                      <p className="text-sm text-muted-foreground">{studentDepartment(row.department)} · {studentYear(row.study_year)}</p>
+                    </div>
+                    {statusBadge(row.registered)}
                   </div>
-                  {statusBadge(row.registered)}
-                </div>
-                <p className="text-sm text-muted-foreground">الكود: {row.student_code || "—"} · المواد المسجلة: {row.registeredCourses.toLocaleString("ar-EG")}</p>
-                <p className="text-sm text-muted-foreground">آخر حفظ: {formatDateTime(row.savedAt)}</p>
-                {row.registered && <p className="text-xs text-muted-foreground">المواد: {registeredList(row.id)}</p>}
-              </li>
-            ))}
+                  <dl className="grid grid-cols-3 gap-2 rounded-lg bg-muted p-3 text-center text-sm">
+                    <div><dt className="text-xs text-muted-foreground">عدد المواد</dt><dd className="font-bold text-foreground">{row.registered ? coursesCountLabel(row.registeredCourses) : "—"}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">تاريخ الحفظ</dt><dd className="font-bold text-foreground" dir="ltr">{formatSaveDate(row.savedAt)}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">وقت الحفظ</dt><dd className="font-bold text-foreground">{formatSaveTime(row.savedAt)}</dd></div>
+                  </dl>
+                  {names.length > 0 && <p className="text-sm text-foreground"><span className="text-muted-foreground">المواد: </span>{names.join("، ")}</p>}
+                  {viewButton(row, "w-full")}
+                </li>
+              );
+            })}
           </ul>
-          {/* Larger screens: table. */}
-          <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
+          {/* Larger screens: table, ordered by status then most recent save. */}
+          <div className="hidden overflow-x-auto rounded-xl border border-border lg:block">
             <table className="w-full text-right text-sm">
               <thead className="bg-muted text-muted-foreground">
                 <tr>
-                  <th className="p-3 font-semibold">اسم الطالب</th>
-                  <th className="p-3 font-semibold">الكود / الرقم الجامعي</th>
-                  <th className="p-3 font-semibold">حالة التسجيل</th>
-                  <th className="p-3 font-semibold">عدد المواد المسجلة</th>
-                  <th className="p-3 font-semibold">آخر حفظ للتسجيل</th>
+                  <th scope="col" className="p-3 font-semibold">اسم الطالب</th>
+                  <th scope="col" className="p-3 font-semibold">القسم</th>
+                  <th scope="col" className="p-3 font-semibold">الفرقة</th>
+                  <th scope="col" className="p-3 font-semibold">المواد المسجلة</th>
+                  <th scope="col" className="p-3 font-semibold">عدد المواد</th>
+                  <th scope="col" className="p-3 font-semibold">تاريخ الحفظ</th>
+                  <th scope="col" className="p-3 font-semibold">وقت الحفظ</th>
+                  <th scope="col" className="p-3 font-semibold">حالة التسجيل</th>
+                  <th scope="col" className="p-3 font-semibold"><span className="sr-only">بيانات الطالب</span></th>
                 </tr>
               </thead>
               <tbody>
-                {visibleRows.map((row) => (
-                  <tr key={row.id} className="border-t border-border align-top">
-                    <td className="p-3">
-                      <p className="font-bold text-foreground">{row.full_name || "—"}</p>
-                      <p className="text-xs text-muted-foreground">{row.email ?? ""}</p>
-                      {row.registered && <p className="mt-1 max-w-xs text-xs text-muted-foreground">المواد: {registeredList(row.id)}</p>}
-                    </td>
-                    <td className="p-3 text-foreground">{row.student_code || "—"}</td>
-                    <td className="p-3">{statusBadge(row.registered)}</td>
-                    <td className="p-3 text-foreground">{row.registeredCourses.toLocaleString("ar-EG")}</td>
-                    <td className="p-3 text-foreground">{formatDateTime(row.savedAt)}</td>
-                  </tr>
-                ))}
+                {visibleRows.map((row) => {
+                  const names = courseNamesOf(row);
+                  return (
+                    <tr key={row.id} className="border-t border-border align-top">
+                      <td className="p-3">
+                        <p className="font-bold text-foreground">{row.full_name || "—"}</p>
+                        {row.student_code && <p className="text-xs text-muted-foreground">الكود: {row.student_code}</p>}
+                      </td>
+                      <td className="p-3 text-foreground">{studentDepartment(row.department)}</td>
+                      <td className="p-3 whitespace-nowrap text-foreground">{studentYear(row.study_year)}</td>
+                      <td className="max-w-56 p-3 text-foreground">{names.length ? names.join("، ") : "—"}</td>
+                      <td className="p-3 whitespace-nowrap text-foreground">{row.registered ? coursesCountLabel(row.registeredCourses) : "—"}</td>
+                      <td className="p-3 whitespace-nowrap text-foreground" dir="ltr">{formatSaveDate(row.savedAt)}</td>
+                      <td className="p-3 whitespace-nowrap text-foreground">{formatSaveTime(row.savedAt)}</td>
+                      <td className="p-3">{statusBadge(row.registered)}</td>
+                      <td className="p-3">{viewButton(row)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -359,6 +391,52 @@ export function CourseRegistrationTrackingPanel() {
           </ul>
         )}
       </details>
+
+      <Dialog open={openStudent !== null} onOpenChange={(open) => !open && setOpenStudentId(null)}>
+        <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto text-right sm:max-w-lg [&>button:last-child]:left-4 [&>button:last-child]:right-auto">
+          {openStudent && (
+            <>
+              <DialogHeader className="text-right sm:text-right">
+                <DialogTitle className="pe-0 ps-8 text-xl text-foreground">{openStudent.full_name || "طالب"}</DialogTitle>
+                <DialogDescription>بيانات تسجيل المواد المحفوظة لهذا الطالب.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4" data-student-details>
+                <div>{statusBadge(openStudent.registered)}</div>
+                <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                  <div className="min-w-0"><dt className="inline text-muted-foreground">البريد الإلكتروني: </dt><dd className="inline break-all font-semibold text-foreground">{openStudent.email ?? "—"}</dd></div>
+                  <div><dt className="inline text-muted-foreground">الكود / الرقم الجامعي: </dt><dd className="inline font-semibold text-foreground">{openStudent.student_code || "—"}</dd></div>
+                  <div><dt className="inline text-muted-foreground">القسم: </dt><dd className="inline font-semibold text-foreground">{studentDepartment(openStudent.department)}</dd></div>
+                  <div><dt className="inline text-muted-foreground">الفرقة: </dt><dd className="inline font-semibold text-foreground">{studentYear(openStudent.study_year)}</dd></div>
+                </dl>
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted p-3 text-center text-sm">
+                  <div><p className="text-xs text-muted-foreground">عدد المواد</p><p className="font-bold text-foreground">{openStudent.registered ? coursesCountLabel(openStudent.registeredCourses) : "—"}</p></div>
+                  <div><p className="text-xs text-muted-foreground">تاريخ آخر حفظ</p><p className="font-bold text-foreground" dir="ltr">{formatSaveDate(openStudent.savedAt)}</p></div>
+                  <div><p className="text-xs text-muted-foreground">وقت آخر حفظ</p><p className="font-bold text-foreground">{formatSaveTime(openStudent.savedAt)}</p></div>
+                </div>
+                <div>
+                  <p className="font-semibold text-foreground">المواد التي اختارها الطالب</p>
+                  {openStudentCourses.length === 0 ? (
+                    <p className="mt-2 rounded-lg bg-muted p-3 text-sm text-muted-foreground">لم يحفظ هذا الطالب أي مواد بعد.</p>
+                  ) : (
+                    <ol className="mt-2 divide-y divide-border rounded-xl border border-border">
+                      {openStudentCourses.map((course, index) => (
+                        <li key={course.id} className="flex items-center gap-3 p-3 text-sm">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">{index + 1}</span>
+                          <span className="min-w-0 flex-1 font-semibold text-foreground">{course.name}{course.code && <span className="text-xs font-normal text-muted-foreground"> · <bdi dir="ltr">{course.code}</bdi></span>}</span>
+                          <span className="shrink-0 text-xs text-muted-foreground">{formatHours(course.credit_hours)} ساعات</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+                {openStudent.firstSavedAt && openStudent.firstSavedAt !== openStudent.savedAt && (
+                  <p className="text-xs text-muted-foreground">أول حفظ: <bdi dir="ltr">{formatSaveDate(openStudent.firstSavedAt)}</bdi> – الساعة <bdi>{formatSaveTime(openStudent.firstSavedAt)}</bdi></p>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

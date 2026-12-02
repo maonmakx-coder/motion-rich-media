@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { Session } from "@supabase/supabase-js";
-import { CalendarCheck, CheckCircle2, CircleDashed, ListChecks, LogIn, Save, UserRound } from "lucide-react";
+import { CalendarCheck, CheckCircle2, CircleDashed, ClipboardCheck, ListChecks, LogIn, Save, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { departments, years } from "@/lib/site-data";
 import {
@@ -10,8 +10,12 @@ import {
   SETTINGS_COLUMNS,
   coursesForStudent,
   formatDateTime,
+  coursesCountLabel,
   formatHours,
+  formatSaveDate,
+  formatSaveTime,
   normalizeCourse,
+  savedCourses,
   registrationDb,
   registrationWindowState,
   windowStateLabel,
@@ -49,6 +53,8 @@ export function CourseRegistrationPanel() {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // True right after a successful save, until the student changes something again.
+  const [justSaved, setJustSaved] = useState(false);
 
   const userId = session?.user.id ?? null;
   const isAdmin = session?.user.email?.trim().toLowerCase() === ADMIN_EMAIL;
@@ -140,10 +146,14 @@ export function CourseRegistrationPanel() {
   const missingDetails = Boolean(profile) && (!profile?.department || !profile?.study_year);
   const dirty =
     studentCourses.some((course) => selected.has(course.id) !== savedIds.has(course.id)) || (studentCode.trim() !== (profile?.student_code ?? ""));
+  const savedList = useMemo(() => savedCourses(registration?.course_ids ?? [], studentCourses), [registration, studentCourses]);
+  // First save: «حفظ المواد». After that, changing the choices offers «حفظ التعديلات».
+  const saveLabel = registration ? "حفظ التعديلات" : "حفظ المواد";
 
   function toggle(id: string) {
     if (!windowState.open) return;
     setNotice(null);
+    setJustSaved(false);
     setSelected((previous) => {
       const next = new Set(previous);
       if (next.has(id)) next.delete(id);
@@ -166,6 +176,7 @@ export function CourseRegistrationPanel() {
     savingRef.current = true;
     setSaving(true);
     setNotice(null);
+    setJustSaved(false);
     try {
       const code = studentCode.trim();
       if (code !== (profile?.student_code ?? "")) {
@@ -174,6 +185,7 @@ export function CourseRegistrationPanel() {
         setProfile((previous) => (previous ? { ...previous, student_code: code || null } : previous));
       }
       // One registration per student: the account id is the key, so saving again updates it.
+      // The save date and time are stamped by the database (now()) at this moment, never typed in.
       const { data, error } = await registrationDb
         .from("course_registrations")
         .upsert({ user_id: userId, course_ids: courseIds }, { onConflict: "user_id" })
@@ -183,7 +195,7 @@ export function CourseRegistrationPanel() {
       const saved = data as CourseRegistration;
       setRegistration(saved);
       setSelected(new Set(saved.course_ids));
-      setNotice({ tone: "success", text: SAVE_SUCCESS_MESSAGE });
+      setJustSaved(true);
     } catch (error) {
       console.error("Course registration could not be saved", error);
       const closed = typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "42501";
@@ -227,7 +239,7 @@ export function CourseRegistrationPanel() {
             <ListChecks className="size-8 shrink-0 text-terracotta" />
             <div className="min-w-0">
               <h2 className="text-xl font-bold text-primary">تسجيل المواد – قائمة المواد</h2>
-              <p className="text-sm text-muted-foreground">اختر موادك ثم اضغط «حفظ تسجيل المواد». يُحفظ التسجيل في حسابك ويظهر عند عودتك.</p>
+              <p className="text-sm text-muted-foreground">اختر موادك ثم اضغط «حفظ المواد». يُحفظ التسجيل في حسابك ويظهر عند عودتك.</p>
             </div>
           </div>
 
@@ -259,7 +271,10 @@ export function CourseRegistrationPanel() {
                 </dl>
                 <label className="mt-4 block max-w-sm space-y-1 text-sm text-foreground">
                   الكود / الرقم الجامعي (اختياري)
-                  <input value={studentCode} onChange={(event) => setStudentCode(event.target.value)} maxLength={40} disabled={!windowState.open} inputMode="numeric" className="h-11 w-full rounded-lg border border-input bg-background px-3 disabled:opacity-60" />
+                  <input value={studentCode} onChange={(event) => {
+                    setStudentCode(event.target.value);
+                    setJustSaved(false);
+                  }} maxLength={40} disabled={!windowState.open} inputMode="numeric" className="h-11 w-full rounded-lg border border-input bg-background px-3 disabled:opacity-60" />
                 </label>
                 {missingDetails && (
                   <p className="mt-3 text-sm text-muted-foreground">
@@ -309,18 +324,54 @@ export function CourseRegistrationPanel() {
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground">
                     المواد المختارة الآن: {selectedCount.toLocaleString("ar-EG")} · مجموع الساعات: {formatHours(selectedHours)}
-                    {registration && <> · آخر حفظ: {formatDateTime(registration.updated_at)}</>}
                   </p>
                   <button
                     type="button"
                     onClick={() => void save()}
-                    disabled={saving || !windowState.open || selectedCount === 0}
+                    disabled={saving || !windowState.open || selectedCount === 0 || (Boolean(registration) && !dirty)}
                     className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 py-4 text-lg font-bold text-primary-foreground shadow-soft transition hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Save className="size-5" aria-hidden="true" />
-                    {saving ? "جارٍ الحفظ..." : "حفظ تسجيل المواد"}
+                    {saving ? "جارٍ الحفظ..." : saveLabel}
                   </button>
-                  {dirty && windowState.open && registration && <p className="text-center text-sm text-muted-foreground">لديك تعديلات لم تُحفظ بعد.</p>}
+                  {windowState.open && registration && (
+                    <p className="text-center text-sm text-muted-foreground">
+                      {dirty ? "لديك تعديلات لم تُحفظ بعد. اضغط «حفظ التعديلات» لتحديث تسجيلك." : "لتعديل تسجيلك، غيّر اختياراتك ثم اضغط «حفظ التعديلات»."}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {registration && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-saved-summary
+                  className={`rounded-2xl border-2 p-5 transition ${justSaved ? "border-success bg-success/10 shadow-soft" : "border-success/40 bg-success/5"}`}
+                >
+                  <p className="flex items-center gap-2 text-lg font-bold text-success">
+                    <ClipboardCheck className="size-6 shrink-0" aria-hidden="true" />
+                    حالة التسجيل: {SAVE_SUCCESS_MESSAGE}
+                  </p>
+                  <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+                    <div><dt className="inline text-muted-foreground">عدد المواد المسجلة: </dt><dd className="inline font-bold text-foreground">{coursesCountLabel(savedList.length)}</dd></div>
+                    <div><dt className="inline text-muted-foreground">تاريخ الحفظ: </dt><dd className="inline font-bold text-foreground" dir="ltr">{formatSaveDate(registration.updated_at)}</dd></div>
+                    <div><dt className="inline text-muted-foreground">وقت الحفظ: </dt><dd className="inline font-bold text-foreground">{formatSaveTime(registration.updated_at)}</dd></div>
+                  </dl>
+                  <p className="mt-3 text-sm font-semibold text-foreground">المواد المسجلة:</p>
+                  {savedList.length === 0 ? (
+                    <p className="mt-1 text-sm text-muted-foreground">لا توجد مواد محفوظة من قائمة قسمك الحالية.</p>
+                  ) : (
+                    <ol className="mt-2 list-decimal space-y-1 ps-6 text-foreground">
+                      {savedList.map((course) => (
+                        <li key={course.id}>
+                          {course.name}
+                          {course.code && <span className="text-xs text-muted-foreground"> · <bdi dir="ltr">{course.code}</bdi></span>}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {dirty && <p className="mt-3 text-sm font-semibold text-terracotta">هذا هو آخر تسجيل محفوظ. التعديلات الحالية لم تُحفظ بعد.</p>}
                 </div>
               )}
 
