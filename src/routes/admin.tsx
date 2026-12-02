@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
 import { IconTutorialManager } from "@/components/admin/IconTutorialManager";
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
+import { SiteVideoLibraryManager } from "@/components/admin/SiteVideoLibraryManager";
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
 import { CourseRegistrationTrackingPanel } from "@/components/admin/CourseRegistrationTrackingPanel";
 import { SignContentManager } from "@/components/admin/SignContentManager";
@@ -1093,6 +1094,8 @@ function AdminPage() {
           <CourseRegistrationTrackingPanel />
 
           <AuthAccountsSection />
+
+          <SiteVideoLibraryManager videos={videos} onRefresh={refreshVideos} />
 
           <SignContentManager videos={videos} onRefresh={refreshVideos} />
 
