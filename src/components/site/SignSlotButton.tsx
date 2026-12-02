@@ -17,8 +17,11 @@ type Props = {
   /** Also use a saved word video with exactly this name (term cards). */
   matchLabels?: boolean;
   className?: string;
-  /** "watch": a labelled «مشاهدة الفيديو» button instead of the small icon button. */
-  variant?: "icon" | "watch";
+  /**
+   * "watch": a labelled «مشاهدة الفيديو» button instead of the small icon button.
+   * "play": a small blue «شاهد الفيديو ▶» pill placed beside a section title.
+   */
+  variant?: "icon" | "watch" | "play";
 };
 
 /**
@@ -67,6 +70,23 @@ export function SignSlotButton({ text, label, extraKeys = [], matchLabels = fals
           <Hand className="size-4" aria-hidden="true" />
           <Play className="size-3.5 fill-current" aria-hidden="true" />
           {loading ? "جارٍ فتح الفيديو..." : "مشاهدة الفيديو"}
+        </button>
+      ) : variant === "play" ? (
+        <button
+          type="button"
+          data-sign-language-ui=""
+          data-sign-slot={normalizeSectionTitle(text)}
+          onClick={(event) => void open(event)}
+          aria-busy={loading}
+          aria-label={`شاهد الفيديو: ${name}`}
+          title={`شاهد شرح «${text}» بالفيديو`}
+          className={cn(
+            "relative inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-sea px-3.5 text-sm font-bold text-white shadow-md ring-1 ring-white/30 transition after:absolute after:-inset-1.5 after:content-[''] hover:scale-105 hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60",
+            className,
+          )}
+        >
+          {loading ? "جارٍ الفتح..." : "شاهد الفيديو"}
+          <Play className="size-3.5 fill-current" aria-hidden="true" />
         </button>
       ) : (
         <SignLanguageButton label={name} data-sign-slot={normalizeSectionTitle(text)} onClick={(event) => void open(event)} aria-busy={loading} className={className} />

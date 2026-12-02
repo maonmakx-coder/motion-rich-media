@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { PageHero, SectionTitle } from "@/components/site/PageHero";
 import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { faqs, years } from "@/lib/site-data";
+import { SignSlotButton } from "@/components/site/SignSlotButton";
+import { pageVideoKey } from "@/lib/sign-pages";
 
 export const Route = createFileRoute("/guide")({
   staticData: { sitemap: true },
@@ -39,7 +41,14 @@ function GuidePage() {
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start center", "end center"] });
   return (
     <>
-      <PageHero image={heroImg} eyebrow="أهلاً بك" title="دليل الطالب الجديد" subtitle="خطوة بخطوة من التنسيق حتى أول محاضرة." />
+      <PageHero
+        image={heroImg}
+        eyebrow="أهلاً بك"
+        title="دليل الطالب الجديد"
+        subtitle="خطوة بخطوة من التنسيق حتى أول محاضرة."
+        // The saved «شرح صفحة دليل الطالب الجديد» video.
+        titleAction={<WatchVideo text="دليل الطالب الجديد" label="شرح دليل الطالب الجديد" extraKeys={[pageVideoKey("/guide")]} />}
+      />
 
       <section className="mx-auto grid max-w-7xl gap-6 px-4 py-20 md:grid-cols-3">
         {[
@@ -50,7 +59,10 @@ function GuidePage() {
           <Reveal key={c.t} delay={i * 0.12}>
             <motion.div whileHover={{ y: -8 }} className="h-full rounded-3xl border border-border bg-card p-7 shadow-soft">
               <c.icon className="size-10 text-terracotta" />
-              <h3 className="mt-4 text-xl font-bold text-primary">{c.t}</h3>
+              <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <h3 className="text-xl font-bold text-primary">{c.t}</h3>
+                <WatchVideo text={c.t} />
+              </div>
               <p className="mt-2 text-muted-foreground">{c.d}</p>
               {c.to && <Link to={c.to} className="mt-3 inline-block font-semibold text-terracotta underline-offset-4 hover:underline">اقرأ المزيد</Link>}
             </motion.div>
@@ -60,7 +72,7 @@ function GuidePage() {
 
       <section className="bg-secondary py-20">
         <div className="mx-auto max-w-4xl px-4">
-          <SectionTitle center eyebrow="خطوات التقديم" title="رحلتك في ست خطوات" />
+          <SectionTitle center eyebrow="خطوات التقديم" title="رحلتك في ست خطوات" action={<WatchVideo text="رحلتك في ست خطوات" label="شرح خطوات التقديم الست" />} />
           <div ref={ref} className="relative mt-14">
             <div className="absolute right-7 top-0 h-full w-1 rounded-full bg-border" />
             <motion.div style={{ scaleY: scrollYProgress }} className="absolute right-7 top-0 h-full w-1 origin-top rounded-full bg-gradient-gold" />
@@ -73,7 +85,10 @@ function GuidePage() {
                     </span>
                     <div className="flex-1 rounded-3xl bg-card p-6 shadow-soft">
                       <span className="text-sm font-bold text-terracotta">الخطوة {(i + 1).toLocaleString("ar-EG")}</span>
-                      <h3 className="mt-1 text-xl font-bold text-primary">{s.t}</h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <h3 className="text-xl font-bold text-primary">{s.t}</h3>
+                        <WatchVideo text={s.t} label={`الخطوة ${(i + 1).toLocaleString("ar-EG")}: ${s.t}`} />
+                      </div>
                       <p className="mt-2 text-muted-foreground">{s.d}</p>
                     </div>
                   </div>
@@ -85,7 +100,7 @@ function GuidePage() {
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-20">
-        <SectionTitle eyebrow="الفرق الدراسية" title="نظام الفرق" />
+        <SectionTitle eyebrow="الفرق الدراسية" title="نظام الفرق" action={<WatchVideo text="نظام الفرق" label="شرح نظام الفرق الدراسية" />} />
         <Stagger className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {years.map((y, i) => (
             <StaggerItem key={y}>
@@ -101,7 +116,10 @@ function GuidePage() {
           <div className="flex flex-wrap items-center gap-4 rounded-3xl border border-border bg-card p-6 shadow-soft">
             <ClipboardList className="size-10 text-gold" />
             <div className="flex-1">
-              <h3 className="text-xl font-bold text-primary">اللوائح الدراسية</h3>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <h3 className="text-xl font-bold text-primary">اللوائح الدراسية</h3>
+                <WatchVideo text="اللوائح الدراسية" />
+              </div>
               <p className="text-sm text-muted-foreground">تُتاح اللائحة الداخلية للكلية للتنزيل فور رفعها من لوحة الإدارة.</p>
             </div>
             <Button asChild variant="sea" className="rounded-full"><a href="https://edusp.alexu.edu.eg/index.php/ba/academic-programs" target="_blank" rel="noreferrer">البرامج الأكاديمية الرسمية</a></Button>
@@ -112,7 +130,7 @@ function GuidePage() {
       <section className="relative overflow-hidden py-20">
         <img src={gradImg} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-15" />
         <div className="relative mx-auto max-w-3xl px-4">
-          <SectionTitle center eyebrow="أسئلة شائعة" title="عندك سؤال؟" />
+          <SectionTitle center eyebrow="أسئلة شائعة" title="عندك سؤال؟" action={<WatchVideo text="عندك سؤال؟" label="شرح الأسئلة الشائعة" />} />
           <Reveal className="mt-10">
             <Accordion type="single" collapsible className="space-y-3">
               {faqs.map((f, i) => (
@@ -127,4 +145,9 @@ function GuidePage() {
       </section>
     </>
   );
+}
+
+/** The page's small blue «شاهد الفيديو ▶» button: plays the video the admin linked to this title. */
+function WatchVideo({ text, label, extraKeys }: { text: string; label?: string; extraKeys?: string[] }) {
+  return <SignSlotButton variant="play" text={text} label={label ?? `شرح «${text}»`} extraKeys={extraKeys ?? []} />;
 }
