@@ -65,19 +65,23 @@ function CourseRegistrationPage() {
         <Stagger className="mt-10 grid gap-6 md:grid-cols-3">
           {before.map((c) => {
             const card = (
-              <motion.div whileHover={{ y: -8 }} whileTap={{ y: -2, scale: 0.98 }} className="h-full cursor-pointer rounded-3xl border border-border bg-card p-7 shadow-soft transition-shadow duration-300 group-hover:shadow-lift group-active:shadow-lift">
+              <motion.div whileHover={{ y: -8 }} whileTap={{ y: -2, scale: 0.98 }} className="h-full cursor-pointer rounded-3xl border border-border bg-card p-7 shadow-soft transition-shadow duration-300 group-hover:shadow-lift group-active:shadow-lift group-has-[button[data-sign-slot]]/card:pb-20">
                 <c.icon className="size-10 text-terracotta" />
                 <h3 className="mt-4 text-xl font-bold text-primary">{c.t}</h3>
                 <p className="mt-2 text-muted-foreground">{c.d}</p>
               </motion.div>
             );
             return (
-              <StaggerItem key={c.t} className="h-full">
+              <StaggerItem key={c.t} className="group/card relative h-full">
                 {c.to ? (
                   <Link to={c.to} className={cardLinkClass} data-card={c.t}>{card}</Link>
                 ) : (
                   <a href={`#${c.hash}`} onClick={(event) => scrollToSection(event, c.hash!)} className={cardLinkClass} data-card={c.t}>{card}</a>
                 )}
+                {/* Under the card's description, outside the card link: this card's own video only. */}
+                <div className="pointer-events-none absolute inset-x-7 bottom-7 flex transition-transform duration-300 group-hover/card:-translate-y-2 [&>*]:pointer-events-auto">
+                  <WatchVideo text={c.t} label={`شرح «${c.t}»`} />
+                </div>
               </StaggerItem>
             );
           })}

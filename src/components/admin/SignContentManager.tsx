@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Eye, EyeOff, FileVideo, Hand, Pencil, Play, Plus, Save, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, CheckSquare, Eye, EyeOff, FileVideo, Hand, Pencil, Play, Plus, Save, Search, Square, Trash2, X } from "lucide-react";
 import { deleteSignVideo, saveSignVideo } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
@@ -9,6 +9,7 @@ import { SIGN_CONTENT_GROUP, uploadCover, uploadLibraryVideo, uploadVideoFile, v
 import { departments } from "@/lib/site-data";
 import { useSingleAction } from "@/hooks/use-single-action";
 import { useFilePreview } from "@/hooks/use-file-preview";
+import { resetPublicSignVideos } from "@/lib/public-sign-videos";
 
 type Props = { videos: Record<string, SignVideoRow>; onRefresh: () => Promise<void> };
 type Draft = { title: string; category: string; description: string; published: boolean };
@@ -42,6 +43,9 @@ export function SignContentManager({ videos, onRefresh }: Props) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ key: string; draft: Draft; file: File | null } | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
+  // Videos the administrator ticked to delete; nothing is deleted before «نعم، احذف».
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
 
   const items = useMemo(
     () =>
@@ -54,6 +58,30 @@ export function SignContentManager({ videos, onRefresh }: Props) {
   const publishedCount = items.filter((item) => item.published).length;
   const categories = useMemo(() => [...new Set([...departments.map((d) => d.name), ...items.map((item) => item.row.lesson)])].filter(Boolean), [items]);
   const shown = items.filter((item) => !query.trim() || `${item.row.label} ${item.row.lesson} ${item.row.description}`.includes(query.trim()));
+  const chosen = items.filter((item) => selected.has(item.key));
+  const allShownSelected = shown.length > 0 && shown.every((item) => selected.has(item.key));
+
+  function toggle(key: string) {
+    setConfirming(false);
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function toggleShown() {
+    setConfirming(false);
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const item of shown) {
+        if (allShownSelected) next.delete(item.key);
+        else next.add(item.key);
+      }
+      return next;
+    });
+  }
 
   function closeForm() {
     setFormOpen(false);
@@ -125,21 +153,42 @@ export function SignContentManager({ videos, onRefresh }: Props) {
     }
   }
 
-  async function remove(key: string, title: string) {
-    if (!window.confirm(`حذف فيديو «${title}»؟ سيختفي من صفحة «لغة الإشارة».`)) return;
-    if (!begin()) return;
+  /** «حذف» beside a video: asks first, like «حذف المحدد». */
+  function remove(key: string) {
+    setSelected(new Set([key]));
+    setConfirming(true);
     setMessage(null);
-    try {
-      await deleteSignVideo({ data: { key } });
-      await onRefresh();
-      if (previewKey === key) setPreviewKey(null);
-      setMessage({ tone: "success", text: `تم حذف «${title}».` });
-    } catch (error) {
-      console.error("Sign video delete failed", error);
-      setMessage({ tone: "error", text: "تعذر الحذف. حاول مرة أخرى." });
-    } finally {
-      setBusy(false);
+  }
+
+  /** Deletes only the ticked videos (record, video file and cover, unless used elsewhere). */
+  async function deleteChosen() {
+    const list = chosen;
+    if (!list.length || !begin()) return;
+    setMessage(null);
+    const failed: string[] = [];
+    for (const item of list) {
+      try {
+        await deleteSignVideo({ data: { key: item.key } });
+      } catch (error) {
+        console.error("Sign video delete failed", item.key, error);
+        failed.push(item.key);
+      }
     }
+    resetPublicSignVideos();
+    try {
+      await onRefresh();
+    } catch (error) {
+      console.error("Sign video list refresh failed", error);
+    }
+    if (previewKey && list.some((item) => item.key === previewKey && !failed.includes(item.key))) setPreviewKey(null);
+    setSelected(new Set(failed));
+    setConfirming(false);
+    setBusy(false);
+    const deleted = list.length - failed.length;
+    const names = (keys: string[]) => list.filter((item) => keys.includes(item.key)).map((item) => `«${item.row.label}»`).join("، ");
+    setMessage(failed.length
+      ? { tone: "error", text: `تم حذف ${deleted.toLocaleString("ar-EG")} من ${list.length.toLocaleString("ar-EG")}. تعذر حذف ${names(failed)}، حاول مرة أخرى.` }
+      : { tone: "success", text: `تم حذف ${deleted === 1 ? names(list.map((item) => item.key)) : `${deleted.toLocaleString("ar-EG")} فيديوهات`} من القائمة وقاعدة البيانات، وتحدثت صفحة «لغة الإشارة». باقي الفيديوهات كما هي.` });
   }
 
   return (
@@ -195,6 +244,33 @@ export function SignContentManager({ videos, onRefresh }: Props) {
       {message && <p role={message.tone === "error" ? "alert" : "status"} className={message.tone === "error" ? "rounded-lg bg-destructive/10 p-3 text-sm font-semibold text-destructive" : "rounded-lg bg-success/10 p-3 text-sm font-semibold text-success"}>{message.text}</p>}
 
       <div className="space-y-3">
+        {items.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/60 p-3">
+            <button type="button" onClick={toggleShown} disabled={!shown.length} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50">
+              {allShownSelected ? <CheckSquare className="size-4" aria-hidden="true" /> : <Square className="size-4" aria-hidden="true" />} {allShownSelected ? "إلغاء تحديد الكل" : "تحديد الكل"}
+            </button>
+            <span className="text-sm text-foreground" data-selected-count>المحدد: {chosen.length.toLocaleString("ar-EG")}</span>
+            {chosen.length > 0 && <button type="button" onClick={() => { setSelected(new Set()); setConfirming(false); }} className="inline-flex min-h-9 items-center rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted">إلغاء التحديد</button>}
+            <button type="button" onClick={() => { setConfirming(true); setMessage(null); }} disabled={!chosen.length || busy} className="ms-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-destructive px-3 py-1.5 text-sm font-bold text-destructive-foreground disabled:opacity-40">
+              <Trash2 className="size-4" aria-hidden="true" /> حذف المحدد ({chosen.length.toLocaleString("ar-EG")})
+            </button>
+          </div>
+        )}
+        {confirming && chosen.length > 0 && (
+          <div role="alertdialog" aria-labelledby="sign-content-confirm-title" className="space-y-3 rounded-2xl border-2 border-destructive/50 bg-destructive/5 p-4">
+            <p id="sign-content-confirm-title" className="flex items-center gap-2 font-bold text-destructive"><AlertTriangle className="size-5" aria-hidden="true" /> هل تريد حذف {chosen.length === 1 ? "هذا الفيديو" : `هذه الفيديوهات (${chosen.length.toLocaleString("ar-EG")})`}؟</p>
+            <ul className="list-inside list-disc space-y-1 text-sm text-foreground">
+              {chosen.map((item) => <li key={item.key}><span className="font-semibold">{item.row.label}</span>{item.row.lesson ? ` — ${item.row.lesson}` : ""}</li>)}
+            </ul>
+            <p className="text-sm text-muted-foreground">سيُحذف من القائمة وقاعدة البيانات والتخزين ويختفي من صفحة «لغة الإشارة». لن يُحذف أي فيديو آخر.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void deleteChosen()} disabled={busy} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-destructive px-4 py-2 text-sm font-bold text-destructive-foreground disabled:opacity-50">
+                <Trash2 className="size-4" aria-hidden="true" /> {busy ? "جارٍ الحذف..." : "نعم، احذف"}
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} disabled={busy} className="inline-flex min-h-10 items-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted">إلغاء</button>
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-lg font-bold text-foreground"><FileVideo className="size-5 text-primary" /> الفيديوهات المحفوظة ({items.length}، المنشور منها {publishedCount})</h3>
           <label className="relative w-full sm:w-72">
@@ -210,7 +286,7 @@ export function SignContentManager({ videos, onRefresh }: Props) {
             {shown.map(({ key, row, published }) => {
               const edit = editing?.key === key ? editing : null;
               return (
-                <li key={key} className="space-y-3 rounded-xl border border-border bg-background p-4">
+                <li key={key} className={`space-y-3 rounded-xl border p-4 ${selected.has(key) ? "border-destructive/50 bg-destructive/5" : "border-border bg-background"}`}>
                   {edit ? (
                     <div className="grid gap-3 md:grid-cols-2">
                       <label className="space-y-1 text-sm font-semibold text-foreground">عنوان الفيديو<input value={edit.draft.title} onChange={(event) => setEditing({ ...edit, draft: { ...edit.draft, title: event.target.value } })} maxLength={200} className="h-10 w-full rounded-lg border border-input bg-background px-3 font-normal" /></label>
@@ -226,6 +302,7 @@ export function SignContentManager({ videos, onRefresh }: Props) {
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-start gap-3">
+                      <input type="checkbox" checked={selected.has(key)} onChange={() => toggle(key)} aria-label={`تحديد ${row.label}`} className="mt-1 size-5 shrink-0 accent-primary" />
                       {row.thumbnail_path ? (
                         <img src={mediaUrl("site-media", row.thumbnail_path)} alt="" loading="lazy" className="h-16 w-28 shrink-0 rounded-lg bg-muted object-cover" />
                       ) : (
@@ -240,7 +317,7 @@ export function SignContentManager({ videos, onRefresh }: Props) {
                         <button type="button" onClick={() => setPreviewKey(previewKey === key ? null : key)} aria-label={`${previewKey === key ? "إخفاء" : "مشاهدة"} ${row.label}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted">{previewKey === key ? <X className="size-3.5" /> : <Play className="size-3.5" />} {previewKey === key ? "إغلاق" : "مشاهدة"}</button>
                         <button type="button" disabled={busy} onClick={() => setEditing({ key, draft: { title: row.label, category: row.lesson, description: row.description ?? "", published }, file: null })} aria-label={`تعديل ${row.label}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50"><Pencil className="size-3.5" /> تعديل</button>
                         <button type="button" disabled={busy} onClick={() => void saveEdit(key, row, { title: row.label, category: row.lesson, description: row.description ?? "", published: !published }, null)} aria-label={`${published ? "إخفاء" : "نشر"} ${row.label}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50">{published ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />} {published ? "إخفاء" : "نشر"}</button>
-                        <button type="button" disabled={busy} onClick={() => void remove(key, row.label)} aria-label={`حذف ${row.label}`} className="inline-flex items-center gap-1 rounded-lg border border-destructive/40 px-2.5 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/5 disabled:opacity-50"><Trash2 className="size-3.5" /> حذف</button>
+                        <button type="button" disabled={busy} onClick={() => remove(key)} aria-label={`حذف ${row.label}`} className="inline-flex items-center gap-1 rounded-lg border border-destructive/40 px-2.5 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/5 disabled:opacity-50"><Trash2 className="size-3.5" /> حذف</button>
                       </div>
                     </div>
                   )}

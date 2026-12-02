@@ -126,7 +126,7 @@ function GuidePage() {
       <section className="relative overflow-hidden py-20">
         <img src={gradImg} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-15" />
         <div className="relative mx-auto max-w-3xl px-4">
-          <SectionTitle center eyebrow="أسئلة شائعة" title="عندك سؤال؟" action={<WatchVideo text="عندك سؤال؟" label="شرح الأسئلة الشائعة" />} />
+          <SectionTitle center eyebrow="أسئلة شائعة" title="عندك سؤال؟" />
           <Reveal className="mt-10">
             <Accordion type="single" collapsible className="space-y-3">
               {faqs.map((f, i) => (
