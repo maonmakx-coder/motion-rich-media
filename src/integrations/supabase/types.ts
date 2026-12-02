@@ -118,6 +118,7 @@ export type Database = {
       }
       course_registration_settings: {
         Row: {
+          allow_changes: boolean
           closes_at: string | null
           id: boolean
           is_open: boolean
@@ -127,6 +128,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          allow_changes?: boolean
           closes_at?: string | null
           id?: boolean
           is_open?: boolean
@@ -135,6 +137,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          allow_changes?: boolean
           closes_at?: string | null
           id?: boolean
           is_open?: boolean
@@ -148,6 +151,7 @@ export type Database = {
         Row: {
           course_ids: string[]
           created_at: string
+          edit_unlocked: boolean
           updated_at: string
           user_id: string
         }
@@ -155,12 +159,14 @@ export type Database = {
         Insert: {
           course_ids?: string[]
           created_at?: string
+          edit_unlocked?: boolean
           updated_at?: string
           user_id: string
         }
         Update: {
           course_ids?: string[]
           created_at?: string
+          edit_unlocked?: boolean
           updated_at?: string
           user_id?: string
         }
