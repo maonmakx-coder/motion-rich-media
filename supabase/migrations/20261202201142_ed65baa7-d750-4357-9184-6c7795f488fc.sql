@@ -1,0 +1,3 @@
+CREATE POLICY "Block guest sessions" ON public.course_catalog AS RESTRICTIVE FOR ALL TO authenticated USING (((select auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE) WITH CHECK (((select auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE);
+CREATE POLICY "Block guest sessions" ON public.course_registration_settings AS RESTRICTIVE FOR ALL TO authenticated USING (((select auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE) WITH CHECK (((select auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE);
+CREATE POLICY "Block guest sessions" ON public.course_registrations AS RESTRICTIVE FOR ALL TO authenticated USING (((select auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE) WITH CHECK (((select auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE);
