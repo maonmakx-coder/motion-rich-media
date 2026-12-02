@@ -99,7 +99,10 @@ function GuidePage() {
             <StaggerItem key={y}>
               <div className="group relative overflow-hidden rounded-3xl bg-gradient-sea p-7 text-primary-foreground shadow-soft">
                 <span className="absolute -left-6 -top-6 font-display text-9xl font-bold text-primary-foreground/10 transition-transform duration-700 group-hover:scale-125">{(i + 1).toLocaleString("ar-EG")}</span>
-                <h3 className="relative text-2xl font-bold">{y}</h3>
+                <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <h3 className="text-2xl font-bold">{y}</h3>
+                  <WatchVideo text={y} label={`شرح ${y}`} />
+                </div>
                 <p className="relative mt-2 text-sm text-primary-foreground/80">{["مقررات تأسيسية وتربوية عامة", "تعمق في مواد التخصص", "تطبيقات متقدمة وتربية عملية", "مشروع التخرج والتدريب الميداني"][i]}</p>
               </div>
             </StaggerItem>
