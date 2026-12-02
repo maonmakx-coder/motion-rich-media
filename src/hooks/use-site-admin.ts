@@ -34,3 +34,40 @@ export function useIsSiteAdmin() {
   }, []);
   return admin;
 }
+
+// One check shared by every «شاهد الفيديو» button of the page, redone when the person signs in or out.
+let sharedCheck: Promise<boolean> | null = null;
+let watching = false;
+function sharedIsSiteAdmin() {
+  if (!watching && typeof window !== "undefined" && typeof supabase.auth?.onAuthStateChange === "function") {
+    watching = true;
+    supabase.auth.onAuthStateChange(() => {
+      sharedCheck = null;
+      adminListeners.forEach((listener) => listener());
+    });
+  }
+  sharedCheck ??= Promise.resolve().then(isSiteAdmin).catch(() => false);
+  return sharedCheck;
+}
+const adminListeners = new Set<() => void>();
+
+/**
+ * Like useIsSiteAdmin, for components shown many times on a page (the «شاهد الفيديو» buttons):
+ * the administrator is looked up once and the answer is shared.
+ */
+export function useIsSiteAdminShared() {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const check = () => {
+      sharedIsSiteAdmin().then((value) => live && setAdmin(value));
+    };
+    check();
+    adminListeners.add(check);
+    return () => {
+      live = false;
+      adminListeners.delete(check);
+    };
+  }, []);
+  return admin;
+}
