@@ -79,6 +79,93 @@ export type Database = {
         }
         Relationships: []
       }
+      course_catalog: {
+        Row: {
+          code: string
+          created_at: string
+          credit_hours: number
+          dept_slug: string | null
+          id: string
+          name: string
+          sort_order: number
+          updated_at: string
+          year_index: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          code?: string
+          created_at?: string
+          credit_hours?: number
+          dept_slug?: string | null
+          id?: string
+          name: string
+          sort_order?: number
+          updated_at?: string
+          year_index?: number | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          credit_hours?: number
+          dept_slug?: string | null
+          id?: string
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          year_index?: number | null
+        }
+        Relationships: []
+      }
+      course_registration_settings: {
+        Row: {
+          closes_at: string | null
+          id: boolean
+          is_open: boolean
+          note: string
+          opens_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          closes_at?: string | null
+          id?: boolean
+          is_open?: boolean
+          note?: string
+          opens_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          closes_at?: string | null
+          id?: boolean
+          is_open?: boolean
+          note?: string
+          opens_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      course_registrations: {
+        Row: {
+          course_ids: string[]
+          created_at: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          course_ids?: string[]
+          created_at?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          course_ids?: string[]
+          created_at?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       gallery_images: {
         Row: {
           caption: string
@@ -207,6 +294,7 @@ export type Database = {
           email: string | null
           full_name: string
           id: string
+          student_code: string | null
           study_year: string | null
           updated_at: string
         }
@@ -217,6 +305,7 @@ export type Database = {
           email?: string | null
           full_name?: string
           id: string
+          student_code?: string | null
           study_year?: string | null
           updated_at?: string
         }
@@ -226,6 +315,7 @@ export type Database = {
           email?: string | null
           full_name?: string
           id?: string
+          student_code?: string | null
           study_year?: string | null
           updated_at?: string
         }
