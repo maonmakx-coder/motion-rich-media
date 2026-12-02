@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { PageHero, SectionTitle } from "@/components/site/PageHero";
 import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
 import { SignSlotButton } from "@/components/site/SignSlotButton";
+import { CourseRegistrationPanel } from "@/components/site/CourseRegistrationPanel";
 import { college } from "@/lib/site-data";
+import type { MouseEvent } from "react";
 
 export const Route = createFileRoute("/course-registration")({
   staticData: { sitemap: true },
@@ -23,11 +25,26 @@ export const Route = createFileRoute("/course-registration")({
   component: CourseRegistrationPage,
 });
 
+// Each card is a real link: «بيانات الدخول» opens the student account (sign-in), the other two
+// scroll to their sections on this page.
 const before = [
-  { icon: KeyRound, t: "بيانات الدخول", d: "اسم المستخدم وكلمة المرور الخاصة ببوابة الطالب بالجامعة." },
-  { icon: CalendarCheck, t: "موعد التسجيل", d: "تأكد من فتح باب التسجيل حسب إعلان شؤون الطلاب." },
-  { icon: ListChecks, t: "قائمة المواد", d: "اعرف مواد فرقتك وقسمك من الجدول الدراسي واللائحة." },
+  { icon: KeyRound, t: "بيانات الدخول", d: "اسم المستخدم وكلمة المرور الخاصة ببوابة الطالب بالجامعة.", to: "/student" as const, hash: undefined },
+  { icon: CalendarCheck, t: "موعد التسجيل", d: "تأكد من فتح باب التسجيل حسب إعلان شؤون الطلاب.", to: undefined, hash: "registration-window" },
+  { icon: ListChecks, t: "قائمة المواد", d: "اعرف مواد فرقتك وقسمك من الجدول الدراسي واللائحة.", to: undefined, hash: "course-list" },
 ];
+
+const cardLinkClass =
+  "group block h-full rounded-3xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary";
+
+/** Smooth in-page jump that also updates the address bar, so the section can be linked to. */
+function scrollToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  event.preventDefault();
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  window.history.replaceState(null, "", `#${id}`);
+}
 
 const steps = [
   { icon: LogIn, t: "ادخل إلى بوابة الطالب", d: "افتح بوابة الطالب الإلكترونية للجامعة وسجّل الدخول ببياناتك." },
@@ -58,17 +75,28 @@ function CourseRegistrationPage() {
       <section className="mx-auto max-w-7xl px-4 py-16">
         <SectionTitle center eyebrow="قبل أن تبدأ" title="جهّز هذه الأشياء" />
         <Stagger className="mt-10 grid gap-6 md:grid-cols-3">
-          {before.map((c) => (
-            <StaggerItem key={c.t}>
-              <motion.div whileHover={{ y: -8 }} className="h-full rounded-3xl border border-border bg-card p-7 shadow-soft">
+          {before.map((c) => {
+            const card = (
+              <motion.div whileHover={{ y: -8 }} whileTap={{ y: -2, scale: 0.98 }} className="h-full cursor-pointer rounded-3xl border border-border bg-card p-7 shadow-soft transition-shadow duration-300 group-hover:shadow-lift group-active:shadow-lift">
                 <c.icon className="size-10 text-terracotta" />
                 <h3 className="mt-4 text-xl font-bold text-primary">{c.t}</h3>
                 <p className="mt-2 text-muted-foreground">{c.d}</p>
               </motion.div>
-            </StaggerItem>
-          ))}
+            );
+            return (
+              <StaggerItem key={c.t} className="h-full">
+                {c.to ? (
+                  <Link to={c.to} className={cardLinkClass} data-card={c.t}>{card}</Link>
+                ) : (
+                  <a href={`#${c.hash}`} onClick={(event) => scrollToSection(event, c.hash!)} className={cardLinkClass} data-card={c.t}>{card}</a>
+                )}
+              </StaggerItem>
+            );
+          })}
         </Stagger>
       </section>
+
+      <CourseRegistrationPanel />
 
       <section className="bg-secondary py-20">
         <div className="mx-auto max-w-4xl px-4">

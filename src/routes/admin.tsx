@@ -9,6 +9,7 @@ import { college, departments, years } from "@/lib/site-data";
 import { IconTutorialManager } from "@/components/admin/IconTutorialManager";
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
+import { CourseRegistrationTrackingPanel } from "@/components/admin/CourseRegistrationTrackingPanel";
 import { SignContentManager } from "@/components/admin/SignContentManager";
 import { LectureVideoField } from "@/components/admin/LectureVideoField";
 import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
@@ -1088,6 +1089,8 @@ function AdminPage() {
           </div>
 
           <AdminStudentsPanel />
+
+          <CourseRegistrationTrackingPanel />
 
           <AuthAccountsSection />
 
