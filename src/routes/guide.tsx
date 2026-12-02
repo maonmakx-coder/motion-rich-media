@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion, useScroll } from "motion/react";
 import { useRef } from "react";
-import { BadgeCheck, Building2, FileStack, GraduationCap, Layers, Scale, UserPlus, Users, Ear, ClipboardList } from "lucide-react";
+import { Scale, Users, Ear, ClipboardList } from "lucide-react";
+import { GUIDE_STEPS as steps, guideStepLabel } from "@/lib/guide-steps";
 import heroImg from "@/assets/new-students.jpg";
 import gradImg from "@/assets/graduation.jpg";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -27,14 +28,6 @@ export const Route = createFileRoute("/guide")({
   component: GuidePage,
 });
 
-const steps = [
-  { icon: Building2, t: "التنسيق", d: "سجّل رغباتك عبر موقع التنسيق الإلكتروني واختر كلية التربية النوعية – جامعة الإسكندرية." },
-  { icon: BadgeCheck, t: "اختبارات القدرات", d: "إذا رغبت في قسم التربية الفنية، يجب اجتياز اختبار القدرات (فنون) في موعده." },
-  { icon: FileStack, t: "تجهيز الأوراق", d: "جهّز المستندات المطلوبة وفق إعلان شؤون الطلاب الرسمي لهذا العام." },
-  { icon: UserPlus, t: "التسجيل بالكلية", d: "توجّه لإدارة شؤون الطلاب لتسليم الملف واستلام الكارنيه." },
-  { icon: Layers, t: "الالتحاق بالقسم", d: "يتم توزيعك على القسم وفق رغبتك ونتيجة القدرات والقواعد المعتمدة." },
-  { icon: GraduationCap, t: "بداية الدراسة", d: "تابع الجداول الدراسية وابدأ رحلتك في الفرقة الأولى." },
-];
 
 function GuidePage() {
   const ref = useRef<HTMLDivElement>(null);
@@ -87,7 +80,7 @@ function GuidePage() {
                       <span className="text-sm font-bold text-terracotta">الخطوة {(i + 1).toLocaleString("ar-EG")}</span>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
                         <h3 className="text-xl font-bold text-primary">{s.t}</h3>
-                        <WatchVideo text={s.t} label={`الخطوة ${(i + 1).toLocaleString("ar-EG")}: ${s.t}`} />
+                        <WatchVideo text={s.t} label={guideStepLabel(i, s.t)} />
                       </div>
                       <p className="mt-2 text-muted-foreground">{s.d}</p>
                     </div>
@@ -147,7 +140,10 @@ function GuidePage() {
   );
 }
 
-/** The page's small blue «شاهد الفيديو ▶» button: plays the video the admin linked to this title. */
+/**
+ * The page's small blue «شاهد الفيديو ▶» button: shown only when the admin has saved a video for
+ * this title, and plays that video. No video saved → no button and no empty space.
+ */
 function WatchVideo({ text, label, extraKeys }: { text: string; label?: string; extraKeys?: string[] }) {
-  return <SignSlotButton variant="play" text={text} label={label ?? `شرح «${text}»`} extraKeys={extraKeys ?? []} />;
+  return <SignSlotButton variant="play" onlyWhenSaved text={text} label={label ?? `شرح «${text}»`} extraKeys={extraKeys ?? []} />;
 }
