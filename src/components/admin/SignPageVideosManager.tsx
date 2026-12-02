@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { GuideStepVideosManager } from "@/components/admin/GuideStepVideosManager";
 import { AlertCircle, CheckCircle2, CircleDashed, FileVideo, Hand, Link2, Play, Plus, RefreshCw, Save, Trash2, Upload, Video, X } from "lucide-react";
 import { mediaUrl } from "@/lib/media";
 import type { SignVideoRow } from "@/lib/site.functions";
@@ -237,6 +238,9 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
           لربط فيديو بأي عنصر في القائمة الرئيسية أو زر أو خانة إدخال أو تعليمات أو جدول: اختر الصفحة، ثم اختر العنصر من قائمة «ما الذي يشرحه الفيديو» (أو اكتب نصه كما يظهر)، ثم ارفع الفيديو أو اختره من المكتبة. يظهر بجانبه زر «شاهد الفيديو» تلقائيًا.
         </p>
       </div>
+
+      {/* «رحلتك في ست خطوات» (دليل الطالب الجديد): one video per step, saved here. */}
+      <GuideStepVideosManager videos={videos} onRefresh={onRefresh} />
 
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full min-w-[560px] text-right text-sm">
