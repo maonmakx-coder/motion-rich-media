@@ -14,6 +14,7 @@ const pages = [
   { label: "الرئيسية", to: "/" },
   { label: "الأقسام العلمية", to: "/departments" },
   { label: "دليل الطالب الجديد", to: "/guide" },
+  { label: "كيفية تسجيل المواد إلكترونيًا", to: "/course-registration" },
   { label: "الطلاب الصم وضعاف السمع", to: "/deaf-support" },
   { label: "الجداول الدراسية والامتحانات", to: "/schedules" },
   { label: "المكتبة التعليمية", to: "/library" },

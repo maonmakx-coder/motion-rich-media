@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CourseRegistrationRouteImport } from './routes/course-registration'
 import { Route as DeafSupportRouteImport } from './routes/deaf-support'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as GuideRouteImport } from './routes/guide'
@@ -33,6 +34,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CourseRegistrationRoute = CourseRegistrationRouteImport.update({
+  id: '/course-registration',
+  path: '/course-registration',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DeafSupportRoute = DeafSupportRouteImport.update({
@@ -104,6 +110,7 @@ const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/course-registration': typeof CourseRegistrationRoute
   '/deaf-support': typeof DeafSupportRoute
   '/gallery': typeof GalleryRoute
   '/guide': typeof GuideRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/course-registration': typeof CourseRegistrationRoute
   '/deaf-support': typeof DeafSupportRoute
   '/gallery': typeof GalleryRoute
   '/guide': typeof GuideRoute
@@ -139,6 +147,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/course-registration': typeof CourseRegistrationRoute
   '/deaf-support': typeof DeafSupportRoute
   '/gallery': typeof GalleryRoute
   '/guide': typeof GuideRoute
@@ -158,6 +167,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/course-registration'
     | '/deaf-support'
     | '/gallery'
     | '/guide'
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/course-registration'
     | '/deaf-support'
     | '/gallery'
     | '/guide'
@@ -192,6 +203,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/course-registration'
     | '/deaf-support'
     | '/gallery'
     | '/guide'
@@ -210,6 +222,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  CourseRegistrationRoute: typeof CourseRegistrationRoute
   DeafSupportRoute: typeof DeafSupportRoute
   GalleryRoute: typeof GalleryRoute
   GuideRoute: typeof GuideRoute
@@ -239,6 +252,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/course-registration': {
+      id: '/course-registration'
+      path: '/course-registration'
+      fullPath: '/course-registration'
+      preLoaderRoute: typeof CourseRegistrationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/deaf-support': {
@@ -338,6 +358,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  CourseRegistrationRoute: CourseRegistrationRoute,
   DeafSupportRoute: DeafSupportRoute,
   GalleryRoute: GalleryRoute,
   GuideRoute: GuideRoute,

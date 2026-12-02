@@ -14,6 +14,7 @@ export const navItems = [
   { to: "/", label: "الرئيسية" },
   { to: "/departments", label: "الأقسام" },
   { to: "/guide", label: "دليل الطالب الجديد" },
+  { to: "/course-registration", label: "كيفية تسجيل المواد إلكترونيًا" },
   { to: "/deaf-support", label: "الصم وضعاف السمع" },
   { to: "/schedules", label: "الجداول" },
   { to: "/library", label: "المكتبة" },
