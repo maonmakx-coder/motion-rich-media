@@ -60,3 +60,27 @@ export const clearStudentProfile = createServerFn({ method: "POST" })
     if (error || !updated) throw new Error("تعذر حذف بيانات الطالب");
     return { ok: true };
   });
+
+// Admin only: the student code / university number. A student saves it once; after that only the
+// site administrator changes it (the database keeps the saved code when the student tries).
+export const updateStudentCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) =>
+    z.object({
+      id: z.string().uuid(),
+      student_code: z.string().trim().max(40).nullable(),
+    }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    await assertSiteAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // student_code is not in the generated types yet (Lovable regenerates them).
+    const profiles = (supabaseAdmin as unknown as SupabaseClient).from("profiles");
+    const { data: updated, error } = await profiles
+      .update({ student_code: data.student_code || null })
+      .eq("id", data.id)
+      .select("id,student_code")
+      .maybeSingle();
+    if (error || !updated) throw new Error("تعذر حفظ الكود الجامعي");
+    return { ok: true, student_code: (updated as { student_code: string | null }).student_code };
+  });

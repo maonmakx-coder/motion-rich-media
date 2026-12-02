@@ -23,10 +23,11 @@ vi.mock("@tanstack/react-router", () => ({
 const db = vi.hoisted(() => ({
   session: null as null | { user: { id: string; email: string } },
   courses: [] as Array<Record<string, unknown>>,
-  registrations: new Map<string, { user_id: string; course_ids: string[]; created_at: string; updated_at: string }>(),
-  settings: { is_open: true, opens_at: null, closes_at: null, note: "", updated_at: "2026-12-01T00:00:00Z" } as Record<string, unknown>,
+  registrations: new Map<string, { user_id: string; course_ids: string[]; created_at: string; updated_at: string; edit_unlocked: boolean }>(),
+  settings: { is_open: true, opens_at: null, closes_at: null, note: "", updated_at: "2026-12-01T00:00:00Z", allow_changes: false } as Record<string, unknown>,
   profile: { full_name: "طالب تجريبي", email: "s@example.com", department: "educational-technology", study_year: "0", student_code: null } as Record<string, unknown>,
   upserts: 0,
+  profileUpdates: 0,
   saveTimes: ["2026-12-02T14:10:00Z", "2026-12-02T15:25:00Z", "2026-12-02T16:00:00Z"],
 }));
 
@@ -34,16 +35,28 @@ vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
     const filters: Record<string, unknown> = {};
     let pending: { user_id: string; course_ids: string[] } | null = null;
+    let profileUpdate: Record<string, unknown> | null = null;
     const result = () => {
       if (table === "course_catalog") return { data: db.courses, error: null };
       if (table === "course_registration_settings") return { data: db.settings, error: null };
-      if (table === "profiles") return { data: db.profile, error: null };
+      if (table === "profiles") {
+        if (profileUpdate) {
+          db.profileUpdates += 1;
+          // Like the database: a saved code stays; the student cannot change it.
+          const saved = db.profile["student_code"];
+          if (!saved) db.profile = { ...db.profile, student_code: String(profileUpdate["student_code"]).trim() };
+          profileUpdate = null;
+        }
+        return { data: db.profile, error: null };
+      }
       if (table === "course_registrations") {
         if (pending) {
-          db.upserts += 1;
           const previous = db.registrations.get(pending.user_id);
+          // Like the database policy: a saved registration changes only when the admin allowed it.
+          if (previous && !previous.edit_unlocked && !db.settings["allow_changes"]) return { data: null, error: { code: "42501", message: "row-level security" } };
+          db.upserts += 1;
           const savedAt = db.saveTimes[db.upserts - 1] ?? "2026-12-02T17:00:00Z";
-          const row = { user_id: pending.user_id, course_ids: pending.course_ids, created_at: previous?.created_at ?? savedAt, updated_at: savedAt };
+          const row = { user_id: pending.user_id, course_ids: pending.course_ids, created_at: previous?.created_at ?? savedAt, updated_at: savedAt, edit_unlocked: false };
           db.registrations.set(pending.user_id, row);
           return { data: row, error: null };
         }
@@ -59,7 +72,10 @@ vi.mock("@/integrations/supabase/client", () => {
         filters[column] = value;
         return query;
       },
-      update: () => query,
+      update: (values: Record<string, unknown>) => {
+        profileUpdate = values;
+        return query;
+      },
       upsert: (row: { user_id: string; course_ids: string[] }) => {
         pending = row;
         return query;
@@ -139,7 +155,10 @@ describe("CourseRegistrationPanel", () => {
     db.session = { user: { id: "student-1", email: "s@example.com" } };
     db.registrations.clear();
     db.upserts = 0;
-    db.settings = { ...db.settings, is_open: true };
+    db.profileUpdates = 0;
+    db.settings = { ...db.settings, is_open: true, allow_changes: false };
+    db.profile = { ...db.profile, student_code: null };
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     db.courses = [
       { id: "c1", dept_slug: "educational-technology", year_index: 0, code: "ET101", name: "مقدمة في تكنولوجيا التعليم", credit_hours: 3, sort_order: 0 },
       { id: "c2", dept_slug: null, year_index: null, code: "", name: "لغة إنجليزية", credit_hours: 2, sort_order: 1 },
@@ -154,7 +173,7 @@ describe("CourseRegistrationPanel", () => {
     expect(screen.getByRole("link", { name: /تسجيل الدخول إلى حساب الطالب/ })).toHaveAttribute("href", "/student");
   });
 
-  it("shows the student's courses, saves once per student and keeps the choice", async () => {
+  it("registers once, then shows «أنت مسجل بالفعل» with the saved courses and no second registration", async () => {
     const view = render(<CourseRegistrationPanel />);
     await flush();
     expect(screen.getByText("طالب تجريبي")).toBeInTheDocument();
@@ -162,41 +181,91 @@ describe("CourseRegistrationPanel", () => {
     expect(screen.getByText(/عدد المواد المسجلة: ٠ من ٢/)).toBeInTheDocument();
     expect(screen.getByText(/ET101/)).toBeInTheDocument();
     expect(screen.getAllByText("غير مسجلة")).toHaveLength(2);
-
-    expect(screen.queryByText(/حالة التسجيل/)).not.toBeInTheDocument();
+    expect(screen.queryByText("أنت مسجل بالفعل")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("checkbox", { name: /مقدمة في تكنولوجيا التعليم/ }));
-    fireEvent.click(screen.getByRole("button", { name: "حفظ المواد" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /لغة إنجليزية/ }));
+    fireEvent.click(screen.getByRole("button", { name: "حفظ التسجيل" }));
     await flush();
+    expect(window.confirm).toHaveBeenCalled();
+    expect(db.registrations.get("student-1")?.course_ids).toEqual(["c1", "c2"]);
     const summary = () => document.querySelector("[data-saved-summary]") as HTMLElement;
     expect(summary()).toHaveTextContent("حالة التسجيل: تم حفظ المواد بنجاح");
-    expect(summary()).toHaveTextContent("عدد المواد المسجلة: مادة واحدة");
+    expect(summary()).toHaveTextContent("عدد المواد المسجلة: مادتان");
     expect(summary()).toHaveTextContent("مقدمة في تكنولوجيا التعليم");
+    expect(summary()).toHaveTextContent("لغة إنجليزية");
     expect(summary()).toHaveTextContent("تاريخ الحفظ: 02/12/2026");
     expect(summary()).toHaveTextContent("وقت الحفظ: 04:10 م");
-    expect(screen.getByText(/عدد المواد المسجلة: ١ من ٢/)).toBeInTheDocument();
-    expect(db.registrations.get("student-1")?.course_ids).toEqual(["c1"]);
-    // Nothing changed yet: «حفظ التعديلات» waits for a change.
-    expect(screen.getByRole("button", { name: "حفظ التعديلات" })).toBeDisabled();
+    // Saved: «أنت مسجل بالفعل», no checkboxes and no save button any more.
+    expect(screen.getByText("أنت مسجل بالفعل")).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /حفظ/ })).not.toBeInTheDocument();
 
-    // Edit and save again: the same registration row is updated, with a new save time.
-    fireEvent.click(screen.getByRole("checkbox", { name: /لغة إنجليزية/ }));
-    expect(summary()).toHaveTextContent("التعديلات الحالية لم تُحفظ بعد");
-    fireEvent.click(screen.getByRole("button", { name: "حفظ التعديلات" }));
-    await flush();
-    expect(db.registrations.size).toBe(1);
-    expect(db.registrations.get("student-1")?.course_ids).toEqual(["c1", "c2"]);
-    expect(summary()).toHaveTextContent("عدد المواد المسجلة: مادتان");
-    expect(summary()).toHaveTextContent("لغة إنجليزية");
-    expect(summary()).toHaveTextContent("وقت الحفظ: 05:25 م");
-
-    // Coming back shows what was saved.
+    // Coming back: the same — the saved courses and «أنت مسجل بالفعل».
     view.unmount();
     render(<CourseRegistrationPanel />);
     await flush();
-    expect(screen.getByRole("checkbox", { name: /مقدمة في تكنولوجيا التعليم/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /لغة إنجليزية/ })).toBeChecked();
-    expect(screen.getAllByText("مسجلة")).toHaveLength(2);
+    expect(screen.getByText("أنت مسجل بالفعل")).toBeInTheDocument();
+    expect(summary()).toHaveTextContent("مقدمة في تكنولوجيا التعليم");
+    expect(screen.getByText(/عدد المواد المسجلة: ٢ من ٢/)).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(db.upserts).toBe(1);
+  });
+
+  it("lets a registered student change the registration once when the admin allowed it", async () => {
+    db.registrations.set("student-1", { user_id: "student-1", course_ids: ["c1"], created_at: "2026-12-02T14:10:00Z", updated_at: "2026-12-02T14:10:00Z", edit_unlocked: true });
+    db.upserts = 1;
+    render(<CourseRegistrationPanel />);
+    await flush();
+    expect(screen.queryByText("أنت مسجل بالفعل")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-edit-open]")).toHaveTextContent("سمح لك المسؤول بتعديل تسجيلك مرة واحدة");
+    expect(screen.getByRole("button", { name: "حفظ التعديلات" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /لغة إنجليزية/ }));
+    fireEvent.click(screen.getByRole("button", { name: "حفظ التعديلات" }));
+    await flush();
+    expect(db.registrations.get("student-1")?.course_ids).toEqual(["c1", "c2"]);
+    expect(document.querySelector("[data-saved-summary]")).toHaveTextContent("وقت الحفظ: 05:25 م");
+    // The permission was used: locked again.
+    expect(screen.getByText("أنت مسجل بالفعل")).toBeInTheDocument();
+  });
+
+  it("refuses a second registration that the database does not allow, and shows the saved one", async () => {
+    render(<CourseRegistrationPanel />);
+    await flush();
+    // Registered meanwhile from another device:
+    db.registrations.set("student-1", { user_id: "student-1", course_ids: ["c2"], created_at: "2026-12-02T14:10:00Z", updated_at: "2026-12-02T14:10:00Z", edit_unlocked: false });
+    fireEvent.click(screen.getByRole("checkbox", { name: /مقدمة في تكنولوجيا التعليم/ }));
+    fireEvent.click(screen.getByRole("button", { name: "حفظ التسجيل" }));
+    await flush();
+    expect(db.registrations.get("student-1")?.course_ids).toEqual(["c2"]);
+    expect(screen.getByText("أنت مسجل بالفعل")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("أنت مسجل بالفعل");
+  });
+
+  it("saves the student code to the account once, shows it afterwards and does not ask again", async () => {
+    const view = render(<CourseRegistrationPanel />);
+    await flush();
+    const field = screen.getByRole("textbox", { name: /الكود \/ الرقم الجامعي/ });
+    fireEvent.change(field, { target: { value: "20" } });
+    fireEvent.blur(field);
+    await flush();
+    expect(screen.getByRole("alert")).toHaveTextContent("3 أحرف أو أرقام على الأقل");
+    expect(db.profileUpdates).toBe(0);
+    fireEvent.change(field, { target: { value: " 2026101 " } });
+    fireEvent.blur(field);
+    await flush();
+    expect(db.profile["student_code"]).toBe("2026101");
+    expect(document.querySelector("[data-student-code-saved]")).toHaveTextContent("2026101");
+    expect(screen.queryByRole("textbox", { name: /الكود/ })).not.toBeInTheDocument();
+    // Saving the courses keeps the code; coming back shows it without asking.
+    fireEvent.click(screen.getByRole("checkbox", { name: /لغة إنجليزية/ }));
+    fireEvent.click(screen.getByRole("button", { name: "حفظ التسجيل" }));
+    await flush();
+    view.unmount();
+    render(<CourseRegistrationPanel />);
+    await flush();
+    expect(document.querySelector("[data-student-code-saved]")).toHaveTextContent("محفوظ في حسابك");
+    expect(db.profile["student_code"]).toBe("2026101");
   });
 
   it("locks the choices when registration is closed", async () => {
@@ -204,6 +273,6 @@ describe("CourseRegistrationPanel", () => {
     render(<CourseRegistrationPanel />);
     await flush();
     expect(screen.getByRole("checkbox", { name: /لغة إنجليزية/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "حفظ المواد" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "حفظ التسجيل" })).toBeDisabled();
   });
 });

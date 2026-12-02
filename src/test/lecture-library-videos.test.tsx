@@ -280,24 +280,26 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
   });
 });
 
-describe("the library page: «مشاهدة الفيديو» on subjects with a sign-language video", () => {
+describe("the library page: no «شاهد الفيديو» buttons", () => {
   const Page = (LibraryRoute as unknown as { options: { component: () => React.JSX.Element } }).options.component;
 
-  it("adds the button only where a video was saved, keeping the card's file buttons", async () => {
+  it("shows no sign-language video button, even when one was saved, and keeps «عرض» and «تنزيل»", async () => {
     db.tables["library_items"] = [
       { id: "i1", title: "EDT101", dept: "تكنولوجيا التعليم", study_year: "الفرقة الأولى", item_type: "محاضرة", format: "PDF", file_path: "library/a.pdf", file_name: "a.pdf" },
-      { id: "i2", title: "ART202", dept: "التربية الفنية", study_year: "الفرقة الثانية", item_type: "ملخص", format: "Word", file_path: null, file_name: null },
+      { id: "i2", title: "ART202", dept: "التربية الفنية", study_year: "الفرقة الثانية", item_type: "ملخص", format: "Word", file_path: "library/b.docx", file_name: "b.docx" },
     ];
     site.videos = { "library-video:i1": video("library-video:i1", { label: "شرح EDT101", video_path: "library-videos/i1.mp4" }) };
-    render(<Page />);
+    const { container } = render(<Page />);
     await flush();
     await flush();
-    const card = screen.getByRole("heading", { name: "EDT101" }).closest("article")!;
-    const other = screen.getByRole("heading", { name: "ART202" }).closest("article")!;
-    expect(within(card).getByText("تنزيل")).toBeInTheDocument();
-    expect(within(other).queryByRole("button", { name: /مشاهدة الفيديو/ })).not.toBeInTheDocument();
-    fireEvent.click(within(card).getByRole("button", { name: "مشاهدة الفيديو: شرح EDT101 بلغة الإشارة" }));
-    expect(screen.getByRole("dialog").querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/library-videos/i1.mp4");
+    for (const title of ["EDT101", "ART202"]) {
+      const card = screen.getByRole("heading", { name: title }).closest("article")!;
+      expect(within(card).getByText("عرض")).toBeInTheDocument();
+      expect(within(card).getByText("تنزيل")).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: /مشاهدة الفيديو|شاهد الفيديو|لغة الإشارة/ })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("ابحث عن محاضرة أو مادة...")).toBeInTheDocument();
+    expect(container.querySelector("[data-no-sign-buttons]")).not.toBeNull();
   });
 });
 

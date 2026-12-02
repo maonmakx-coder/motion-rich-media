@@ -217,7 +217,7 @@ export const LINKABLE_SELECTOR = [
   "section[aria-label],article[aria-label],[data-sign-target]",
 ].join(",");
 
-const IGNORED_AREAS = "[data-sign-language-ui],script,style,template,[aria-hidden='true']";
+const IGNORED_AREAS = "[data-sign-language-ui],[data-no-sign-buttons],script,style,template,[aria-hidden='true']";
 
 export function linkableKind(element: Element): LinkableKind {
   if (element.hasAttribute("data-sign-slot")) return "slot";

@@ -16,6 +16,7 @@ vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ video
 import { DeptCard } from "@/components/site/DeptCard";
 import { SignSlotButton } from "@/components/site/SignSlotButton";
 import { departments } from "@/lib/site-data";
+import { resetPublicSignVideos } from "@/lib/public-sign-videos";
 import { findLinkableElements, findSlotVideo, matchTargets, SCHEDULE_VIDEO_KEY, SCHEDULE_VIDEO_TEXT, slotVideoKeys, videosForPage } from "@/lib/sign-pages";
 
 const row = (key: string, label: string, overrides: Partial<SignVideoRow> = {}): SignVideoRow => ({
@@ -34,17 +35,19 @@ async function click(button: HTMLElement) {
 beforeEach(() => {
   router.pathname = "/departments";
   site.videos = {};
+  resetPublicSignVideos();
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
 });
 
 describe("«لغة الإشارة» inside each department card", () => {
-  it("keeps the card (image, name, «استكشف القسم») and adds a small button inside it, outside the card link", () => {
+  it("keeps the card (image, name, «استكشف القسم») and adds a small button inside it, outside the card link", async () => {
+    site.videos = { [`sign:/departments#${department.name}`]: row(`sign:/departments#${department.name}`, "شرح القسم") };
     render(<DeptCard d={department} />);
     const link = screen.getByRole("link");
     expect(within(link).getByRole("img", { name: department.name })).toBeInTheDocument();
     expect(within(link).getByRole("heading", { name: department.name })).toBeInTheDocument();
     expect(within(link).getByText(/استكشف القسم/)).toBeInTheDocument();
-    const button = screen.getByRole("button", { name: `شاهد الفيديو: شرح قسم ${department.name}` });
+    const button = await screen.findByRole("button", { name: `شاهد الفيديو: شرح قسم ${department.name}` });
     expect(link.contains(button)).toBe(false); // no button inside a link
     expect(button).toHaveTextContent("شاهد الفيديو");
     expect(button.querySelector(".lucide-play")).not.toBeNull();
@@ -54,7 +57,7 @@ describe("«لغة الإشارة» inside each department card", () => {
   it("plays the department's video linked from the admin panel", async () => {
     site.videos = { [`sign:/departments#${department.name}`]: row(`sign:/departments#${department.name}`, "شرح القسم") };
     render(<DeptCard d={department} />);
-    await click(screen.getByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
+    await click(await screen.findByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
     const window = screen.getByRole("dialog");
     expect(window.querySelector("video")?.getAttribute("src")).toContain(encodeURIComponent(encodeURIComponent("شرح القسم")));
     expect(window.querySelector("video")).toHaveAttribute("autoplay");
@@ -64,32 +67,34 @@ describe("«لغة الإشارة» inside each department card", () => {
     router.pathname = "/";
     site.videos = { [`sign:/departments/${department.slug}`]: row(`sign:/departments/${department.slug}`, "شرح صفحة القسم") };
     render(<DeptCard d={department} />);
-    await click(screen.getByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
+    await click(await screen.findByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
     expect(screen.getByRole("dialog").querySelector("video")).not.toBeNull();
   });
 
-  it("says the video is not available yet when none is linked", async () => {
-    render(<DeptCard d={department} />);
-    await click(screen.getByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
-    expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent("فيديو لغة الإشارة غير متوفر حاليًا لهذا الجزء.");
-    expect(screen.getByRole("dialog").querySelector("video")).toBeNull();
+  it("shows no button (and no empty space) when no video is saved for the department", async () => {
+    const { container } = render(<DeptCard d={department} />);
+    await click(screen.getByRole("link"));
+    expect(screen.queryByRole("button", { name: /شاهد الفيديو/ })).not.toBeInTheDocument();
+    expect(container.querySelector("[data-sign-slot]")).toHaveAttribute("hidden");
   });
 
-  it("covers every department of the site", () => {
+  it("covers every department of the site that has a saved video", async () => {
+    site.videos = Object.fromEntries(departments.map((d) => [`sign:/departments#${d.name}`, row(`sign:/departments#${d.name}`, `شرح ${d.name}`)]));
     render(<>{departments.map((d) => <DeptCard key={d.slug} d={d} />)}</>);
-    expect(screen.getAllByRole("button", { name: /^شاهد الفيديو: شرح قسم / })).toHaveLength(departments.length);
+    expect(await screen.findAllByRole("button", { name: /^شاهد الفيديو: شرح قسم / })).toHaveLength(departments.length);
   });
 });
 
 describe("«لغة الإشارة» buttons in cards (terms, lecture table)", () => {
   it("opens only the video: the card under it does not flip or open", async () => {
     const onCard = vi.fn();
+    site.videos = { "sign:*#المحاضرة": row("sign:*#المحاضرة", "المحاضرة") };
     render(
       <div onClick={onCard}>
         <SignSlotButton text="المحاضرة" label="شرح مصطلح «المحاضرة»" matchLabels />
       </div>,
     );
-    await click(screen.getByRole("button", { name: "شاهد الفيديو: شرح مصطلح «المحاضرة»" }));
+    await click(await screen.findByRole("button", { name: "شاهد الفيديو: شرح مصطلح «المحاضرة»" }));
     expect(onCard).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
@@ -98,7 +103,7 @@ describe("«لغة الإشارة» buttons in cards (terms, lecture table)", ()
     router.pathname = "/deaf-support";
     site.videos = { "deaf-support:term:1": row("deaf-support:term:1", "المحاضرة", { page: "/deaf-support" }) };
     render(<SignSlotButton text="المحاضرة" matchLabels />);
-    await click(screen.getByRole("button", { name: "شاهد الفيديو: شرح «المحاضرة»" }));
+    await click(await screen.findByRole("button", { name: "شاهد الفيديو: شرح «المحاضرة»" }));
     expect(screen.getByRole("dialog").querySelector("video")).not.toBeNull();
   });
 
@@ -131,7 +136,7 @@ describe("«مشاهدة الفيديو» under the lecture table", () => {
     expect(SCHEDULE_VIDEO_KEY).toBe("sign:/schedules#جدول المحاضرات");
     site.videos = { [SCHEDULE_VIDEO_KEY]: row(SCHEDULE_VIDEO_KEY, "شرح جدول المحاضرات", { video_path: "sign-pages/table.mp4" }) };
     renderWatch();
-    const button = screen.getByRole("button", { name: "مشاهدة الفيديو: شرح جدول المحاضرات" });
+    const button = await screen.findByRole("button", { name: "مشاهدة الفيديو: شرح جدول المحاضرات" });
     expect(button).toHaveTextContent("مشاهدة الفيديو");
     await click(button);
     const video = screen.getByRole("dialog").querySelector("video");
@@ -139,12 +144,13 @@ describe("«مشاهدة الفيديو» under the lecture table", () => {
     expect(video).toHaveAttribute("autoplay");
   });
 
-  it("says the video is not available yet before it is uploaded, and can be pressed again", async () => {
+  it("shows no button before a video is uploaded", async () => {
     router.pathname = "/schedules";
     renderWatch();
-    await click(screen.getByRole("button", { name: /مشاهدة الفيديو/ }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("غير متوفر حاليًا");
-    expect(screen.getByRole("dialog").querySelector("video")).toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByRole("button", { name: /مشاهدة الفيديو/ })).not.toBeInTheDocument();
   });
 
   it("counts as the table's sign-language button (no second automatic button)", () => {

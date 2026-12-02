@@ -28,6 +28,8 @@ export type CourseRegistration = {
   course_ids: string[];
   created_at: string;
   updated_at: string;
+  /** The administrator let this student change the registration once (cleared by the next save). */
+  edit_unlocked?: boolean;
 };
 
 export type RegistrationSettings = {
@@ -36,10 +38,13 @@ export type RegistrationSettings = {
   closes_at: string | null;
   note: string;
   updated_at: string;
+  /** The administrator lets every registered student change their registration. */
+  allow_changes?: boolean;
 };
 
 export const COURSE_COLUMNS = "id,dept_slug,year_index,code,name,credit_hours,sort_order";
-export const SETTINGS_COLUMNS = "is_open,opens_at,closes_at,note,updated_at";
+export const SETTINGS_COLUMNS = "is_open,opens_at,closes_at,note,updated_at,allow_changes";
+export const REGISTRATION_COLUMNS = "user_id,course_ids,created_at,updated_at,edit_unlocked";
 export const SAVE_SUCCESS_MESSAGE = "تم حفظ المواد بنجاح";
 /** Save times are shown in the college's time zone, so the student and the administrator see the same time. */
 export const COLLEGE_TIME_ZONE = "Africa/Cairo";
@@ -86,6 +91,23 @@ export function registrationWindowState(settings: RegistrationSettings | null, n
   if (settings.opens_at && now < new Date(settings.opens_at)) return { open: false, reason: "not-started" };
   if (settings.closes_at && now > new Date(settings.closes_at)) return { open: false, reason: "ended" };
   return { open: true, reason: "open" };
+}
+
+/**
+ * A saved registration is final: the student sees «أنت مسجل بالفعل» and cannot register again,
+ * unless the administrator allowed changes (for everyone, or for this student once).
+ * Mirrors the database policy on course_registrations.
+ */
+export function canChangeRegistration(registration: CourseRegistration | null, settings: RegistrationSettings | null) {
+  if (!registration) return true;
+  return Boolean(registration.edit_unlocked) || Boolean(settings?.allow_changes);
+}
+
+/** The student code is saved once to the student's account; after that only the administrator changes it. */
+export const STUDENT_CODE_MIN = 3;
+export function validStudentCode(value: string) {
+  const code = value.trim();
+  return code.length >= STUDENT_CODE_MIN && code.length <= 40;
 }
 
 export function windowStateLabel(state: WindowState) {
@@ -152,6 +174,7 @@ export type StudentRegistrationRow = {
   firstSavedAt: string | null;
   savedAt: string | null;
   registered: boolean;
+  editUnlocked: boolean;
 };
 
 export type RegistrationFilter = "all" | "registered" | "not-registered";
@@ -181,6 +204,7 @@ export function buildStudentRegistrationRows(
         firstSavedAt: registration?.created_at ?? null,
         savedAt: registration?.updated_at ?? null,
         registered: Boolean(registration) && count > 0,
+        editUnlocked: Boolean(registration?.edit_unlocked),
       };
     });
 }

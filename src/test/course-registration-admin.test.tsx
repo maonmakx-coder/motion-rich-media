@@ -9,7 +9,8 @@ const data = vi.hoisted(() => ({
     { id: "s4", full_name: "يوسف كمال", email: "youssef@example.com", student_code: "2026102", department: "educational-technology", study_year: "1" },
     { id: "admin", full_name: "Admin", email: "admin@edusp-portal.app", student_code: null, department: null, study_year: null },
   ],
-  registrations: [{ user_id: "s1", course_ids: ["c1", "c2"], created_at: "2026-12-01T09:00:00Z", updated_at: "2026-12-02T14:10:00Z" }],
+  registrations: [{ user_id: "s1", course_ids: ["c1", "c2"], created_at: "2026-12-01T09:00:00Z", updated_at: "2026-12-02T14:10:00Z", edit_unlocked: false }] as Array<Record<string, unknown>>,
+  updates: [] as Array<{ table: string; values: Record<string, unknown>; filter: unknown }>,
   courses: [
     { id: "c1", dept_slug: null, year_index: null, code: "ET101", name: "مادة أولى", credit_hours: 3, sort_order: 0 },
     { id: "c2", dept_slug: null, year_index: null, code: "", name: "مادة ثانية", credit_hours: 2, sort_order: 1 },
@@ -20,17 +21,32 @@ vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
     const rows = table === "profiles" ? data.profiles : table === "course_registrations" ? data.registrations : table === "course_catalog" ? data.courses : [];
     const query: Record<string, unknown> = {};
+    let update: Record<string, unknown> | null = null;
     Object.assign(query, {
       select: () => query,
       order: () => query,
-      eq: () => query,
-      maybeSingle: () => Promise.resolve({ data: { is_open: true, opens_at: null, closes_at: null, note: "", updated_at: "" }, error: null }),
+      update: (values: Record<string, unknown>) => {
+        update = values;
+        return query;
+      },
+      eq: (_column: string, value: unknown) => {
+        if (update) {
+          data.updates.push({ table, values: update, filter: value });
+          const target = data.registrations.find((row) => row["user_id"] === value);
+          if (table === "course_registrations" && target) Object.assign(target, update);
+        }
+        return query;
+      },
+      maybeSingle: () => Promise.resolve(update ? { data: { user_id: "s1" }, error: null } : { data: { is_open: true, opens_at: null, closes_at: null, note: "", updated_at: "", allow_changes: false }, error: null }),
       then: (resolve: (value: unknown) => void) => resolve({ data: rows, error: null }),
     });
     return query;
   };
   return { supabase: { from } };
 });
+
+const server = vi.hoisted(() => ({ updateStudentCode: vi.fn(async () => ({ ok: true })) }));
+vi.mock("@/lib/admin-students.functions", () => ({ updateStudentCode: server.updateStudentCode }));
 
 import { CourseRegistrationTrackingPanel } from "@/components/admin/CourseRegistrationTrackingPanel";
 
@@ -115,5 +131,29 @@ describe("«متابعة تسجيل المواد»", () => {
     // A department with no matching student says so.
     fireEvent.change(department, { target: { value: "art-education" } });
     expect(screen.getByText(/لا يوجد طلاب مطابقون لهذه الاختيارات/)).toBeInTheDocument();
+  });
+
+  it("lets the admin allow one student to change the registration, and edit the student code", async () => {
+    render(<CourseRegistrationTrackingPanel />);
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "عرض بيانات سارة أحمد" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("التسجيل مغلق للتعديل")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "السماح لهذا الطالب بالتعديل" }));
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(data.updates).toContainEqual({ table: "course_registrations", values: { edit_unlocked: true }, filter: "s1" });
+    expect(within(screen.getByRole("dialog")).getByText("مسموح لهذا الطالب بتعديل تسجيله مرة واحدة")).toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "تعديل الكود الجامعي" }));
+    fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox", { name: "الكود / الرقم الجامعي" }), { target: { value: "2026999" } });
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "حفظ الكود" }));
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(server.updateStudentCode).toHaveBeenCalledWith({ data: { id: "s1", student_code: "2026999" } });
   });
 });

@@ -5,7 +5,7 @@ import heroImg from "@/assets/new-students.jpg";
 import { Button } from "@/components/ui/button";
 import { PageHero, SectionTitle } from "@/components/site/PageHero";
 import { Reveal, Stagger, StaggerItem } from "@/components/site/Reveal";
-import { SignSlotButton } from "@/components/site/SignSlotButton";
+import { WatchVideo } from "@/components/site/WatchVideoButton";
 import { CourseRegistrationPanel } from "@/components/site/CourseRegistrationPanel";
 import { college } from "@/lib/site-data";
 import type { MouseEvent } from "react";
@@ -60,18 +60,6 @@ function CourseRegistrationPage() {
     <>
       <PageHero image={heroImg} eyebrow="خدمات الطلاب" title="كيفية تسجيل المواد إلكترونيًا" subtitle="خطوات بسيطة وواضحة لتسجيل موادك الدراسية من أي مكان." />
 
-      <section className="mx-auto max-w-4xl px-4 pt-12">
-        <Reveal>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-3xl border border-border bg-card p-6 shadow-soft">
-            <div className="min-w-0">
-              <h2 className="text-xl font-bold text-primary">شرح الصفحة بلغة الإشارة</h2>
-              <p className="mt-1 text-sm text-muted-foreground">اضغط الزر لمشاهدة فيديو يشرح خطوات تسجيل المواد.</p>
-            </div>
-            <SignSlotButton text="كيفية تسجيل المواد إلكترونيًا" label="شرح تسجيل المواد إلكترونيًا بلغة الإشارة" variant="watch" className="shrink-0" />
-          </div>
-        </Reveal>
-      </section>
-
       <section className="mx-auto max-w-7xl px-4 py-16">
         <SectionTitle center eyebrow="قبل أن تبدأ" title="جهّز هذه الأشياء" />
         <Stagger className="mt-10 grid gap-6 md:grid-cols-3">
@@ -112,7 +100,10 @@ function CourseRegistrationPage() {
                     </span>
                     <div className="min-w-0 flex-1 rounded-3xl bg-card p-6 shadow-soft">
                       <span className="text-sm font-bold text-terracotta">الخطوة {(i + 1).toLocaleString("ar-EG")}</span>
-                      <h3 className="mt-1 text-xl font-bold text-primary">{s.t}</h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <h3 className="text-xl font-bold text-primary">{s.t}</h3>
+                        <WatchVideo text={s.t} label={`الخطوة ${(i + 1).toLocaleString("ar-EG")}: ${s.t}`} />
+                      </div>
                       <p className="mt-2 text-muted-foreground">{s.d}</p>
                     </div>
                   </div>

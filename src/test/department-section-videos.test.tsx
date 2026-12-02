@@ -10,6 +10,7 @@ const site = vi.hoisted(() => ({ videos: {} as Record<string, SignVideoRow> }));
 vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ videos: site.videos, content: {} }) }));
 
 import { SignSlotButton } from "@/components/site/SignSlotButton";
+import { resetPublicSignVideos } from "@/lib/public-sign-videos";
 import { findLinkableElements, matchTargets, pageVideoKey, targetVideoKey, videosForPage } from "@/lib/sign-pages";
 
 const SECTIONS = ["نبذة عن القسم", "أهداف القسم", "من المواد الدراسية", "طبيعة الدراسة", "مجالات العمل"];
@@ -41,14 +42,17 @@ async function press(button: HTMLElement) {
 beforeEach(() => {
   router.pathname = "/departments/educational-technology";
   site.videos = {};
+  resetPublicSignVideos();
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
 });
 
 describe("department sections: one small video button beside each title, each with its own video", () => {
-  it("shows the same small ▶ button beside every section title, outside the heading text", () => {
+  it("shows the same small ▶ button beside every section title that has a video, outside the heading text", async () => {
+    const path = "/departments/educational-technology";
+    site.videos = Object.fromEntries(SECTIONS.map((title) => [targetVideoKey(path, title), row(targetVideoKey(path, title), `شرح ${title}`)]));
     render(<Sections slug="educational-technology" />);
     for (const title of SECTIONS) {
-      const button = screen.getByRole("button", { name: `شاهد الفيديو: ${title} – قسم تكنولوجيا التعليم` });
+      const button = await screen.findByRole("button", { name: `شاهد الفيديو: ${title} – قسم تكنولوجيا التعليم` });
       expect(button.querySelector(".lucide-play")).not.toBeNull();
       expect(button.className).toContain("h-7");
       // The heading keeps exactly its text, so the admin's link to it stays the same.
@@ -68,7 +72,7 @@ describe("department sections: one small video button beside each title, each wi
     };
     render(<Sections slug="educational-technology" />);
     const open = async (title: string) => {
-      await press(screen.getByRole("button", { name: `شاهد الفيديو: ${title} – قسم تكنولوجيا التعليم` }));
+      await press(await screen.findByRole("button", { name: `شاهد الفيديو: ${title} – قسم تكنولوجيا التعليم` }));
       const dialog = screen.getByRole("dialog");
       const source = dialog.querySelector("video")?.getAttribute("src") ?? null;
       const text = dialog.textContent ?? "";
@@ -83,9 +87,8 @@ describe("department sections: one small video button beside each title, each wi
     expect(careers.source).toBeTruthy();
     expect(about.source).toBeTruthy();
     expect(new Set([goals.source, careers.source, about.source]).size).toBe(3);
-    const nature = await open("طبيعة الدراسة");
-    expect(nature.source).toBeNull();
-    expect(nature.text).toContain("غير متوفر حاليًا");
+    // No video saved for this section on this page: no button at all.
+    expect(screen.queryByRole("button", { name: /طبيعة الدراسة/ })).not.toBeInTheDocument();
     expect(within(document.body).queryByRole("dialog")).toBeNull();
   });
 

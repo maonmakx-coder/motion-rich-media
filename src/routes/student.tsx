@@ -508,7 +508,7 @@ function StudentPage() {
       </div>
 
       {!userId ? (
-        <div className="mx-auto mt-8 w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
+        <div data-no-sign-buttons="" className="mx-auto mt-8 w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
           <div className="space-y-2 text-center">
             <h2 className="text-xl font-bold text-foreground">تسجيل الدخول إلى حساب الطالب</h2>
             <p className="text-sm leading-6 text-muted-foreground">استخدم حساب Google أو البريد الإلكتروني المسجل في ملفك لدى الكلية.</p>
@@ -544,9 +544,6 @@ function StudentPage() {
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted p-1">
               <button type="button" onClick={() => switchMode(false)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${!register ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-background/60"}`}>تسجيل الدخول</button>
               <button type="button" onClick={() => switchMode(true)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${register ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-background/60"}`}>إنشاء حساب جديد</button>
-            </div>
-            <div className="flex justify-end">
-              <IconTutorialButton tutorialId="student.register" label="إنشاء حساب طالب جديد" />
             </div>
             {register && (
               <>
@@ -604,7 +601,6 @@ function StudentPage() {
               <button disabled={busy} className="w-full flex-1 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">
                 {busy ? "جارٍ التنفيذ..." : register ? "إنشاء حساب جديد" : "دخول بالبريد الإلكتروني"}
               </button>
-              {!register && <IconTutorialButton tutorialId="student.email-login" label="تسجيل الدخول بالبريد الإلكتروني" className="grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:bg-muted hover:text-primary" />}
             </div>
           </form>
         </div>

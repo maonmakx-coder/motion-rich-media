@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { BookOpen, ClipboardList, Eye, Filter, Plus, RefreshCw, RotateCcw, Save, Search, Trash2 } from "lucide-react";
+import { BookOpen, ClipboardList, Eye, Filter, LockKeyhole, Plus, RefreshCw, RotateCcw, Save, Search, Trash2, UnlockKeyhole } from "lucide-react";
+import { updateStudentCode } from "@/lib/admin-students.functions";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { departments, years } from "@/lib/site-data";
 import {
   COURSE_COLUMNS,
+  REGISTRATION_COLUMNS,
   SETTINGS_COLUMNS,
   buildStudentRegistrationRows,
   coursesCountLabel,
@@ -66,7 +68,8 @@ export function CourseRegistrationTrackingPanel() {
   const [registrations, setRegistrations] = useState<CourseRegistration[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [settings, setSettings] = useState<RegistrationSettings | null>(null);
-  const [windowDraft, setWindowDraft] = useState({ is_open: true, opens_at: "", closes_at: "", note: "" });
+  const [windowDraft, setWindowDraft] = useState({ is_open: true, opens_at: "", closes_at: "", note: "", allow_changes: false });
+  const [codeDraft, setCodeDraft] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<RegistrationFilter>("all");
@@ -82,7 +85,7 @@ export function CourseRegistrationTrackingPanel() {
     if (!silent) setLoading(true);
     const [profilesResult, registrationsResult, coursesResult, settingsResult] = await Promise.all([
       registrationDb.from("profiles").select("id,full_name,email,student_code,department,study_year").order("full_name"),
-      registrationDb.from("course_registrations").select("user_id,course_ids,created_at,updated_at"),
+      registrationDb.from("course_registrations").select(REGISTRATION_COLUMNS),
       registrationDb.from("course_catalog").select(COURSE_COLUMNS).order("sort_order").order("name"),
       registrationDb.from("course_registration_settings").select(SETTINGS_COLUMNS).maybeSingle(),
     ]);
@@ -98,7 +101,7 @@ export function CourseRegistrationTrackingPanel() {
       const loadedSettings = (settingsResult.data as RegistrationSettings | null) ?? null;
       setSettings(loadedSettings);
       if (!silent && loadedSettings) {
-        setWindowDraft({ is_open: loadedSettings.is_open, opens_at: toLocalInput(loadedSettings.opens_at), closes_at: toLocalInput(loadedSettings.closes_at), note: loadedSettings.note });
+        setWindowDraft({ is_open: loadedSettings.is_open, opens_at: toLocalInput(loadedSettings.opens_at), closes_at: toLocalInput(loadedSettings.closes_at), note: loadedSettings.note, allow_changes: Boolean(loadedSettings.allow_changes) });
       }
     }
     if (!silent) setLoading(false);
@@ -198,12 +201,37 @@ export function CourseRegistrationTrackingPanel() {
       async () => {
         const { error: updateError } = await registrationDb
           .from("course_registration_settings")
-          .update({ is_open: windowDraft.is_open, opens_at: fromLocalInput(windowDraft.opens_at), closes_at: fromLocalInput(windowDraft.closes_at), note: windowDraft.note.trim() })
+          .update({ is_open: windowDraft.is_open, opens_at: fromLocalInput(windowDraft.opens_at), closes_at: fromLocalInput(windowDraft.closes_at), note: windowDraft.note.trim(), allow_changes: windowDraft.allow_changes })
           .eq("id", true);
         if (updateError) throw updateError;
       },
       "تم حفظ موعد التسجيل.",
       "تعذر حفظ موعد التسجيل.",
+    );
+  }
+
+  /** «السماح بالتعديل» for one registered student (used once by the student's next save). */
+  function setStudentUnlock(row: StudentRegistrationRow, unlocked: boolean) {
+    void run(
+      async () => {
+        const { data: updated, error: updateError } = await registrationDb.from("course_registrations").update({ edit_unlocked: unlocked }).eq("user_id", row.id).select("user_id").maybeSingle();
+        if (updateError) throw updateError;
+        if (!updated) throw new Error("not updated");
+      },
+      unlocked ? `يستطيع «${row.full_name || "الطالب"}» الآن تعديل تسجيله مرة واحدة.` : `تم إغلاق التعديل لـ«${row.full_name || "الطالب"}».`,
+      "تعذر تغيير إمكانية التعديل.",
+    );
+  }
+
+  function saveStudentCode(row: StudentRegistrationRow) {
+    if (codeDraft === null) return;
+    void run(
+      async () => {
+        await updateStudentCode({ data: { id: row.id, student_code: codeDraft.trim() || null } });
+        setCodeDraft(null);
+      },
+      `تم حفظ الكود الجامعي لـ«${row.full_name || "الطالب"}».`,
+      "تعذر حفظ الكود الجامعي.",
     );
   }
 
@@ -344,7 +372,7 @@ export function CourseRegistrationTrackingPanel() {
                       <td className="p-3 whitespace-nowrap text-foreground">{row.registered ? coursesCountLabel(row.registeredCourses) : "—"}</td>
                       <td className="p-3 whitespace-nowrap text-foreground" dir="ltr">{formatSaveDate(row.savedAt)}</td>
                       <td className="p-3 whitespace-nowrap text-foreground">{formatSaveTime(row.savedAt)}</td>
-                      <td className="p-3">{statusBadge(row.registered)}</td>
+                      <td className="p-3">{statusBadge(row.registered)}{row.editUnlocked && <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-primary"><UnlockKeyhole className="size-3.5" aria-hidden="true" /> مسموح بالتعديل</span>}</td>
                       <td className="p-3">{viewButton(row)}</td>
                     </tr>
                   );
@@ -358,11 +386,15 @@ export function CourseRegistrationTrackingPanel() {
       {notice && <p role={notice.tone === "error" ? "alert" : "status"} className={`rounded-xl border p-3 text-sm font-semibold ${notice.tone === "success" ? "border-success/40 bg-success/10 text-success" : "border-destructive/40 bg-destructive/5 text-destructive"}`}>{notice.text}</p>}
 
       <details className="rounded-xl border border-border p-4">
-        <summary className="cursor-pointer font-bold text-foreground">موعد التسجيل (فتح / إغلاق باب التسجيل)</summary>
+        <summary className="cursor-pointer font-bold text-foreground">موعد التسجيل وإمكانية التعديل</summary>
         <form onSubmit={saveWindow} className="mt-4 grid gap-3 md:grid-cols-2">
           <label className="flex items-center gap-3 text-sm font-semibold text-foreground md:col-span-2">
             <input type="checkbox" checked={windowDraft.is_open} onChange={(event) => setWindowDraft((d) => ({ ...d, is_open: event.target.checked }))} className="size-5" />
-            باب التسجيل مفتوح (يستطيع الطلاب الحفظ والتعديل)
+            باب التسجيل مفتوح (يستطيع الطلاب الذين لم يسجلوا بعد تسجيل موادهم)
+          </label>
+          <label className="flex items-start gap-3 text-sm font-semibold text-foreground md:col-span-2">
+            <input type="checkbox" checked={windowDraft.allow_changes} onChange={(event) => setWindowDraft((d) => ({ ...d, allow_changes: event.target.checked }))} className="mt-0.5 size-5" />
+            <span>السماح لكل الطلاب المسجلين بتعديل تسجيلهم<span className="block text-xs font-normal text-muted-foreground">بدون هذا الاختيار يرى الطالب المسجل «أنت مسجل بالفعل» ولا يستطيع التعديل. يمكنك أيضًا السماح لطالب واحد من «عرض البيانات».</span></span>
           </label>
           <label className="space-y-1 text-sm text-foreground">بداية التسجيل (اختياري)
             <input type="datetime-local" value={windowDraft.opens_at} onChange={(event) => setWindowDraft((d) => ({ ...d, opens_at: event.target.value }))} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
@@ -421,7 +453,12 @@ export function CourseRegistrationTrackingPanel() {
         )}
       </details>
 
-      <Dialog open={openStudent !== null} onOpenChange={(open) => !open && setOpenStudentId(null)}>
+      <Dialog open={openStudent !== null} onOpenChange={(open) => {
+        if (!open) {
+          setOpenStudentId(null);
+          setCodeDraft(null);
+        }
+      }}>
         <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto text-right sm:max-w-lg [&>button:last-child]:left-4 [&>button:last-child]:right-auto">
           {openStudent && (
             <>
@@ -431,9 +468,33 @@ export function CourseRegistrationTrackingPanel() {
               </DialogHeader>
               <div className="space-y-4" data-student-details>
                 <div>{statusBadge(openStudent.registered)}</div>
+                <div className="space-y-2 rounded-xl border border-border p-3" data-student-code-admin>
+                  {codeDraft === null ? (
+                    <button type="button" onClick={() => setCodeDraft(openStudent.student_code ?? "")} disabled={busy} className="text-sm font-semibold text-primary underline underline-offset-4 disabled:opacity-50">تعديل الكود الجامعي</button>
+                  ) : (
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="min-w-0 flex-1 space-y-1 text-sm text-foreground">الكود / الرقم الجامعي
+                        <input value={codeDraft} onChange={(event) => setCodeDraft(event.target.value)} maxLength={40} dir="ltr" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-right" />
+                      </label>
+                      <button type="button" onClick={() => saveStudentCode(openStudent)} disabled={busy} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-bold text-primary-foreground disabled:opacity-50"><Save className="size-4" aria-hidden="true" /> حفظ الكود</button>
+                      <button type="button" onClick={() => setCodeDraft(null)} disabled={busy} className="h-10 rounded-lg border border-border px-3 text-sm text-foreground hover:bg-muted">إلغاء</button>
+                    </div>
+                  )}
+                </div>
+                {openStudent.registered && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3" data-student-unlock>
+                    <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      {openStudent.editUnlocked ? <UnlockKeyhole className="size-4 text-primary" aria-hidden="true" /> : <LockKeyhole className="size-4 text-muted-foreground" aria-hidden="true" />}
+                      {openStudent.editUnlocked ? "مسموح لهذا الطالب بتعديل تسجيله مرة واحدة" : settings?.allow_changes ? "التعديل مفتوح لكل الطلاب حاليًا" : "التسجيل مغلق للتعديل"}
+                    </p>
+                    <button type="button" onClick={() => setStudentUnlock(openStudent, !openStudent.editUnlocked)} disabled={busy} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-primary/40 px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/5 disabled:opacity-50">
+                      {openStudent.editUnlocked ? "إلغاء السماح بالتعديل" : "السماح لهذا الطالب بالتعديل"}
+                    </button>
+                  </div>
+                )}
                 <dl className="grid gap-2 text-sm sm:grid-cols-2">
                   <div className="min-w-0"><dt className="inline text-muted-foreground">البريد الإلكتروني: </dt><dd className="inline break-all font-semibold text-foreground">{openStudent.email ?? "—"}</dd></div>
-                  <div><dt className="inline text-muted-foreground">الكود / الرقم الجامعي: </dt><dd className="inline font-semibold text-foreground">{openStudent.student_code || "—"}</dd></div>
+                  <div><dt className="inline text-muted-foreground">الكود / الرقم الجامعي: </dt><dd className="inline font-semibold text-foreground"><bdi dir="ltr">{openStudent.student_code || "—"}</bdi></dd></div>
                   <div><dt className="inline text-muted-foreground">القسم: </dt><dd className="inline font-semibold text-foreground">{studentDepartment(openStudent.department)}</dd></div>
                   <div><dt className="inline text-muted-foreground">الفرقة: </dt><dd className="inline font-semibold text-foreground">{studentYear(openStudent.study_year)}</dd></div>
                 </dl>
@@ -458,6 +519,7 @@ export function CourseRegistrationTrackingPanel() {
                     </ol>
                   )}
                 </div>
+                {notice && <p role={notice.tone === "error" ? "alert" : "status"} className={`rounded-lg p-2 text-sm font-semibold ${notice.tone === "success" ? "bg-success/10 text-success" : "bg-destructive/5 text-destructive"}`}>{notice.text}</p>}
                 {openStudent.firstSavedAt && openStudent.firstSavedAt !== openStudent.savedAt && (
                   <p className="text-xs text-muted-foreground">أول حفظ: <bdi dir="ltr">{formatSaveDate(openStudent.firstSavedAt)}</bdi> – الساعة <bdi>{formatSaveTime(openStudent.firstSavedAt)}</bdi></p>
                 )}
