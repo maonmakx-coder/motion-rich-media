@@ -170,7 +170,7 @@ describe("«المسؤول»: «إدارة فيديوهات لغة الإشار�
     expect(screen.getByRole("alert")).toHaveTextContent("اختر ملف الفيديو من جهازك (MP4).");
     fireEvent.change(screen.getByLabelText(/القسم \/ التصنيف/), { target: { value: "مصطلحات جامعية" } });
     fireEvent.change(screen.getByLabelText(/شرح أو وصف الفيديو/), { target: { value: "الدرس في القاعة" } });
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /نشر للطلاب/ }));
     const file = new File([new Uint8Array(10)], "hello.mp4", { type: "video/mp4" });
     fireEvent.change(screen.getByLabelText(/رفع ملف الفيديو من الكمبيوتر/), { target: { files: [file] } });
     await act(async () => {
@@ -200,10 +200,35 @@ describe("«المسؤول»: «إدارة فيديوهات لغة الإشار�
     expect(server.saveSignVideo).toHaveBeenLastCalledWith({ data: expect.objectContaining({ key: "sign-library:a", label: "التحية الصباحية", video_path: "sign-library/14.mp4" }) });
     expect(server.saveSignVideo.mock.lastCall![0].data).not.toHaveProperty("thumbnail_path");
 
+    fireEvent.click(screen.getByRole("button", { name: "حذف مسودة" }));
+    expect(server.deleteSignVideo).not.toHaveBeenCalled(); // asks first
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "حذف مسودة" }));
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: /نعم، احذف/ }));
     });
     expect(server.deleteSignVideo).toHaveBeenCalledWith({ data: { key: "sign-library:b" } });
+  });
+
+  it("deletes only the ticked videos together, after confirming", async () => {
+    const onRefresh = vi.fn(async () => {});
+    render(<SignContentManager videos={videos} onRefresh={onRefresh} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "تحديد مسودة" }));
+    expect(screen.getByText("المحدد: ١")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /حذف المحدد/ }));
+    const confirm = screen.getByRole("alertdialog");
+    expect(within(confirm).getByText("مسودة")).toBeInTheDocument();
+    expect(within(confirm).queryByText("التحية")).not.toBeInTheDocument();
+    fireEvent.click(within(confirm).getByRole("button", { name: "إلغاء" }));
+    expect(server.deleteSignVideo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "تحديد الكل" }));
+    expect(screen.getByText("المحدد: ٢")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /حذف المحدد/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /نعم، احذف/ }));
+    });
+    expect(server.deleteSignVideo.mock.calls.map((call) => call[0].data.key).sort()).toEqual(["sign-library:a", "sign-library:b"]);
+    expect(onRefresh).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("باقي الفيديوهات كما هي");
   });
 
   it("watches a saved video before publishing it, and replaces a video with a new file and cover", async () => {

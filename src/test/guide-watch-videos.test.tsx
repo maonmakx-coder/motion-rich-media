@@ -91,3 +91,12 @@ describe("«دليل الطالب الجديد»: «شاهد الفيديو ▶�
     expect(findLinkableElements(document.body).some((item) => item.kind === "slot" && item.text === "تجهيز الأوراق")).toBe(true);
   });
 });
+
+describe("«عندك سؤال؟»", () => {
+  it("has no «شاهد الفيديو» button, even with a saved video, and keeps its questions", async () => {
+    site.videos = { [targetVideoKey("/guide", "عندك سؤال؟")]: row(targetVideoKey("/guide", "عندك سؤال؟"), "شرح الأسئلة الشائعة", "faq") };
+    await renderGuide();
+    expect(screen.getByRole("heading", { name: "عندك سؤال؟" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /شاهد الفيديو: شرح الأسئلة الشائعة/ })).not.toBeInTheDocument();
+  });
+});

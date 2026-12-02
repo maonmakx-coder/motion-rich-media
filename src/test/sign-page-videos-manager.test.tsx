@@ -10,8 +10,6 @@ vi.mock("@/lib/sign-links-client", () => ({
   validateSignVideo: (file: File) => (file.name.endsWith(".mp4") ? null : "يسمح برفع فيديو MP4 فقط."),
 }));
 
-// The six-step section has its own tests (guide-step-videos-manager.test.tsx).
-vi.mock("@/components/admin/GuideStepVideosManager", () => ({ GuideStepVideosManager: () => <section data-guide-step-videos /> }));
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
 
 const pageHtml = `<html><body><header><nav><a href="/news">الأخبار</a></nav></header><main id="main"><h1>الجداول</h1><h2>الجداول الدراسية</h2><h2>مواعيد المحاضرات</h2><button>إظهار كل الجداول</button></main></body></html>`;
@@ -199,11 +197,10 @@ describe("admin: linking sign-language videos to pages and content", () => {
   });
 });
 
-describe("«رحلتك في ست خطوات» is managed from «إدارة فيديوهات لغة الإشارة»", () => {
-  it("shows the six-step videos inside the same section", () => {
-    const { container } = render(<SignPageVideosManager videos={{}} onRefresh={vi.fn(async () => {})} />);
-    const section = screen.getByRole("heading", { name: "إدارة فيديوهات لغة الإشارة" }).closest("section")!;
-    expect(section.querySelector("[data-guide-step-videos]")).not.toBeNull();
-    expect(container.querySelectorAll("[data-guide-step-videos]")).toHaveLength(1);
+describe("«رحلتك في ست خطوات» is not a separate admin section any more", () => {
+  it("shows no six-step videos section", () => {
+    render(<SignPageVideosManager videos={{}} onRefresh={vi.fn(async () => {})} />);
+    expect(screen.queryByText(/فيديوهات «رحلتك في ست خطوات»/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "إدارة فيديوهات لغة الإشارة" })).toBeInTheDocument();
   });
 });
