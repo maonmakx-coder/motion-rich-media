@@ -8,7 +8,6 @@ import { DeptCard } from "@/components/site/DeptCard";
 import { SignSlotButton } from "@/components/site/SignSlotButton";
 import { pageVideoKey } from "@/lib/sign-pages";
 import { departments } from "@/lib/site-data";
-import { DeptCourses } from "@/components/site/DeptCourses";
 
 export const Route = createFileRoute("/departments/$slug")({
   staticData: { sitemap: true },
@@ -73,7 +72,15 @@ function DeptPage() {
             </Block>
           </Reveal>
           <Reveal>
-            <DeptCourses slug={dept.slug} />
+            <Block icon={BookOpen} title="من المواد الدراسية" deptName={dept.name}>
+              <Stagger className="flex flex-wrap gap-2" gap={0.04}>
+                {dept.courses.map((c) => (
+                  <StaggerItem key={c}>
+                    <span className="inline-block rounded-full border border-border bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground transition hover:-translate-y-1 hover:bg-gold hover:text-gold-foreground">{c}</span>
+                  </StaggerItem>
+                ))}
+              </Stagger>
+            </Block>
           </Reveal>
           <div className="grid gap-6 md:grid-cols-2">
             <Reveal from="right">
