@@ -8,6 +8,7 @@ import { DeptCard } from "@/components/site/DeptCard";
 import { SignSlotButton } from "@/components/site/SignSlotButton";
 import { pageVideoKey } from "@/lib/sign-pages";
 import { departments } from "@/lib/site-data";
+import { DeptCourses } from "@/components/site/DeptCourses";
 
 export const Route = createFileRoute("/departments/$slug")({
   staticData: { sitemap: true },
@@ -70,6 +71,9 @@ function DeptPage() {
                 ))}
               </ul>
             </Block>
+          </Reveal>
+          <Reveal>
+            <DeptCourses slug={dept.slug} />
           </Reveal>
           <div className="grid gap-6 md:grid-cols-2">
             <Reveal from="right">
