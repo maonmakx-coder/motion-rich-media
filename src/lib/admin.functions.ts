@@ -20,18 +20,19 @@ export const adminLogin = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ passcode: z.string().trim().min(1).max(64) }).parse(d))
   .handler(async ({ data }): Promise<AdminLoginResult> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const ip = (getRequestHeader("cf-connecting-ip") || getRequestHeader("x-forwarded-for")?.split(",")[0] || "unknown").trim().slice(0, 64);
+    // Only the edge-set client address is trusted; caller-supplied forwarding headers are ignored.
+    const ip = (getRequestHeader("cf-connecting-ip") || "unknown").trim().slice(0, 64);
     const since = new Date(Date.now() - WINDOW_MS).toISOString();
     const [ipFails, allFails] = await Promise.all([
       supabaseAdmin.from("admin_login_attempts").select("id", { count: "exact", head: true }).eq("ip", ip).eq("success", false).gte("created_at", since),
       supabaseAdmin.from("admin_login_attempts").select("id", { count: "exact", head: true }).eq("success", false).gte("created_at", since),
     ]);
     const fails = ipFails.count ?? 0;
-    if (fails >= MAX_IP_FAILS || (allFails.count ?? 0) >= MAX_GLOBAL_FAILS) return { ok: false, error: "locked" };
+    if (fails >= MAX_IP_FAILS || (allFails.count ?? 0) >= MAX_GLOBAL_FAILS) return { ok: false, error: "invalid" }; // same answer as a wrong passcode: lockout state stays private
 
     const match = matchesAdminPasscode(data.passcode, process.env["ADMIN_PASSCODES"]);
     await supabaseAdmin.from("admin_login_attempts").insert({ ip, success: match });
-    if (!match) return { ok: false, error: "invalid", remaining: Math.max(0, MAX_IP_FAILS - fails - 1) };
+    if (!match) return { ok: false, error: "invalid" };
 
     // Open the admin session with a single-use token (see openAdminSession): a server-side password
     // sign-in is rejected while CAPTCHA protection is enabled in Supabase Auth.
