@@ -199,20 +199,22 @@ export function SiteVideoLibraryManager({ videos, onRefresh }: Props) {
   }, "تعذر حفظ الفيديو. تحقق من الاتصال ثم حاول مرة أخرى.");
 
   return (
-    <section id="site-video-library" aria-labelledby="site-video-library-title" className="space-y-5 rounded-2xl border-2 border-gold/50 bg-card p-5 shadow-soft sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="flex items-center gap-2 text-sm font-semibold text-gold"><Film className="size-4" aria-hidden="true" /> كل فيديوهات الموقع في مكان واحد</p>
-          <h2 id="site-video-library-title" className="mt-1 text-2xl font-bold text-foreground">مكتبة فيديوهات الموقع</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-            كل فيديو محفوظ في قاعدة البيانات ومربوط بمكانه على الموقع. أي تعديل أو استبدال أو نقل أو حذف هنا يظهر في الموقع مباشرة.
-          </p>
-          <p className="mt-2 text-sm font-semibold text-foreground" data-library-total>
-            عدد الفيديوهات: {entries.length.toLocaleString("ar-EG")}
+    <section id="site-video-library" aria-labelledby="site-video-library-title" className="space-y-3 rounded-2xl border-2 border-gold/50 bg-card p-3 shadow-soft sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Film className="size-4 shrink-0 text-gold" aria-hidden="true" />
+            <h2 id="site-video-library-title" className="text-lg font-bold leading-tight text-foreground">مكتبة فيديوهات الموقع</h2>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground" data-library-total>
+              عدد الفيديوهات: {entries.length.toLocaleString("ar-EG")}
+            </span>
+          </div>
+          <p className="mt-0.5 max-w-3xl text-xs leading-5 text-muted-foreground">
+            كل فيديوهات الموقع في مكان واحد. كل فيديو محفوظ في قاعدة البيانات ومربوط بمكانه على الموقع. أي تعديل أو استبدال أو نقل أو حذف هنا يظهر في الموقع مباشرة.
           </p>
         </div>
-        <button type="button" onClick={() => { setAdding((open) => !open); setNotice(null); }} aria-expanded={adding} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground hover:opacity-90">
-          {adding ? <X className="size-4" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />} {adding ? "إغلاق" : "إضافة فيديو جديد"}
+        <button type="button" onClick={() => { setAdding((open) => !open); setNotice(null); }} aria-expanded={adding} className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-primary px-3 py-1 text-xs font-bold text-primary-foreground hover:opacity-90">
+          {adding ? <X className="size-3.5" aria-hidden="true" /> : <Plus className="size-3.5" aria-hidden="true" />} {adding ? "إغلاق" : "إضافة فيديو جديد"}
         </button>
       </div>
 
