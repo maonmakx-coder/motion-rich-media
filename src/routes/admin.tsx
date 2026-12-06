@@ -17,8 +17,6 @@ import { LectureVideoField } from "@/components/admin/LectureVideoField";
 import { ExamsManager } from "@/components/admin/ExamsManager";
 import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
 import { AuthAccountsSection } from "@/components/admin/AuthAccountsSection";
-import { ContentPublishStatus } from "@/components/admin/ContentPublishStatus";
-import { VideoWatchStats } from "@/components/admin/VideoWatchStats";
 import type { AuthAccount } from "@/lib/auth-accounts";
 import { EXAM_VIDEO_PREFIX, LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, LIBRARY_LECTURE_VIDEO_PREFIX, NEWS_VIDEO_PREFIX, NEWS_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, newsVideoKey, videosById } from "@/lib/content-videos";
 import { unlinkVideo, uploadVideoFor, validateNewsVideo, validateSignVideo } from "@/lib/sign-links-client";
@@ -186,8 +184,6 @@ function AdminPage() {
     email: college.email,
   });
   const [libraryItems, setLibraryItems] = useState<AdminLibraryItem[]>([]);
-  // «حالة المحتوى» reloads whenever the dashboard's content changes.
-  const contentStatusKey = useMemo(() => [videos, gallery, newsItems, libraryItems], [videos, gallery, newsItems, libraryItems]);
   const [databaseRecords, setDatabaseRecords] = useState<Array<{ id:string; category:string; title:string; detail:string; email:string; created_at:string; raw:Record<string, unknown> }>>([]);
   const [databaseUsers, setDatabaseUsers] = useState<AuthAccount[]>([]);
   const [databaseSearch, setDatabaseSearch] = useState("");
@@ -1064,10 +1060,6 @@ function AdminPage() {
           <CourseRegistrationTrackingPanel />
 
           <AuthAccountsSection />
-
-          <ContentPublishStatus refreshKey={contentStatusKey} />
-
-          <VideoWatchStats videos={videos} />
 
           <SiteVideoLibraryManager videos={videos} onRefresh={refreshVideos} />
 
