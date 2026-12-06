@@ -1,0 +1,1 @@
+CREATE POLICY "No guest sessions" ON public.video_watch_sessions AS RESTRICTIVE FOR ALL TO authenticated USING ((auth.jwt() ->> 'is_anonymous')::boolean IS NOT TRUE) WITH CHECK ((auth.jwt() ->> 'is_anonymous')::boolean IS NOT TRUE);
