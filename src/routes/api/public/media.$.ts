@@ -33,10 +33,8 @@ async function isPubliclyReferenced(bucket: PublicBucket, path: string) {
   return false;
 }
 
-// Files of the public site (videos and pictures) can be signed with the publishable key: a storage
-// policy lets anyone read exactly the files a public row points at (the same check as above).
-// Library documents are student-only and are signed with the server key.
-const SIGNABLE_WITH_PUBLISHABLE_KEY = new Set<PublicBucket>(["sign-videos", "site-media"]);
+// Files are signed with the server key only: storage grants visitors no direct reads, and this
+// route already checked that a public row points at the file.
 // A signed link stays valid long enough to watch a long video to the end (seeking re-requests it).
 const SIGNED_LINK_SECONDS = 6 * 60 * 60;
 
@@ -48,7 +46,7 @@ const SIGNED_LINK_SECONDS = 6 * 60 * 60;
 async function signedLink(bucket: PublicBucket, path: string, download: string | null) {
   const url = supabaseUrl();
   const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
-  const key = serviceKey || (SIGNABLE_WITH_PUBLISHABLE_KEY.has(bucket) ? supabasePublishableKey() : "");
+  const key = serviceKey;
   if (!url || !key) return null;
   const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await client.storage.from(bucket).createSignedUrl(path, SIGNED_LINK_SECONDS, download === null ? undefined : { download: download || path.split("/").pop() || true });

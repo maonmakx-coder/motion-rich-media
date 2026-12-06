@@ -1,0 +1,1 @@
+DROP POLICY IF EXISTS "Public reads referenced site files" ON storage.objects;
