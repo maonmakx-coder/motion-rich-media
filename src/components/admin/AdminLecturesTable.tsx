@@ -1,3 +1,4 @@
+import { TimeRange } from "@/components/site/TimeRange";
 import { useMemo, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -130,7 +131,7 @@ export function AdminLecturesTable({ lectures, busy, hasVideo, onEdit, onDelete,
                       <button type="button" disabled={busy} onClick={() => onEdit(item)} aria-label={`تعديل يوم محاضرة ${item.subject_name}`} className={`${cellButton} whitespace-nowrap font-semibold text-foreground`}>{dayLabel(item.day_of_week)}</button>
                     </td>
                     <td className="p-0 align-middle">
-                      <button type="button" disabled={busy} onClick={() => onEdit(item)} aria-label={`تعديل موعد محاضرة ${item.subject_name}`} className={`${cellButton} whitespace-nowrap text-center tabular-nums text-foreground`} dir="ltr">{shortTime(item.start_time)} – {shortTime(item.end_time)}</button>
+                      <button type="button" disabled={busy} onClick={() => onEdit(item)} aria-label={`تعديل موعد محاضرة ${item.subject_name}`} className={`${cellButton} whitespace-nowrap text-center tabular-nums text-foreground`}><TimeRange start={item.start_time} end={item.end_time} /></button>
                     </td>
                     <td className="p-0 align-middle">
                       <button type="button" disabled={busy} onClick={() => onEdit(item)} aria-label={`تعديل بيانات مادة ${item.subject_name}`} className={`${cellButton} text-foreground`}>

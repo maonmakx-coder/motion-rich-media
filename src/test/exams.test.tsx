@@ -54,12 +54,14 @@ beforeEach(() => {
   vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
-describe("time shown start → end, left to right", () => {
-  it("keeps 08:00 before 09:00 in a left-to-right box inside the RTL page", () => {
-    const { container } = render(<div dir="rtl"><TimeRange start="08:00:00" end="09:00:00" /></div>);
+describe("time: start on the right, end on the left (RTL), each time written left to right", () => {
+  it("keeps 09:00 first in the right-to-left pair and never reverses the digits", () => {
+    const { container } = render(<div dir="rtl"><TimeRange start="09:00:00" end="10:00:00" /></div>);
     const box = container.querySelector("[data-time-range]")!;
-    expect(box).toHaveAttribute("dir", "ltr");
-    expect(Array.from(box.children).map((part) => part.textContent)).toEqual(["08:00", "–", "09:00"]);
+    expect(box).toHaveAttribute("dir", "rtl");
+    expect(Array.from(box.children).map((part) => part.textContent)).toEqual(["09:00", "–", "10:00"]);
+    expect(box.querySelector("[data-time-start]")).toHaveAttribute("dir", "ltr");
+    expect(box.querySelector("[data-time-end]")).toHaveAttribute("dir", "ltr");
   });
 });
 
