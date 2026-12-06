@@ -263,3 +263,61 @@ CREATE POLICY "Students view own library" ON public.library_items
     OR (dept = (SELECT private.department_name(private.my_department()))
         AND study_year = (SELECT private.study_year_label(private.my_study_year())))
   );
+
+-- ---------------------------------------------------------------------------
+-- Exam timetable (applied live as migration schedule_exams)
+-- ---------------------------------------------------------------------------
+-- Exam timetable, separate from the lectures: own table, own admin form, own student view.
+-- Students read only the exams of their own department and year; the site admin manages all.
+CREATE TABLE IF NOT EXISTS public.schedule_exams (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  dept_slug text NOT NULL CHECK (private.department_name(dept_slug) IS NOT NULL),
+  year_index smallint NOT NULL CHECK (year_index BETWEEN 0 AND 3),
+  exam_type text NOT NULL DEFAULT 'theoretical' CHECK (exam_type IN ('theoretical', 'applied')),
+  subject_name text NOT NULL CHECK (char_length(btrim(subject_name)) BETWEEN 1 AND 200),
+  exam_date date NOT NULL,
+  start_time time NOT NULL,
+  end_time time NOT NULL,
+  committee text NOT NULL DEFAULT '' CHECK (char_length(committee) <= 160),
+  room text NOT NULL DEFAULT '' CHECK (char_length(room) <= 120),
+  seat_from text NOT NULL DEFAULT '' CHECK (char_length(seat_from) <= 40),
+  seat_to text NOT NULL DEFAULT '' CHECK (char_length(seat_to) <= 40),
+  seat_count integer CHECK (seat_count IS NULL OR seat_count BETWEEN 0 AND 100000),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT schedule_exams_time_order CHECK (end_time > start_time)
+);
+COMMENT ON TABLE public.schedule_exams IS 'جداول الامتحانات: exam_type theoretical = امتحان نظري, applied = امتحان تطبيقي';
+CREATE INDEX IF NOT EXISTS schedule_exams_scope_idx ON public.schedule_exams (dept_slug, year_index, exam_date, start_time);
+
+DROP TRIGGER IF EXISTS schedule_exams_touch ON public.schedule_exams;
+CREATE TRIGGER schedule_exams_touch BEFORE UPDATE ON public.schedule_exams
+  FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+
+ALTER TABLE public.schedule_exams ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.schedule_exams FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.schedule_exams TO authenticated;
+
+CREATE POLICY "Block guest sessions" ON public.schedule_exams AS RESTRICTIVE FOR ALL TO authenticated
+  USING (((SELECT auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE)
+  WITH CHECK (((SELECT auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE);
+CREATE POLICY "Students view own schedule exams" ON public.schedule_exams FOR SELECT TO authenticated
+  USING (
+    (SELECT private.is_site_admin())
+    OR (dept_slug = (SELECT private.my_department()) AND year_index::text = (SELECT private.my_study_year()))
+  );
+CREATE POLICY "Site admin inserts schedule exams" ON public.schedule_exams FOR INSERT TO authenticated
+  WITH CHECK ((SELECT private.is_site_admin()));
+CREATE POLICY "Site admin updates schedule exams" ON public.schedule_exams FOR UPDATE TO authenticated
+  USING ((SELECT private.is_site_admin())) WITH CHECK ((SELECT private.is_site_admin()));
+CREATE POLICY "Site admin deletes schedule exams" ON public.schedule_exams FOR DELETE TO authenticated
+  USING ((SELECT private.is_site_admin()));
+
+ALTER PUBLICATION supabase_realtime ADD TABLE public.schedule_exams;
+
+-- ---------------------------------------------------------------------------
+-- «إضافة فيديو لغة الإشارة»: MP4 up to 200 MB (applied live as migration sign_videos_bucket_200mb).
+-- The project-wide «Global file size limit» (Supabase Dashboard → Storage → Settings) must be
+-- at least 200 MB too; on the Free plan it cannot exceed 50 MB.
+-- ---------------------------------------------------------------------------
+UPDATE storage.buckets SET file_size_limit = 209715200 WHERE id = 'sign-videos';

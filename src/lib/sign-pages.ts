@@ -173,7 +173,7 @@ export function libraryVideos(videos: Record<string, SignVideoRow>): LibraryVide
   const byFile = new Map<string, LibraryVideo>();
   const rank = (key: string) => (key.startsWith(SIGN_KEY_PREFIX) ? 1 : 0); // prefer the original upload's name
   for (const [key, row] of Object.entries(videos)) {
-    if (!row.video_path || key.startsWith("lecture-video:") || key.startsWith("library-lecture-video:") || key.startsWith("news-video:")) continue;
+    if (!row.video_path || key.startsWith("lecture-video:") || key.startsWith("library-lecture-video:") || key.startsWith("news-video:") || key.startsWith("exam-video:")) continue;
     const known = byFile.get(row.video_path);
     if (known && rank(known.sourceKey) <= rank(key)) continue;
     byFile.set(row.video_path, { videoPath: row.video_path, label: row.label || row.file_name || "فيديو لغة إشارة", fileName: row.file_name || "video.mp4", thumbnailPath: row.thumbnail_path, sourceKey: key });

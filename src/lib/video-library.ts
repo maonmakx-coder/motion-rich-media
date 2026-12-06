@@ -4,6 +4,7 @@ import type { SignVideoRow } from "@/lib/site.functions";
 import { GUIDE_PATH, GUIDE_STEPS } from "@/lib/guide-steps";
 import { ICON_TUTORIAL_KEY_PREFIX, ICON_TUTORIAL_TARGETS } from "@/lib/icon-tutorials";
 import {
+  EXAM_VIDEO_PREFIX,
   LECTURE_VIDEO_PREFIX,
   LIBRARY_LECTURE_VIDEO_PREFIX,
   LIBRARY_VIDEO_PREFIX,
@@ -20,6 +21,7 @@ export type VideoSectionId =
   | "sign-content"
   | "news"
   | "lectures"
+  | "exams"
   | "library-subjects"
   | "uploads"
   | "other";
@@ -34,6 +36,7 @@ export const VIDEO_SECTIONS: { id: VideoSectionId; title: string }[] = [
   { id: "sign-content", title: "صفحة لغة الإشارة" },
   { id: "news", title: "الأخبار" },
   { id: "lectures", title: "فيديوهات المحاضرات" },
+  { id: "exams", title: "فيديوهات الامتحانات" },
   { id: "library-subjects", title: "مواد المكتبة التعليمية" },
   { id: "uploads", title: "فيديوهات مرفوعة غير معروضة" },
   { id: "other", title: "أخرى" },
@@ -76,6 +79,7 @@ export function describeVideo(row: SignVideoRow): LibraryEntry {
   }
   if (row.key.startsWith(NEWS_VIDEO_PREFIX)) return { ...base, section: "news", path: "/news", place: pageTitle("/news"), siteText: row.label, movable: false };
   if (row.key.startsWith(LECTURE_VIDEO_PREFIX)) return { ...base, section: "lectures", path: "/schedules", place: row.lesson || pageTitle("/schedules"), siteText: null, movable: false };
+  if (row.key.startsWith(EXAM_VIDEO_PREFIX)) return { ...base, section: "exams", path: "/schedules", place: row.lesson || "جدول الامتحانات", siteText: null, movable: false };
   if (row.key.startsWith(LIBRARY_LECTURE_VIDEO_PREFIX) || row.key.startsWith(LIBRARY_VIDEO_PREFIX)) {
     return { ...base, section: "library-subjects", path: "/library", place: row.lesson || pageTitle("/library"), siteText: null, movable: false };
   }
