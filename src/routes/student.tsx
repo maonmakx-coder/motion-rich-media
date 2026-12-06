@@ -3,7 +3,6 @@ import { useSingleAction, withTimeout } from "@/hooks/use-single-action";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { PasswordInput } from "@/components/site/PasswordInput";
 import { signInWithEmail, signUpWithEmail } from "@/lib/email-auth-client";
 import { RecaptchaCheckbox } from "@/components/site/RecaptchaCheckbox";
@@ -676,7 +675,6 @@ function StudentPage() {
             </label>
             <div className="flex items-center gap-2">
               <button disabled={busy} className="flex-1 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الإرسال..." : "إرسال إلى الإدارة"}</button>
-              <IconTutorialButton tutorialId="student.submit-message" label="إرسال شكوى أو مقترح" className="grid size-11 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:bg-muted hover:text-primary" />
             </div>
           </form>
 
