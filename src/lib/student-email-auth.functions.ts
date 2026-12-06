@@ -19,7 +19,7 @@ const email = z.string().trim().toLowerCase().email().max(254);
 const captchaToken = z.string().trim().max(4000);
 
 function clientIp() {
-  return (getRequestHeader("cf-connecting-ip") || getRequestHeader("x-forwarded-for")?.split(",")[0] || "").trim().slice(0, 64);
+  return (getRequestHeader("cf-connecting-ip") || "").trim().slice(0, 64);
 }
 
 /** The public reCAPTCHA site key for the forms (null until RECAPTCHA_SITE_KEY is set). */
@@ -69,14 +69,12 @@ function safeRedirect(target: string | undefined) {
   if (!target) return undefined;
   try {
     const url = new URL(target);
-    const host = url.hostname;
+    // Compare the full origin (scheme, host and port), never the hostname alone.
     const allowed = new Set([
-      "motion-rich-media.lovable.app",
-      "id-preview--88da9081-5812-4419-b860-723af004db83.lovable.app",
-      "localhost",
-      "127.0.0.1",
+      "https://motion-rich-media.lovable.app",
+      "https://id-preview--88da9081-5812-4419-b860-723af004db83.lovable.app",
     ]);
-    if (allowed.has(host) && (url.protocol === "https:" || host === "localhost" || host === "127.0.0.1")) return url.toString();
+    if (allowed.has(url.origin) && !url.username && !url.password) return url.toString();
   } catch {
     // ignore malformed addresses
   }
