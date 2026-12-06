@@ -18,6 +18,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SignLanguageAssist } from "@/components/site/SignLanguageAssist";
 import { PasswordRecoveryRedirect } from "@/components/site/PasswordRecoveryRedirect";
+import { VideoWatchTracker } from "@/components/site/VideoWatchTracker";
 
 function NotFoundComponent() {
   return (
@@ -148,6 +149,7 @@ function RootComponent() {
         </div>
         <SignLanguageAssist />
         <PasswordRecoveryRedirect />
+        <VideoWatchTracker />
         <Toaster position="top-center" />
       </A11yProvider>
     </QueryClientProvider>
