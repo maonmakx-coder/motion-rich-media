@@ -11,6 +11,9 @@ import { deleteSignVideo } from "@/lib/admin.functions";
 import { mediaUrl } from "@/lib/media";
 import type { SignVideoRow } from "@/lib/site.functions";
 
+// One small size for every button of «المواد المحفوظة».
+const materialButton = "inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-1.5 text-[11px] font-semibold leading-none text-foreground hover:bg-muted disabled:opacity-50";
+
 export type LibraryItem = {
   id: string;
   title: string;
@@ -231,29 +234,39 @@ export function LibraryManager({ items, onRefresh, videos = {}, onVideosRefresh 
 
       <div className="space-y-2">
         <h3 className="flex items-center gap-2 font-bold text-foreground"><FileText className="size-5 text-primary" /> المواد المحفوظة ({items.length})</h3>
-        <ul className="space-y-2" aria-label="المواد المحفوظة">
-          {items.map((item) => (
-            <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-foreground" dir="auto">{item.title}</p>
-                <p className="text-xs text-muted-foreground">{item.dept} · {item.study_year} · {item.file_name || "لم يرفع ملف بعد"}</p>
-                {videos[item.id]?.video_path && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2" data-testid={`library-video-${item.id}`}>
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary"><FileVideo className="size-3.5" aria-hidden="true" /> فيديو المحاضرة: <span dir="auto">{videos[item.id]!.file_name || "video.mp4"}</span></span>
-                    <button type="button" onClick={() => setWatchingId(watchingId === item.id ? null : item.id)} aria-label={`مشاهدة فيديو المحاضرة لمادة ${item.title}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs font-semibold text-foreground hover:bg-muted">{watchingId === item.id ? <X className="size-3.5" /> : <Play className="size-3.5" />} {watchingId === item.id ? "إغلاق" : "مشاهدة"}</button>
-                    <a href={mediaUrl("sign-videos", (videos[item.id]!.video_path ?? ""), { download: videos[item.id]!.file_name || `${item.title}.mp4` })} aria-label={`تحميل فيديو المحاضرة لمادة ${item.title}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs font-semibold text-foreground hover:bg-muted"><Download className="size-3.5" /> تحميل</a>
-                    <button type="button" onClick={() => void deleteVideo(item)} disabled={saving.busy} aria-label={`حذف فيديو المحاضرة لمادة ${item.title}`} className="inline-flex items-center gap-1 rounded-lg border border-destructive/40 px-2 py-1 text-xs font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50"><Trash2 className="size-3.5" /> حذف الفيديو</button>
+        <ul className="space-y-1" aria-label="المواد المحفوظة">
+          {items.map((item) => {
+            const video = videos[item.id]?.video_path ? videos[item.id]! : null;
+            return (
+              <li key={item.id} className="rounded-lg border border-border bg-background px-2 py-1" data-material-row>
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 md:grid-cols-[auto_minmax(0,1fr)_auto]">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary" data-material-thumb aria-hidden="true"><FileText className="size-4" /></span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-bold leading-5 text-foreground" dir="auto" title={item.title}>{item.title}</p>
+                    <p className="flex min-w-0 items-center gap-1 text-[11px] leading-4">
+                      <span className="shrink-0 rounded-full bg-primary/10 px-1.5 font-semibold text-primary">{item.dept}</span>
+                      <span className="shrink-0 rounded-full bg-gold/15 px-1.5 font-semibold text-terracotta">{item.study_year}</span>
+                      <span className={`truncate ${item.file_name ? "text-muted-foreground" : "font-semibold text-destructive"}`} dir="auto" title={item.file_name || undefined}>{item.file_name || "لم يرفع ملف بعد"}</span>
+                    </p>
                   </div>
-                )}
-                {watchingId === item.id && videos[item.id]?.video_path && <video src={mediaUrl("sign-videos", (videos[item.id]!.video_path ?? ""))} controls autoPlay playsInline preload="metadata" className="mt-2 aspect-video w-full max-w-lg rounded-lg bg-black object-contain" />}
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">{item.format}</span>
-                <button type="button" onClick={() => startEdit(item)} aria-label={`تعديل أو رفع ملف ${item.title}`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"><Pencil className="size-3.5" /> تعديل / رفع ملف</button>
-                <button type="button" onClick={() => void deleteFile(item)} disabled={saving.busy} aria-label={`حذف ملف ${item.title}`} className="inline-flex items-center gap-1 rounded-lg bg-destructive px-2.5 py-1.5 text-xs font-bold text-destructive-foreground shadow-sm hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-destructive disabled:opacity-50"><Trash2 className="size-3.5" aria-hidden="true" /> حذف</button>
-              </div>
-            </li>
-          ))}
+                  <div className="col-span-2 flex flex-nowrap items-center gap-1 overflow-x-auto md:col-span-1 md:justify-end">
+                    {item.format && <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">{item.format}</span>}
+                    {video && (
+                      <span className="flex shrink-0 items-center gap-1" data-testid={`library-video-${item.id}`}>
+                        <span className="inline-flex max-w-[9rem] items-center gap-1 truncate text-[11px] font-semibold text-primary" title={video.file_name || "video.mp4"}><FileVideo className="size-3 shrink-0" aria-hidden="true" /> <span className="sr-only">فيديو المحاضرة:</span><span className="truncate" dir="auto">{video.file_name || "video.mp4"}</span></span>
+                        <button type="button" onClick={() => setWatchingId(watchingId === item.id ? null : item.id)} aria-label={`مشاهدة فيديو المحاضرة لمادة ${item.title}`} className={materialButton}>{watchingId === item.id ? <X className="size-3" /> : <Play className="size-3" />} {watchingId === item.id ? "إغلاق" : "مشاهدة"}</button>
+                        <a href={mediaUrl("sign-videos", video.video_path ?? "", { download: video.file_name || `${item.title}.mp4` })} aria-label={`تحميل فيديو المحاضرة لمادة ${item.title}`} className={materialButton}><Download className="size-3" /> تحميل</a>
+                        <button type="button" onClick={() => void deleteVideo(item)} disabled={saving.busy} aria-label={`حذف فيديو المحاضرة لمادة ${item.title}`} className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-destructive/40 px-1.5 text-[11px] font-semibold leading-none text-destructive hover:bg-destructive/10 disabled:opacity-50"><Trash2 className="size-3" /> حذف الفيديو</button>
+                      </span>
+                    )}
+                    <button type="button" onClick={() => startEdit(item)} aria-label={`تعديل أو رفع ملف ${item.title}`} className={materialButton}><Pencil className="size-3" /> تعديل / رفع ملف</button>
+                    <button type="button" onClick={() => void deleteFile(item)} disabled={saving.busy} aria-label={`حذف ملف ${item.title}`} className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-destructive px-1.5 text-[11px] font-bold leading-none text-destructive-foreground hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-destructive disabled:opacity-50"><Trash2 className="size-3" aria-hidden="true" /> حذف</button>
+                  </div>
+                </div>
+                {watchingId === item.id && video && <video src={mediaUrl("sign-videos", video.video_path ?? "")} controls autoPlay playsInline preload="metadata" className="mt-1.5 aspect-video w-full max-w-lg rounded-lg bg-black object-contain" />}
+              </li>
+            );
+          })}
         </ul>
       </div>
     </section>
