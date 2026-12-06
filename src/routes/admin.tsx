@@ -15,11 +15,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AdminStudentsPanel } from "@/components/admin/AdminStudentsPanel";
 import { CourseRegistrationTrackingPanel } from "@/components/admin/CourseRegistrationTrackingPanel";
 import { LectureVideoField } from "@/components/admin/LectureVideoField";
+import { ExamsManager } from "@/components/admin/ExamsManager";
 import { LibraryManager, type LibraryItem } from "@/components/admin/LibraryManager";
 import { AuthAccountsSection } from "@/components/admin/AuthAccountsSection";
 import type { AuthAccount } from "@/lib/auth-accounts";
-import { LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, LIBRARY_LECTURE_VIDEO_PREFIX, NEWS_VIDEO_PREFIX, NEWS_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, newsVideoKey, videosById } from "@/lib/content-videos";
+import { EXAM_VIDEO_PREFIX, LECTURE_VIDEO_PREFIX, LECTURE_VIDEOS_GROUP, LIBRARY_LECTURE_VIDEO_PREFIX, NEWS_VIDEO_PREFIX, NEWS_VIDEOS_GROUP, isContentVideoKey, lectureVideoKey, newsVideoKey, videosById } from "@/lib/content-videos";
 import { unlinkVideo, uploadVideoFor, validateNewsVideo, validateSignVideo } from "@/lib/sign-links-client";
+import { STORAGE_SIZE_MESSAGE, isStorageSizeError, signUploadSizeProblem } from "@/lib/sign-upload-limit";
 
 type AdminScheduleLecture = AdminLecture;
 type AdminNewsItem = {
@@ -249,6 +251,7 @@ function AdminPage() {
 
   const lectureVideos = useMemo(() => videosById(videos, LECTURE_VIDEO_PREFIX), [videos]);
   const libraryLectureVideos = useMemo(() => videosById(videos, LIBRARY_LECTURE_VIDEO_PREFIX), [videos]);
+  const examVideos = useMemo(() => videosById(videos, EXAM_VIDEO_PREFIX), [videos]);
   const newsVideos = useMemo(() => videosById(videos, NEWS_VIDEO_PREFIX), [videos]);
 
   const refreshComplaints = useCallback(async () => {
@@ -442,8 +445,9 @@ function AdminPage() {
       setMessage("يسمح برفع فيديو MP4 فقط.");
       return;
     }
-    if (file.size > 50 * 1024 * 1024) {
-      setMessage("الحد الأقصى لحجم الفيديو 50 ميجابايت.");
+    const tooLarge = signUploadSizeProblem(file);
+    if (tooLarge) {
+      setMessage(tooLarge);
       return;
     }
     if (!begin()) return;
@@ -456,7 +460,13 @@ function AdminPage() {
         contentType: "video/mp4",
         upsert: false,
       });
-      if (uploadError) throw uploadError;
+      if (uploadError) {
+        if (isStorageSizeError(uploadError)) {
+          setMessage(STORAGE_SIZE_MESSAGE);
+          return;
+        }
+        throw uploadError;
+      }
       let thumbnailPath: string | null = null;
       try {
         const thumbnail = await captureVideoThumbnail(file);
@@ -1165,8 +1175,18 @@ function AdminPage() {
             <label className="space-y-2 text-sm text-foreground">صفحة العرض
               <input value={page} onChange={(event) => setPage(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
             </label>
-            <label className="space-y-2 text-sm text-foreground">ملف الفيديو (MP4 – حتى 50MB)
-              <input type="file" accept="video/mp4,.mp4" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="block w-full text-sm" required />
+            <label className="space-y-2 text-sm text-foreground">ملف الفيديو (MP4 – حتى 200MB)
+              <input type="file" accept="video/mp4,.mp4" onChange={(event) => {
+                const chosen = event.target.files?.[0] ?? null;
+                const tooLarge = chosen ? signUploadSizeProblem(chosen) : null;
+                if (tooLarge) {
+                  setMessage(tooLarge);
+                  event.target.value = "";
+                  setFile(null);
+                  return;
+                }
+                setFile(chosen);
+              }} className="block w-full text-sm" required />
             </label>
             <p className="text-sm text-muted-foreground md:col-span-2">سيظهر اسم الكلمة أو الجملة أسفل بطاقة الفيديو في صفحة «الطلاب الصم وضعاف السمع وطلاب الدمج» عندما تكون صفحة العرض /deaf-support.</p>
             <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50 md:col-span-2">{busy ? "جارٍ الحفظ..." : "رفع وحفظ الفيديو"}</button>
@@ -1237,6 +1257,7 @@ function AdminPage() {
               )}
             </div>
           </section>
+          <ExamsManager videos={examVideos} onVideosRefresh={refreshVideos} />
           <LibraryManager items={libraryItems} onRefresh={refreshLibrary} videos={libraryLectureVideos} onVideosRefresh={refreshVideos} />
           <section className="space-y-5 rounded-2xl border border-border bg-card p-6">
             <div>

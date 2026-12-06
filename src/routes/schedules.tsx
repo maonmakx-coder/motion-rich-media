@@ -6,7 +6,8 @@ import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { SignVideoViewer } from "@/components/site/SignVideoViewer";
 import { StudentScopeGate } from "@/components/site/StudentScopeGate";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
-import { LECTURE_VIDEO_PREFIX, lectureVideoKey, videosById } from "@/lib/content-videos";
+import { EXAM_VIDEO_PREFIX, LECTURE_VIDEO_PREFIX, lectureVideoKey, videosById } from "@/lib/content-videos";
+import { ExamTimetable } from "@/components/site/ExamTimetable";
 import heroImg from "@/assets/dept-edu.jpg";
 import { PageHero } from "@/components/site/PageHero";
 import { departments, years } from "@/lib/site-data";
@@ -14,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { departmentName, studyYearLabel, useStudentScope } from "@/hooks/use-student-scope";
 import { STUDY_DAYS, dayLabel, filterLectures, lectureStatus, lectureTypeLabel, shortTime, sortLectures } from "@/lib/schedule";
 import { downloadElementAsPdf, printElement } from "@/lib/export-pdf";
+import { TimeRange } from "@/components/site/TimeRange";
 
 type Lecture = {
   id: string;
@@ -70,6 +72,8 @@ function SchedulesPage() {
   // Videos the administrator attached to lectures; «مشاهدة الفيديو» shows only on those lectures.
   const [lectureVideos, setLectureVideos] = useState<Record<string, SignVideoRow>>({});
   const [watching, setWatching] = useState<Lecture | null>(null);
+  // «فيديو الامتحان» of each exam (the exam timetable below the lectures).
+  const [examVideos, setExamVideos] = useState<Record<string, SignVideoRow>>({});
   const printRef = useRef<HTMLDivElement>(null);
 
   const dept = scope.state === "ready" ? scope.department : adminDept;
@@ -79,6 +83,7 @@ function SchedulesPage() {
     try {
       const data = await getPublicSiteData();
       setLectureVideos(videosById(data.videos, LECTURE_VIDEO_PREFIX));
+      setExamVideos(videosById(data.videos, EXAM_VIDEO_PREFIX));
     } catch (videosError) {
       console.error("Lecture videos could not be loaded", videosError);
     }
@@ -267,7 +272,7 @@ function SchedulesPage() {
                                 const status = lectureStatus(item.status);
                                 return (
                                   <tr key={item.id} className={index % 2 ? "bg-primary/[0.03]" : "bg-white"} data-lecture-row="">
-                                    <td className="whitespace-nowrap border border-primary/15 px-2 py-1.5 font-semibold tabular-nums"><bdi dir="ltr">{shortTime(item.start_time)} – {shortTime(item.end_time)}</bdi></td>
+                                    <td className="whitespace-nowrap border border-primary/15 px-2 py-1.5 font-semibold tabular-nums"><TimeRange start={item.start_time} end={item.end_time} /></td>
                                     <td className="border border-primary/15 px-2 py-1.5">
                                       <span className="font-bold">{item.subject_name}</span>
                                       {showScopeInRows && <span className="block text-[10px] text-slate-500">{departmentName(item.dept_slug)} · {years[item.year_index] ?? ""}</span>}
@@ -304,6 +309,7 @@ function SchedulesPage() {
               )}
             </div>
             <p className="mt-3 text-xs leading-6 text-muted-foreground">الجدول يتحدث تلقائيًا عند نشر تعديل جديد من الإدارة. على الهاتف اسحب الجدول جانبيًا لرؤية كل الأعمدة.</p>
+            <ExamTimetable dept={dept} year={year} studentOnly={scope.state === "ready"} videos={examVideos} onChanged={refreshLectureVideos} />
           </>
         )}
       </section>
