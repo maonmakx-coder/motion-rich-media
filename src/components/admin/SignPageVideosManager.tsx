@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { CheckCircle2, CircleDashed, FileVideo, Hand, Link2, Play, RefreshCw, Save, Trash2, Upload, Video, X } from "lucide-react";
+import { CheckCircle2, CircleDashed, FileVideo, Hand, Play, RefreshCw, Save, Trash2, Upload, Video, X } from "lucide-react";
 import { mediaUrl } from "@/lib/media";
 import type { SignVideoRow } from "@/lib/site.functions";
 import {
@@ -204,10 +204,6 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
         <h2 id="sign-pages-title" className="mt-1 text-2xl font-bold text-foreground">إدارة فيديوهات لغة الإشارة</h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
           اختر الصفحة، ثم العنوان أو الفقرة أو النص، ثم «رفع فيديو» و«حفظ الفيديو». يظهر للطلاب والزوار زر «شاهد الفيديو ▶» بجانب هذا النص تحديدًا، ويُحفظ الفيديو بشكل دائم. شرح الصفحة كاملة يعمل من زر «لغة الإشارة» الثابت بجانب الشاشة.
-        </p>
-        <p className="mt-2 flex max-w-3xl items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm leading-6 text-foreground">
-          <Link2 className="mt-1 size-4 shrink-0 text-primary" />
-          لربط فيديو بأي عنصر في القائمة الرئيسية أو زر أو خانة إدخال أو تعليمات أو جدول: اختر الصفحة، ثم اختر العنصر من قائمة «ما الذي يشرحه الفيديو» (أو اكتب نصه كما يظهر)، ثم ارفع الفيديو أو اختره من المكتبة. يظهر بجانبه زر «شاهد الفيديو» تلقائيًا.
         </p>
       </div>
 

@@ -404,3 +404,91 @@ REVOKE ALL ON FUNCTION public.admin_video_watch_stats() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_video_watch_stats() TO authenticated;
 
 ALTER PUBLICATION supabase_realtime ADD TABLE public.video_watch_sessions;
+
+-- ===== Admin monitoring v2: real file availability, per-view details, re-watch = new view (migration admin_content_availability_and_watch_details) =====
+-- «حالة المحتوى» v2: «متاح للطلاب» only when the real file exists in storage (and, for a video of a
+-- lecture / exam / library subject, that lecture / exam / subject still exists). Admin only.
+CREATE OR REPLACE FUNCTION public.admin_content_availability()
+RETURNS TABLE (ref text, available boolean, reason text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT private.is_site_admin() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+  RETURN QUERY
+    SELECT 'news:' || n.id::text, n.published, CASE WHEN n.published THEN '' ELSE 'مخفي عن الطلاب' END
+    FROM public.news_items n
+  UNION ALL
+    SELECT 'library:' || l.id::text, f.ok,
+      CASE WHEN l.file_path IS NULL THEN 'لم يُرفع الملف بعد' WHEN NOT f.ok THEN 'الملف غير موجود في التخزين' ELSE '' END
+    FROM public.library_items l
+    CROSS JOIN LATERAL (SELECT l.file_path IS NOT NULL AND EXISTS (SELECT 1 FROM storage.objects o WHERE o.bucket_id = 'documents' AND o.name = l.file_path) AS ok) f
+  UNION ALL
+    SELECT 'gallery:' || g.id::text, f.ok, CASE WHEN f.ok THEN '' ELSE 'الصورة غير موجودة في التخزين' END
+    FROM public.gallery_images g
+    CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM storage.objects o WHERE o.bucket_id = 'site-media' AND o.name = g.image_path) AS ok) f
+  UNION ALL
+    SELECT 'video:' || v.key, f.ok AND o.ok,
+      CASE WHEN v.video_path IS NULL THEN 'لم يُرفع الفيديو بعد'
+           WHEN NOT f.ok THEN 'ملف الفيديو غير موجود في التخزين'
+           WHEN NOT o.ok THEN 'المحتوى المرتبط بالفيديو محذوف'
+           ELSE '' END
+    FROM public.sign_videos v
+    CROSS JOIN LATERAL (SELECT v.video_path IS NOT NULL AND EXISTS (SELECT 1 FROM storage.objects s WHERE s.bucket_id = 'sign-videos' AND s.name = v.video_path) AS ok) f
+    CROSS JOIN LATERAL (SELECT CASE
+        WHEN v.key LIKE 'lecture-video:%' THEN EXISTS (SELECT 1 FROM public.schedule_lectures x WHERE x.id::text = substr(v.key, 15))
+        WHEN v.key LIKE 'exam-video:%' THEN EXISTS (SELECT 1 FROM public.schedule_exams x WHERE x.id::text = substr(v.key, 12))
+        WHEN v.key LIKE 'library-lecture-video:%' THEN EXISTS (SELECT 1 FROM public.library_items x WHERE x.id::text = substr(v.key, 23))
+        WHEN v.key LIKE 'news-video:%' THEN EXISTS (SELECT 1 FROM public.news_items x WHERE x.id::text = substr(v.key, 12) AND x.published)
+        ELSE true END AS ok) o;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_content_availability() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_content_availability() TO authenticated;
+
+-- «متابعة مشاهدة الفيديوهات» v2: a new view each time a student really plays a video again
+-- (the browser sends it only after real playback); duplicates within 3 seconds are ignored.
+CREATE OR REPLACE FUNCTION public.track_video_watch(p_session uuid, p_video_path text, p_seconds integer)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  uid uuid := auth.uid();
+  seconds integer := LEAST(GREATEST(COALESCE(p_seconds, 0), 0), 21600);
+BEGIN
+  IF uid IS NULL OR COALESCE((auth.jwt() ->> 'is_anonymous')::boolean, false) THEN RETURN; END IF;
+  -- The administrator's own previews are not students' watching.
+  IF private.is_site_admin() THEN RETURN; END IF;
+  IF p_session IS NULL OR NOT EXISTS (SELECT 1 FROM public.sign_videos v WHERE v.video_path = p_video_path) THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM public.video_watch_sessions s WHERE s.id = p_session) THEN
+    UPDATE public.video_watch_sessions s
+      SET watched_seconds = GREATEST(s.watched_seconds, seconds), updated_at = now()
+      WHERE s.id = p_session AND s.user_id = uid AND s.video_path = p_video_path;
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.video_watch_sessions s WHERE s.user_id = uid AND s.video_path = p_video_path AND s.started_at > now() - interval '3 seconds') THEN
+    RETURN;
+  END IF;
+  INSERT INTO public.video_watch_sessions (id, user_id, video_path, watched_seconds) VALUES (p_session, uid, p_video_path, seconds);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.track_video_watch(uuid, text, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.track_video_watch(uuid, text, integer) TO authenticated;
+
+-- Each view of one video: student name, date, seconds watched (newest first). Admin only.
+CREATE OR REPLACE FUNCTION public.admin_video_watch_details(p_video_path text)
+RETURNS TABLE (id uuid, student_name text, student_email text, watched_at timestamptz, watched_seconds integer)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT private.is_site_admin() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+  RETURN QUERY
+    SELECT s.id, NULLIF(trim(p.full_name), ''), COALESCE(p.email, u.email)::text, s.started_at, s.watched_seconds
+    FROM public.video_watch_sessions s
+    LEFT JOIN public.profiles p ON p.id = s.user_id
+    LEFT JOIN auth.users u ON u.id = s.user_id
+    WHERE s.video_path = p_video_path
+    ORDER BY s.started_at DESC
+    LIMIT 500;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_video_watch_details(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_video_watch_details(text) TO authenticated;
+
+-- «حالة المحتوى» refreshes by itself when files or videos change.
+ALTER PUBLICATION supabase_realtime ADD TABLE public.library_items, public.gallery_images, public.sign_videos;

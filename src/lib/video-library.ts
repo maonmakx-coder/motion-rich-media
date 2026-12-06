@@ -2,7 +2,6 @@
 // organised by section and by the place where it is shown on the site.
 import type { SignVideoRow } from "@/lib/site.functions";
 import { GUIDE_PATH, GUIDE_STEPS } from "@/lib/guide-steps";
-import { ICON_TUTORIAL_KEY_PREFIX, ICON_TUTORIAL_TARGETS } from "@/lib/icon-tutorials";
 import {
   EXAM_VIDEO_PREFIX,
   LECTURE_VIDEO_PREFIX,
@@ -16,7 +15,6 @@ export type VideoSectionId =
   | "pages"
   | "elements"
   | "guide-steps"
-  | "tools"
   | "deaf-terms"
   | "sign-content"
   | "news"
@@ -31,7 +29,6 @@ export const VIDEO_SECTIONS: { id: VideoSectionId; title: string }[] = [
   { id: "pages", title: "شرح الصفحات كاملة" },
   { id: "elements", title: "عناوين ونصوص الصفحات" },
   { id: "guide-steps", title: "خطوات التقديم «رحلتك في ست خطوات»" },
-  { id: "tools", title: "أدوات الموقع" },
   { id: "deaf-terms", title: "مصطلحات الصم وضعاف السمع" },
   { id: "sign-content", title: "صفحة لغة الإشارة" },
   { id: "news", title: "الأخبار" },
@@ -72,10 +69,6 @@ export function describeVideo(row: SignVideoRow): LibraryEntry {
     if (!parsed.target) return { ...base, section: "pages", path, place, siteText: null, movable: true };
     const section: VideoSectionId = path === GUIDE_PATH && GUIDE_TITLES.has(parsed.target) ? "guide-steps" : "elements";
     return { ...base, section, path, place, siteText: parsed.target, movable: true };
-  }
-  if (row.key.startsWith(ICON_TUTORIAL_KEY_PREFIX)) {
-    const target = ICON_TUTORIAL_TARGETS.find((item) => item.id === row.key.slice(ICON_TUTORIAL_KEY_PREFIX.length));
-    return { ...base, section: "tools", path: null, place: target?.area ?? "أدوات الموقع", siteText: target?.label ?? null, movable: false };
   }
   if (row.key.startsWith(NEWS_VIDEO_PREFIX)) return { ...base, section: "news", path: "/news", place: pageTitle("/news"), siteText: row.label, movable: false };
   if (row.key.startsWith(LECTURE_VIDEO_PREFIX)) return { ...base, section: "lectures", path: "/schedules", place: row.lesson || pageTitle("/schedules"), siteText: null, movable: false };

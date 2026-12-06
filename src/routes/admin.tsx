@@ -6,7 +6,6 @@ import { adminLogin, deleteSignVideo, saveSignVideo, listAdminAuthUsers } from "
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { college, departments, years } from "@/lib/site-data";
-import { IconTutorialManager } from "@/components/admin/IconTutorialManager";
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
 import { SiteVideoLibraryManager } from "@/components/admin/SiteVideoLibraryManager";
 import { AdminLecturesTable, type AdminLecture } from "@/components/admin/AdminLecturesTable";
@@ -117,7 +116,6 @@ type AdminGalleryImage = {
   category: string;
   sort_order: number;
 };
-type AdminContentRow = { key: string; kind: string; value: string };
 type AdminLibraryItem = LibraryItem;
 
 
@@ -149,9 +147,6 @@ function AdminPage() {
   const [galleryCaption, setGalleryCaption] = useState("");
   const [galleryCategory, setGalleryCategory] = useState("مباني الكلية");
   const [captionDrafts, setCaptionDrafts] = useState<Record<string, string>>({});
-  const [contentRows, setContentRows] = useState<AdminContentRow[]>([]);
-  const [contentKey, setContentKey] = useState("");
-  const [contentValue, setContentValue] = useState("");
   const [lectures, setLectures] = useState<AdminScheduleLecture[]>([]);
   const [editingLectureId, setEditingLectureId] = useState<string | null>(null);
   // The lecture's video (optional), saved with the lecture by the form's «حفظ».
@@ -191,7 +186,7 @@ function AdminPage() {
     email: college.email,
   });
   const [libraryItems, setLibraryItems] = useState<AdminLibraryItem[]>([]);
-  // «حالة نشر المحتوى» reloads whenever the dashboard's content changes.
+  // «حالة المحتوى» reloads whenever the dashboard's content changes.
   const contentStatusKey = useMemo(() => [videos, gallery, newsItems, libraryItems], [videos, gallery, newsItems, libraryItems]);
   const [databaseRecords, setDatabaseRecords] = useState<Array<{ id:string; category:string; title:string; detail:string; email:string; created_at:string; raw:Record<string, unknown> }>>([]);
   const [databaseUsers, setDatabaseUsers] = useState<AuthAccount[]>([]);
@@ -238,7 +233,7 @@ function AdminPage() {
       for (const x of newsResult.data ?? []) rows.push({id:x.id,category:"content",title:x.title,detail:x.tag,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
       for (const x of galleryResult.data ?? []) rows.push({id:x.id,category:"content",title:x.caption||"صورة بالمعرض",detail:x.category,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
       for (const x of scheduleFilesResult.data ?? []) rows.push({id:x.id,category:"content",title:x.file_name||"ملف جدول",detail:[x.dept_slug,x.kind].join(" · "),email:"",created_at:x.updated_at||"",raw:x as unknown as Record<string,unknown>});
-      for (const x of signVideosResult.data ?? []) rows.push({id:x.key,category:x.key.startsWith("icon-tutorial:") ? "icon-tutorial" : "content",title:x.label,detail:x.page,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
+      for (const x of signVideosResult.data ?? []) rows.push({id:x.key,category:"content",title:x.label,detail:x.page,email:"",created_at:x.created_at||"",raw:x as unknown as Record<string,unknown>});
       for (const x of pageViewsResult.data ?? []) rows.push({id:String(x.id),category:"content",title:"زيارة صفحة",detail:x.path,email:"",created_at:x.created_at,raw:x as unknown as Record<string,unknown>});
       setDatabaseRecords(rows);
       setDatabaseUsers(authUsers);
@@ -273,12 +268,6 @@ function AdminPage() {
     const { data, error } = await supabase.from("gallery_images").select("id,image_path,caption,category,sort_order").order("sort_order", { ascending: true });
     if (error) throw error;
     setGallery((data ?? []) as AdminGalleryImage[]);
-  }
-
-  async function refreshContent() {
-    const { data, error } = await supabase.from("site_content").select("key,kind,value").order("key", { ascending: true });
-    if (error) throw error;
-    setContentRows((data ?? []) as AdminContentRow[]);
   }
 
   async function refreshLectures() {
@@ -351,7 +340,7 @@ function AdminPage() {
       if (!ok) return;
       setAuthenticated(true);
       try {
-        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact(), refreshDatabaseData()]);
+        await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact(), refreshDatabaseData()]);
       } catch (error) {
         console.error(error);
       }
@@ -431,7 +420,7 @@ function AdminPage() {
       }
       setAuthenticated(true);
       setPasscode("");
-      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshContent(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact(), refreshDatabaseData()]);
+      await Promise.all([refreshVideos(), refreshComplaints(), refreshGallery(), refreshLibrary(), refreshLectures(), refreshNews(), refreshContact(), refreshDatabaseData()]);
     } catch {
       setMessage("تعذر تسجيل الدخول حاليًا. حاول مرة أخرى.");
     } finally {
@@ -810,7 +799,7 @@ function AdminPage() {
     try {
       const { error } = await supabase.from("site_content").upsert(rows, { onConflict: "key" });
       if (error) throw error;
-      await Promise.all([refreshContact(), refreshContent()]);
+      await refreshContact();
       setMessage("تم حفظ بيانات التواصل. ستظهر البيانات الجديدة في تذييل الموقع بعد تحديث الصفحة.");
     } catch (error) {
       console.error("Contact information save failed", error);
@@ -903,29 +892,6 @@ function AdminPage() {
     } finally {
       setBusy(false);
     }
-  }
-
-  async function saveTextOverride(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!contentKey.trim() || !contentValue.trim()) { setMessage("أدخل مفتاح النص والنص الجديد."); return; }
-    if (!begin()) return;
-    try {
-      const { error } = await supabase.from("site_content").upsert({ key: contentKey.trim(), kind: "text", value: contentValue.trim() }, { onConflict: "key" });
-      if (error) throw error;
-      await refreshContent();
-      setMessage("تم حفظ النص. افتح الصفحة المعنية أو حدّثها لرؤية التعديل.");
-    } catch (error) {
-      console.error(error);
-      setMessage("تعذر حفظ النص.");
-    } finally { setBusy(false); }
-  }
-
-  async function deleteTextOverride(key: string) {
-    if (!window.confirm("إزالة التعديل وإرجاع النص الأصلي؟")) return;
-    const { error } = await supabase.from("site_content").delete().eq("key", key);
-    if (error) { setMessage("تعذر إزالة تعديل النص."); return; }
-    await refreshContent();
-    setMessage("تمت إزالة التعديل.");
   }
 
   async function uploadGalleryImage(event: FormEvent<HTMLFormElement>) {
@@ -1025,7 +991,6 @@ function AdminPage() {
     setVideos({});
     setComplaints([]);
     setGallery([]);
-    setContentRows([]);
     setLibraryItems([]);
     setReplyDrafts({});
     setCaptionDrafts({});
@@ -1106,8 +1071,6 @@ function AdminPage() {
 
           <SiteVideoLibraryManager videos={videos} onRefresh={refreshVideos} />
 
-          <IconTutorialManager videos={videos} onRefresh={refreshVideos} />
-
           <SignPageVideosManager videos={videos} onRefresh={refreshVideos} />
 
           <button type="button" aria-expanded={databasePanelOpen} aria-controls="admin-database-panel" onClick={() => setDatabasePanelOpen((open) => !open)} className="flex w-full items-center gap-4 rounded-2xl border-2 border-primary/40 bg-card p-5 text-right shadow-soft transition hover:border-primary hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
@@ -1130,7 +1093,7 @@ function AdminPage() {
               <div className="rounded-xl bg-muted p-4"><p className="text-sm text-muted-foreground">سجلات آخر 7 أيام</p><p className="mt-1 text-2xl font-bold text-foreground">{recentDatabaseRecords}</p></div>
             </div>
             <div className="mt-5 flex flex-wrap gap-2">
-              {([{id:"all",label:"جميع البيانات"},{id:"student",label:"بيانات الطلاب"},{id:"user",label:"بيانات المستخدمين"},{id:"complaint",label:"الشكاوى"},{id:"suggestion",label:"المقترحات"},{id:"requests",label:"الطلبات والنماذج"},{id:"icon-tutorial",label:"فيديوهات شرح الأيقونات"},{id:"content",label:"محتوى الموقع"}]).map(tab=><button key={tab.id} type="button" onClick={()=>setDatabaseTab(tab.id)} aria-pressed={databaseTab===tab.id} className={databaseTab===tab.id?"rounded-lg bg-primary px-3 py-2 text-sm font-bold text-primary-foreground":"rounded-lg border border-border px-3 py-2 text-sm text-foreground"}>{tab.label}</button>)}
+              {([{id:"all",label:"جميع البيانات"},{id:"student",label:"بيانات الطلاب"},{id:"user",label:"بيانات المستخدمين"},{id:"complaint",label:"الشكاوى"},{id:"suggestion",label:"المقترحات"},{id:"requests",label:"الطلبات والنماذج"},{id:"content",label:"محتوى الموقع"}]).map(tab=><button key={tab.id} type="button" onClick={()=>setDatabaseTab(tab.id)} aria-pressed={databaseTab===tab.id} className={databaseTab===tab.id?"rounded-lg bg-primary px-3 py-2 text-sm font-bold text-primary-foreground":"rounded-lg border border-border px-3 py-2 text-sm text-foreground"}>{tab.label}</button>)}
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_170px_170px_170px_auto]">
               <label className="relative"><span className="sr-only">البحث في السجلات</span><Search className="absolute right-3 top-3 size-4 text-muted-foreground" /><input value={databaseSearch} onChange={(event) => setDatabaseSearch(event.target.value)} placeholder="ابحث بالاسم أو البريد أو المعرّف أو المحتوى..." className="h-10 w-full rounded-lg border border-input bg-background pr-9 pl-3 text-sm text-foreground" /></label>
@@ -1145,7 +1108,7 @@ function AdminPage() {
                 <thead className="bg-muted text-foreground"><tr><th className="p-3">النوع</th><th className="p-3">الاسم / العنوان</th><th className="p-3">التفاصيل</th><th className="p-3">البريد الإلكتروني</th><th className="p-3">تاريخ التسجيل / الإرسال</th><th className="p-3">تفاصيل</th></tr></thead>
                 <tbody>{filteredDatabaseRecords.map((record) => (
                   <tr key={record.category + ":" + record.id} className="border-t border-border text-foreground">
-                    <td className="p-3">{record.category === "student" ? "طالب" : record.category === "user" ? "مستخدم" : record.category === "complaint" ? "شكوى" : record.category === "suggestion" ? "مقترح" : record.category === "icon-tutorial" ? "فيديو شرح أيقونة" : "محتوى الموقع"}</td>
+                    <td className="p-3">{record.category === "student" ? "طالب" : record.category === "user" ? "مستخدم" : record.category === "complaint" ? "شكوى" : record.category === "suggestion" ? "مقترح" : "محتوى الموقع"}</td>
                     <td className="max-w-[220px] p-3 font-semibold">{record.title}</td><td className="max-w-[320px] whitespace-pre-wrap p-3">{record.detail}</td><td className="p-3" dir="ltr">{record.email || "—"}</td><td className="whitespace-nowrap p-3">{record.created_at ? new Date(record.created_at).toLocaleString("ar-EG") : "—"}</td>
                     <td className="p-3"><button type="button" onClick={() => setDatabaseSelectedRecord(record)} className="rounded-lg border border-primary/40 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5">عرض السجل</button></td>
                   </tr>
@@ -1343,18 +1306,6 @@ function AdminPage() {
             </form>
           </section>
 
-          <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
-            <h2 className="text-xl font-bold text-foreground">تعديل نصوص الصفحات</h2>
-            <p className="text-sm text-muted-foreground">استخدم مفتاح الربط الظاهر عند تمرير المؤشر فوق أيقونة لغة الإشارة بجانب النص. التعديل يُطبّق على النص المطابق لهذا المفتاح فقط.</p>
-            <form onSubmit={saveTextOverride} className="grid gap-3">
-              <label className="space-y-2 text-sm text-foreground">مفتاح النص<input value={contentKey} onChange={(event) => setContentKey(event.target.value)} className="h-10 w-full rounded-lg border border-input bg-background px-3" required /></label>
-              <label className="space-y-2 text-sm text-foreground">النص الجديد<textarea rows={3} value={contentValue} onChange={(event) => setContentValue(event.target.value)} className="w-full rounded-lg border border-input bg-background p-3" required /></label>
-              <button disabled={busy} className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">حفظ النص</button>
-            </form>
-            <div className="space-y-2">
-              {contentRows.map((row) => <article key={row.key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"><div className="min-w-0"><code className="block break-all text-xs text-muted-foreground">{row.key}</code><p className="mt-1 truncate text-sm text-foreground">{row.value}</p></div><button type="button" onClick={() => deleteTextOverride(row.key)} className="rounded-lg border border-destructive/50 px-3 py-2 text-xs text-destructive">إرجاع الأصلي</button></article>)}
-            </div>
-          </section>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-6">
             <h2 className="text-xl font-bold text-foreground">معرض صور الكلية</h2>
             <form onSubmit={uploadGalleryImage} className="grid gap-3 md:grid-cols-2">

@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, FileDown, MapPin, Play, Printer, UserRound } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { SignVideoViewer } from "@/components/site/SignVideoViewer";
 import { StudentScopeGate } from "@/components/site/StudentScopeGate";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
@@ -196,7 +195,7 @@ function SchedulesPage() {
               )}
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="أيام الدراسة">
                 <span className="ml-1 flex items-center gap-1 text-xs font-bold text-primary">
-                  اليوم <IconTutorialButton tutorialId="schedule.filters" label="فلاتر الجدول الدراسي" />
+                  اليوم
                 </span>
                 <button type="button" aria-pressed={day === ""} onClick={() => setDay("")} className={pill(day === "")}>الأسبوع كامل</button>
                 {STUDY_DAYS.map((item) => (
@@ -212,7 +211,6 @@ function SchedulesPage() {
                 ))}
                 <span className="flex items-center">
                   <button type="button" onClick={() => { setDay(""); setLectureType(""); }} className="h-8 rounded-full px-3 text-xs font-semibold text-muted-foreground underline-offset-4 hover:underline">إعادة تعيين</button>
-                  <IconTutorialButton tutorialId="schedule.reset" label="إعادة تعيين الفلاتر" />
                 </span>
               </div>
             </div>

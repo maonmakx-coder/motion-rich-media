@@ -95,7 +95,8 @@ describe("library model", () => {
     expect(describeVideo(INITIAL["sign:/guide#نظام الفرق"]!)).toMatchObject({ section: "elements", place: "دليل الطالب الجديد" });
     expect(describeVideo(INITIAL["sign:/"]!)).toMatchObject({ section: "pages", place: "الرئيسية", siteText: null });
     expect(describeVideo(INITIAL["sign-library:a"]!)).toMatchObject({ section: "uploads", movable: true });
-    expect(describeVideo(INITIAL["icon-tutorial:gallery.open-photo"]!)).toMatchObject({ section: "tools", siteText: "فتح صورة من المعرض", movable: false });
+    // «شرح الأيقونات» was removed: a leftover video of it is not shown anywhere on the site.
+    expect(describeVideo(INITIAL["icon-tutorial:gallery.open-photo"]!)).toMatchObject({ section: "other", movable: false });
     expect(describeVideo(INITIAL["news-video:n1"]!)).toMatchObject({ section: "news", movable: false });
     expect(filterVideoLibrary(entries, "اختبارات", "all").map((entry) => entry.key)).toEqual(["sign:/guide#اختبارات القدرات"]);
     expect(filterVideoLibrary(entries, "", "guide-steps")).toHaveLength(3);

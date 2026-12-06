@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
-import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 
 type GalleryImage = { id: string; image_path: string; caption: string; category: string; sort_order: number };
 
@@ -34,7 +33,6 @@ function GalleryPage() {
       <h1 className="mt-2 text-4xl font-bold text-foreground">معرض صور كلية التربية النوعية</h1>
       <div className="mt-3 flex items-center gap-2">
         <p className="max-w-3xl text-muted-foreground">صور المباني والأقسام والقاعات والمعامل والأنشطة الجامعية التي تعتمدها إدارة الكلية.</p>
-        <IconTutorialButton tutorialId="gallery.open-photo" label="فتح صورة من المعرض" />
       </div>
       {loading ? <p className="mt-10 text-muted-foreground">جارٍ تحميل الصور...</p> : images.length === 0 ? (
         <p className="mt-10 rounded-2xl border border-dashed border-border bg-card p-8 text-center text-muted-foreground">لم تُضف صور للمعرض بعد. يمكن للأدمن رفع الصور الأصلية من لوحة الإدارة.</p>
