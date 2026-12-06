@@ -48,8 +48,10 @@ vi.mock("@/integrations/supabase/client", () => {
     },
   };
 });
-const pdf = vi.hoisted(() => ({ printElement: vi.fn(), downloadElementAsPdf: vi.fn(async () => undefined) }));
+const pdf = vi.hoisted(() => ({ printElement: vi.fn(), downloadElementAsPdf: vi.fn(async () => undefined), OFFSCREEN_SHEET_STYLE: { position: "absolute", top: 0, left: "-10000px", width: "1000px", pointerEvents: "none" } }));
 vi.mock("@/lib/export-pdf", () => pdf);
+const mobile = vi.hoisted(() => ({ value: false }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => mobile.value }));
 vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ videos: {}, content: {} }) }));
 
 import { Route as SchedulesRoute } from "@/routes/schedules";
@@ -65,6 +67,7 @@ const lecture = (id: string, subject: string, day: number, start: string, extra:
 });
 
 beforeEach(() => {
+  mobile.value = false;
   db.session = { user: { id: "student-1", email: "student@example.com" } };
   db.profile = { department: "educational-technology", study_year: "0" };
   db.tables = {};
@@ -167,5 +170,31 @@ describe("the student's library", () => {
     expect(screen.queryByRole("button", { name: "الكل" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "EDT101" })).toBeInTheDocument();
+  });
+});
+
+describe("the timetable on phones", () => {
+  it("shows one card per lecture that fits the screen, and keeps the full table hidden for print and PDF", async () => {
+    mobile.value = true;
+    db.tables["schedule_lectures"] = [
+      lecture("l1", "مادة الأحد", 0, "10:00:00"),
+      lecture("l2", "مادة السبت", 6, "08:00:00", { lecture_type: "practical", status: "soon" }),
+    ];
+    const { container } = render(React.createElement(pageOf(SchedulesRoute)));
+    await flush();
+    const cards = Array.from(container.querySelectorAll("[data-lecture-card]"));
+    expect(cards.map((card) => card.querySelector("p")!.textContent)).toEqual(["مادة السبت", "مادة الأحد"]);
+    expect(cards[0]).toHaveTextContent("قريبًا");
+    expect(cards[0]).toHaveTextContent("عملي");
+    expect(cards[0]).toHaveTextContent("د. منى");
+    expect(cards[0]).toHaveTextContent("101 – المبنى الرئيسي");
+    expect(cards[0]!.querySelector("[data-time-start]")).toHaveTextContent("08:00");
+    // The table is still in the page (for print / PDF) but hidden from the screen and screen readers.
+    const table = container.querySelector("table")!;
+    const hidden = table.closest("[aria-hidden]") as HTMLElement;
+    expect(hidden).toHaveAttribute("aria-hidden", "true");
+    expect(hidden.style.left).toBe("-10000px");
+    fireEvent.click(screen.getByRole("button", { name: "طباعة الجدول" }));
+    expect((pdf.printElement.mock.calls.at(-1)![0] as HTMLElement).contains(table)).toBe(true);
   });
 });

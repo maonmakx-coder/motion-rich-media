@@ -27,7 +27,7 @@ vi.mock("@/integrations/supabase/client", () => {
 });
 const links = vi.hoisted(() => ({ uploadVideoFor: vi.fn(async () => undefined), unlinkVideo: vi.fn(async () => undefined), validateSignVideo: vi.fn(() => null) }));
 vi.mock("@/lib/sign-links-client", () => links);
-const pdf = vi.hoisted(() => ({ printElement: vi.fn(), downloadElementAsPdf: vi.fn(async () => undefined) }));
+const pdf = vi.hoisted(() => ({ printElement: vi.fn(), downloadElementAsPdf: vi.fn(async () => undefined), OFFSCREEN_SHEET_STYLE: { position: "absolute", top: 0, left: "-10000px", width: "1000px", pointerEvents: "none" } }));
 vi.mock("@/lib/export-pdf", () => pdf);
 
 import { ExamsManager } from "@/components/admin/ExamsManager";
