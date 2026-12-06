@@ -321,3 +321,86 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.schedule_exams;
 -- at least 200 MB too; on the Free plan it cannot exceed 50 MB.
 -- ---------------------------------------------------------------------------
 UPDATE storage.buckets SET file_size_limit = 209715200 WHERE id = 'sign-videos';
+
+-- ===== Admin monitoring: «حالة نشر المحتوى» and «متابعة مشاهدة الفيديوهات» (migration admin_content_status_and_video_watching) =====
+-- «حالة نشر المحتوى»: a real «تاريخ آخر تحديث» for news, library files and gallery pictures
+-- (existing rows start from their creation date; every later edit updates it).
+ALTER TABLE public.news_items ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+UPDATE public.news_items SET updated_at = created_at WHERE updated_at IS NULL;
+ALTER TABLE public.news_items ALTER COLUMN updated_at SET DEFAULT now(), ALTER COLUMN updated_at SET NOT NULL;
+DROP TRIGGER IF EXISTS news_items_touch ON public.news_items;
+CREATE TRIGGER news_items_touch BEFORE UPDATE ON public.news_items FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+
+ALTER TABLE public.library_items ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+UPDATE public.library_items SET updated_at = created_at WHERE updated_at IS NULL;
+ALTER TABLE public.library_items ALTER COLUMN updated_at SET DEFAULT now(), ALTER COLUMN updated_at SET NOT NULL;
+DROP TRIGGER IF EXISTS library_items_touch ON public.library_items;
+CREATE TRIGGER library_items_touch BEFORE UPDATE ON public.library_items FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+
+ALTER TABLE public.gallery_images ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+UPDATE public.gallery_images SET updated_at = created_at WHERE updated_at IS NULL;
+ALTER TABLE public.gallery_images ALTER COLUMN updated_at SET DEFAULT now(), ALTER COLUMN updated_at SET NOT NULL;
+DROP TRIGGER IF EXISTS gallery_images_touch ON public.gallery_images;
+CREATE TRIGGER gallery_images_touch BEFORE UPDATE ON public.gallery_images FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+
+-- «متابعة مشاهدة الفيديوهات»: one row per time a signed-in student plays a site video, with the
+-- seconds actually watched. Students write only through track_video_watch (their own rows, real
+-- site videos, capped values); only the site admin reads, as totals.
+CREATE TABLE IF NOT EXISTS public.video_watch_sessions (
+  id uuid PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+  video_path text NOT NULL CHECK (char_length(video_path) BETWEEN 1 AND 500),
+  watched_seconds integer NOT NULL DEFAULT 0 CHECK (watched_seconds BETWEEN 0 AND 21600),
+  started_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS video_watch_sessions_video_idx ON public.video_watch_sessions (video_path);
+CREATE INDEX IF NOT EXISTS video_watch_sessions_user_idx ON public.video_watch_sessions (user_id, video_path, started_at DESC);
+
+ALTER TABLE public.video_watch_sessions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.video_watch_sessions FROM anon, authenticated;
+GRANT SELECT ON public.video_watch_sessions TO authenticated;
+CREATE POLICY "Site admin reads video watching" ON public.video_watch_sessions FOR SELECT TO authenticated
+  USING ((SELECT private.is_site_admin()));
+
+CREATE OR REPLACE FUNCTION public.track_video_watch(p_session uuid, p_video_path text, p_seconds integer)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  uid uuid := auth.uid();
+  seconds integer := LEAST(GREATEST(COALESCE(p_seconds, 0), 0), 21600);
+BEGIN
+  IF uid IS NULL OR COALESCE((auth.jwt() ->> 'is_anonymous')::boolean, false) THEN RETURN; END IF;
+  -- The administrator's own previews are not students' watching.
+  IF private.is_site_admin() THEN RETURN; END IF;
+  IF p_session IS NULL OR NOT EXISTS (SELECT 1 FROM public.sign_videos v WHERE v.video_path = p_video_path) THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM public.video_watch_sessions s WHERE s.id = p_session) THEN
+    UPDATE public.video_watch_sessions s
+      SET watched_seconds = GREATEST(s.watched_seconds, seconds), updated_at = now()
+      WHERE s.id = p_session AND s.user_id = uid AND s.video_path = p_video_path;
+    RETURN;
+  END IF;
+  -- One new view at most every 10 seconds per student and video (no inflated counts).
+  IF EXISTS (SELECT 1 FROM public.video_watch_sessions s WHERE s.user_id = uid AND s.video_path = p_video_path AND s.started_at > now() - interval '10 seconds') THEN
+    RETURN;
+  END IF;
+  INSERT INTO public.video_watch_sessions (id, user_id, video_path, watched_seconds) VALUES (p_session, uid, p_video_path, seconds);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.track_video_watch(uuid, text, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.track_video_watch(uuid, text, integer) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.admin_video_watch_stats()
+RETURNS TABLE (video_path text, students bigint, views bigint, total_seconds bigint, last_watched timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT private.is_site_admin() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+  RETURN QUERY
+    SELECT s.video_path, count(DISTINCT s.user_id), count(*), COALESCE(sum(s.watched_seconds), 0)::bigint, max(s.updated_at)
+    FROM public.video_watch_sessions s
+    GROUP BY s.video_path;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_video_watch_stats() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_video_watch_stats() TO authenticated;
+
+ALTER PUBLICATION supabase_realtime ADD TABLE public.video_watch_sessions;
