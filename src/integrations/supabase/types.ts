@@ -180,6 +180,7 @@ export type Database = {
           id: string
           image_path: string
           sort_order: number
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
@@ -189,6 +190,7 @@ export type Database = {
           id?: string
           image_path: string
           sort_order?: number
+          updated_at?: string
         }
         Update: {
           caption?: string
@@ -197,6 +199,7 @@ export type Database = {
           id?: string
           image_path?: string
           sort_order?: number
+          updated_at?: string
         }
         Relationships: []
       }
@@ -211,6 +214,7 @@ export type Database = {
           item_type: string
           study_year: string
           title: string
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
@@ -223,6 +227,7 @@ export type Database = {
           item_type?: string
           study_year: string
           title: string
+          updated_at?: string
         }
         Update: {
           created_at?: string
@@ -234,6 +239,7 @@ export type Database = {
           item_type?: string
           study_year?: string
           title?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -247,6 +253,7 @@ export type Database = {
           published_on: string
           tag: string
           title: string
+          updated_at: string
           urgent: boolean
         }
         ComputedFields: never
@@ -259,6 +266,7 @@ export type Database = {
           published_on?: string
           tag?: string
           title: string
+          updated_at?: string
           urgent?: boolean
         }
         Update: {
@@ -270,6 +278,7 @@ export type Database = {
           published_on?: string
           tag?: string
           title?: string
+          updated_at?: string
           urgent?: boolean
         }
         Relationships: []
@@ -327,6 +336,61 @@ export type Database = {
         }
         Relationships: []
       }
+      schedule_exams: {
+        Row: {
+          committee: string
+          created_at: string
+          dept_slug: string
+          end_time: string
+          exam_date: string
+          exam_type: string
+          id: string
+          room: string
+          seat_count: number | null
+          seat_from: string
+          seat_to: string
+          start_time: string
+          subject_name: string
+          updated_at: string
+          year_index: number
+        }
+        ComputedFields: never
+        Insert: {
+          committee?: string
+          created_at?: string
+          dept_slug: string
+          end_time: string
+          exam_date: string
+          exam_type?: string
+          id?: string
+          room?: string
+          seat_count?: number | null
+          seat_from?: string
+          seat_to?: string
+          start_time: string
+          subject_name: string
+          updated_at?: string
+          year_index: number
+        }
+        Update: {
+          committee?: string
+          created_at?: string
+          dept_slug?: string
+          end_time?: string
+          exam_date?: string
+          exam_type?: string
+          id?: string
+          room?: string
+          seat_count?: number | null
+          seat_from?: string
+          seat_to?: string
+          start_time?: string
+          subject_name?: string
+          updated_at?: string
+          year_index?: number
+        }
+        Relationships: []
+      }
       schedule_files: {
         Row: {
           dept_slug: string
@@ -376,6 +440,7 @@ export type Database = {
           location: string
           room: string
           start_time: string
+          status: string
           subject_name: string
           updated_at: string
           year_index: number
@@ -392,6 +457,7 @@ export type Database = {
           location?: string
           room?: string
           start_time: string
+          status?: string
           subject_name: string
           updated_at?: string
           year_index: number
@@ -407,6 +473,7 @@ export type Database = {
           location?: string
           room?: string
           start_time?: string
+          status?: string
           subject_name?: string
           updated_at?: string
           year_index?: number
@@ -497,17 +564,77 @@ export type Database = {
         }
         Relationships: []
       }
+      video_watch_sessions: {
+        Row: {
+          id: string
+          started_at: string
+          updated_at: string
+          user_id: string
+          video_path: string
+          watched_seconds: number
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          started_at?: string
+          updated_at?: string
+          user_id: string
+          video_path: string
+          watched_seconds?: number
+        }
+        Update: {
+          id?: string
+          started_at?: string
+          updated_at?: string
+          user_id?: string
+          video_path?: string
+          watched_seconds?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      admin_content_availability: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          available: boolean
+          reason: string
+          ref: string
+        }[]
+      }
+      admin_video_watch_details: {
+        Args: { p_video_path: string }
+        Returns: {
+          id: string
+          student_email: string
+          student_name: string
+          watched_at: string
+          watched_seconds: number
+        }[]
+      }
+      admin_video_watch_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          last_watched: string
+          students: number
+          total_seconds: number
+          video_path: string
+          views: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
         Returns: boolean
+      }
+      track_video_watch: {
+        Args: { p_seconds: number; p_session: string; p_video_path: string }
+        Returns: undefined
       }
     }
     Enums: {
