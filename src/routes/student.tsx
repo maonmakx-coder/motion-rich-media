@@ -99,6 +99,8 @@ function StudentPage() {
   const [fullName, setFullName] = useState("");
   const [department, setDepartment] = useState("");
   const [studyYear, setStudyYear] = useState("");
+  // Department / year already saved in the account: chosen once, then only the college administration changes them.
+  const [lockedScope, setLockedScope] = useState({ department: false, studyYear: false });
   const [register, setRegister] = useState(false);
   const [kind, setKind] = useState<"complaint" | "suggestion">("complaint");
   const [subject, setSubject] = useState("");
@@ -159,6 +161,7 @@ function StudentPage() {
       setFullName(metadataName);
       setDepartment(validDepartment);
       setStudyYear(validYear);
+      setLockedScope({ department: Boolean(validDepartment), studyYear: Boolean(validYear) });
       return;
     }
 
@@ -174,6 +177,7 @@ function StudentPage() {
     setFullName(patch.full_name ?? data.full_name ?? "");
     setDepartment(patch.department ?? data.department ?? "");
     setStudyYear(patch.study_year ?? data.study_year ?? "");
+    setLockedScope({ department: Boolean(patch.department ?? data.department), studyYear: Boolean(patch.study_year ?? data.study_year) });
 
     if (Object.keys(patch).length > 0) {
       const { error: profileUpdateError } = await supabase.from("profiles").update(patch).eq("id", user.id);
@@ -415,12 +419,18 @@ function StudentPage() {
     if (!begin()) return;
     setMessage("");
     try {
-      const { error } = await supabase.from("profiles").update({
+      // The database keeps a saved department / year (only the administration can change them).
+      const { data: saved, error } = await supabase.from("profiles").update({
         full_name: fullName.trim(),
-        department: department || null,
-        study_year: studyYear || null,
-      }).eq("id", userId);
+        ...(lockedScope.department ? {} : { department: department || null }),
+        ...(lockedScope.studyYear ? {} : { study_year: studyYear || null }),
+      }).eq("id", userId).select("department,study_year").maybeSingle();
       if (error) throw error;
+      if (saved) {
+        setDepartment(saved.department ?? "");
+        setStudyYear(saved.study_year ?? "");
+        setLockedScope({ department: Boolean(saved.department), studyYear: Boolean(saved.study_year) });
+      }
       setMessage("تم حفظ بيانات الطالب. سيُستخدم القسم والفرقة لتخصيص الجدول الدراسي.");
     } catch (error) {
       console.error("Student profile update failed", error);
@@ -491,6 +501,7 @@ function StudentPage() {
       clearStudentState();
       setDepartment("");
       setStudyYear("");
+      setLockedScope({ department: false, studyYear: false });
       setMessage(scope === "global" ? "تم تسجيل الخروج من جميع الأجهزة." : "تم تسجيل الخروج من هذا الجهاز.");
     } catch (error) {
       console.error("Student sign out failed", error);
@@ -629,19 +640,22 @@ function StudentPage() {
             </label>
             <label className="space-y-2 text-sm text-foreground">
               القسم
-              <select value={department} onChange={(event) => setDepartment(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+              <select value={department} onChange={(event) => setDepartment(event.target.value)} disabled={lockedScope.department} className="h-11 w-full rounded-lg border border-input bg-background px-3 disabled:bg-muted disabled:text-muted-foreground">
                 <option value="">اختر القسم</option>
                 {departments.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
               </select>
             </label>
             <label className="space-y-2 text-sm text-foreground">
               الفرقة الدراسية
-              <select value={studyYear} onChange={(event) => setStudyYear(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+              <select value={studyYear} onChange={(event) => setStudyYear(event.target.value)} disabled={lockedScope.studyYear} className="h-11 w-full rounded-lg border border-input bg-background px-3 disabled:bg-muted disabled:text-muted-foreground">
                 <option value="">اختر الفرقة</option>
                 {years.map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
               </select>
             </label>
             <button disabled={busy} className="self-end rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-50">حفظ بيانات الطالب</button>
+            {(lockedScope.department || lockedScope.studyYear) && (
+              <p className="text-xs font-semibold text-muted-foreground md:col-span-3" data-scope-locked="">لتعديل القسم أو الفرقة تواصل مع إدارة الكلية.</p>
+            )}
           </form>
 
           <form onSubmit={submitComplaint} className="grid gap-4 rounded-2xl border border-border bg-card p-6 shadow-soft">

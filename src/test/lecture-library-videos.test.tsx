@@ -14,6 +14,11 @@ const db = vi.hoisted(() => ({
   uploads: [] as Array<[string, string, string | undefined]>,
   removed: [] as string[][],
 }));
+const studentScope = vi.hoisted(() => ({ value: { state: "admin", userId: "admin-id" } as unknown }));
+vi.mock("@/hooks/use-student-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-student-scope")>()),
+  useStudentScope: () => ({ scope: studentScope.value, reload: async () => undefined }),
+}));
 vi.mock("@/integrations/supabase/client", () => {
   const builder = (table: string) => {
     const query: Record<string, unknown> = {};
@@ -73,6 +78,7 @@ const video = (key: string, overrides: Partial<SignVideoRow> = {}): SignVideoRow
 const mp4 = (name = "lecture.mp4", size = 10) => new File([new Uint8Array(size)], name, { type: "video/mp4" });
 
 beforeEach(() => {
+  studentScope.value = { state: "admin", userId: "admin-id" };
   vi.clearAllMocks();
   db.tables = {};
   db.writes = [];
@@ -117,27 +123,26 @@ describe("the timetable: «مشاهدة الفيديو» inside lectures with a 
   it("shows the button only on lectures that have a video, and plays it in the site with controls", async () => {
     db.tables["schedule_lectures"] = [lecture("l1", "الوسائط المتعددة"), lecture("l2", "علم النفس")];
     site.videos = { "lecture-video:l1": video("lecture-video:l1", { video_path: "lecture-videos/l1.mp4" }) };
-    render(<Page />);
+    studentScope.value = { state: "ready", userId: "student-id", department: "educational-technology", studyYear: "0" };
+    const { container } = render(<Page />);
     await flush();
     await flush();
-    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    const rows = Array.from(container.querySelectorAll<HTMLElement>("[data-lecture-row]"));
     expect(rows).toHaveLength(2);
     const withVideo = rows.find((row) => row.textContent?.includes("الوسائط المتعددة"))!;
     const without = rows.find((row) => row.textContent?.includes("علم النفس"))!;
     expect(within(without).queryByRole("button", { name: /مشاهدة الفيديو/ })).not.toBeInTheDocument();
     const button = within(withVideo).getByRole("button", { name: "مشاهدة الفيديو: الوسائط المتعددة" });
     expect(button).toHaveTextContent("مشاهدة الفيديو");
-    // On the left side of the row (the last column, «القاعة والمكان»), not beside the subject's name.
+    // Inside the subject's cell, and left out of the printed / PDF table.
     const cells = within(withVideo).getAllByRole("cell");
-    expect(cells.at(-1)!.contains(button)).toBe(true);
-    expect(cells[2]!.textContent).toBe("الوسائط المتعددة");
-    // Under the table: no yellow «مشاهدة الفيديو» (hand + play) and no «شرح جدول المحاضرات بلغة الإشارة».
+    expect(cells[1]!.contains(button)).toBe(true);
+    expect(button).toHaveAttribute("data-pdf-skip");
     expect(screen.queryByText("شرح جدول المحاضرات بلغة الإشارة")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /مشاهدة الفيديو: شرح جدول المحاضرات/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^مشاهدة الفيديو:/ })).toHaveLength(1);
     expect(button.className).toContain("bg-primary");
-    // The rest of the row is unchanged.
-    for (const text of ["الأحد", "09:00", "10:00", "نظري", "د. أحمد", "المبنى"]) expect(withVideo).toHaveTextContent(text);
+    expect(screen.getByRole("rowheader", { name: "الأحد" })).toBeInTheDocument();
+    for (const text of ["09:00", "10:00", "نظري", "د. أحمد", "المبنى", "مؤكدة"]) expect(withVideo).toHaveTextContent(text);
 
     fireEvent.click(button);
     const dialog = screen.getByRole("dialog");

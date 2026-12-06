@@ -10,13 +10,23 @@ const REFERENCES: Record<PublicBucket, Array<[string, string]>> = {
   documents: [["library_items", "file_path"], ["schedule_files", "file_path"]],
 };
 
+// Library rows are readable only by students of the same department and year
+// (RLS), so their files are matched with the server key: a file is still served
+// only when an existing library row points at it.
+const SERVER_CHECKED_TABLES = new Set(["library_items"]);
+
 async function isPubliclyReferenced(bucket: PublicBucket, path: string) {
   const url = process.env["SUPABASE_URL"];
   const anon = process.env["SUPABASE_PUBLISHABLE_KEY"];
   if (!url || !anon) return false;
-  const db = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const options = { auth: { persistSession: false, autoRefreshToken: false } };
+  const db = createClient(url, anon, options);
+  const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  const serverDb = serviceKey ? createClient(url, serviceKey, options) : null;
   for (const [table, column] of REFERENCES[bucket]) {
-    const { data, error } = await db.from(table as never).select(column).eq(column, path).limit(1);
+    const client = SERVER_CHECKED_TABLES.has(table) ? serverDb : db;
+    if (!client) continue;
+    const { data, error } = await client.from(table as never).select(column).eq(column, path).limit(1);
     if (!error && data && data.length > 0) return true;
   }
   return false;

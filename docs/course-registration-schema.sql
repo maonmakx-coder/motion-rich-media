@@ -165,3 +165,101 @@ REVOKE ALL ON FUNCTION public.profiles_keep_student_code() FROM PUBLIC, anon, au
 DROP TRIGGER IF EXISTS profiles_keep_student_code ON public.profiles;
 CREATE TRIGGER profiles_keep_student_code BEFORE UPDATE OF student_code ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION public.profiles_keep_student_code();
+
+-- ---------------------------------------------------------------------------
+-- Lecture status (applied live as migration schedule_lectures_status)
+-- ---------------------------------------------------------------------------
+ALTER TABLE public.schedule_lectures ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'confirmed';
+ALTER TABLE public.schedule_lectures ADD CONSTRAINT schedule_lectures_status_check CHECK (status IN ('confirmed','soon','off'));
+COMMENT ON COLUMN public.schedule_lectures.status IS 'confirmed = مؤكدة, soon = قريبًا, off = إجازة';
+
+-- ---------------------------------------------------------------------------
+-- Personalised timetable and library (applied live as migration student_scope_schedule_library)
+-- ---------------------------------------------------------------------------
+-- Personalised timetable and library: each student reads only the lectures and
+-- library files of the department and year saved on their own profile; the
+-- site admin keeps reading everything. Department and year are chosen once by
+-- the student, then only the site admin (or the service role) can change them.
+
+CREATE OR REPLACE FUNCTION private.department_name(slug text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT CASE slug
+    WHEN 'educational-technology' THEN 'تكنولوجيا التعليم'
+    WHEN 'art-education' THEN 'التربية الفنية'
+    WHEN 'music-education' THEN 'التربية الموسيقية'
+    WHEN 'home-economics' THEN 'الاقتصاد المنزلي'
+    WHEN 'educational-psychological-sciences' THEN 'العلوم التربوية والنفسية'
+  END
+$$;
+
+CREATE OR REPLACE FUNCTION private.study_year_label(year_index text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT CASE year_index
+    WHEN '0' THEN 'الفرقة الأولى'
+    WHEN '1' THEN 'الفرقة الثانية'
+    WHEN '2' THEN 'الفرقة الثالثة'
+    WHEN '3' THEN 'الفرقة الرابعة'
+  END
+$$;
+
+CREATE OR REPLACE FUNCTION private.my_department()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT NULLIF(btrim(p.department), '') FROM public.profiles p WHERE p.id = auth.uid()
+$$;
+
+CREATE OR REPLACE FUNCTION private.my_study_year()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT NULLIF(btrim(p.study_year), '') FROM public.profiles p WHERE p.id = auth.uid()
+$$;
+
+REVOKE ALL ON FUNCTION private.department_name(text), private.study_year_label(text),
+  private.my_department(), private.my_study_year() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.department_name(text), private.study_year_label(text),
+  private.my_department(), private.my_study_year() TO authenticated, service_role;
+
+-- Department and year: valid values only, chosen once, then admin-only.
+CREATE OR REPLACE FUNCTION public.profiles_lock_study_scope()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = 'public' AS $$
+BEGIN
+  NEW.department := NULLIF(btrim(NEW.department), '');
+  NEW.study_year := NULLIF(btrim(NEW.study_year), '');
+  IF TG_OP = 'UPDATE' AND auth.uid() IS NOT NULL AND auth.uid() = OLD.id AND NOT private.is_site_admin() THEN
+    IF NULLIF(btrim(OLD.department), '') IS NOT NULL THEN NEW.department := OLD.department; END IF;
+    IF NULLIF(btrim(OLD.study_year), '') IS NOT NULL THEN NEW.study_year := OLD.study_year; END IF;
+  END IF;
+  IF NEW.department IS NOT NULL AND private.department_name(NEW.department) IS NULL THEN
+    RAISE EXCEPTION 'invalid department' USING ERRCODE = '22023';
+  END IF;
+  IF NEW.study_year IS NOT NULL AND private.study_year_label(NEW.study_year) IS NULL THEN
+    RAISE EXCEPTION 'invalid study year' USING ERRCODE = '22023';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.profiles_lock_study_scope() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS profiles_lock_study_scope ON public.profiles;
+CREATE TRIGGER profiles_lock_study_scope
+  BEFORE INSERT OR UPDATE OF department, study_year ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.profiles_lock_study_scope();
+
+-- Timetable: own department/year, or the site admin.
+DROP POLICY IF EXISTS "Everyone views schedule lectures" ON public.schedule_lectures;
+DROP POLICY IF EXISTS "Students view own schedule lectures" ON public.schedule_lectures;
+CREATE POLICY "Students view own schedule lectures" ON public.schedule_lectures
+  FOR SELECT TO authenticated
+  USING (
+    (SELECT private.is_site_admin())
+    OR (dept_slug = (SELECT private.my_department()) AND year_index::text = (SELECT private.my_study_year()))
+  );
+
+-- Library: own department/year (stored as Arabic labels), or the site admin.
+DROP POLICY IF EXISTS "Everyone views library" ON public.library_items;
+DROP POLICY IF EXISTS "Students view own library" ON public.library_items;
+CREATE POLICY "Students view own library" ON public.library_items
+  FOR SELECT TO authenticated
+  USING (
+    (SELECT private.is_site_admin())
+    OR (dept = (SELECT private.department_name(private.my_department()))
+        AND study_year = (SELECT private.study_year_label(private.my_study_year())))
+  );

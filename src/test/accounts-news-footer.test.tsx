@@ -15,6 +15,11 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/site/Header", () => ({ navItems: [] }));
 
 const db = vi.hoisted(() => ({ tables: {} as Record<string, unknown[]>, uploads: [] as Array<[string, string, string | undefined]> }));
+const studentScope = vi.hoisted(() => ({ value: { state: "admin", userId: "admin-id" } as unknown }));
+vi.mock("@/hooks/use-student-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-student-scope")>()),
+  useStudentScope: () => ({ scope: studentScope.value, reload: async () => undefined }),
+}));
 vi.mock("@/integrations/supabase/client", () => {
   const builder = (table: string) => {
     const query: Record<string, unknown> = {};
@@ -231,6 +236,6 @@ describe("library page after deletions", () => {
     render(<Page />);
     await flush();
     // (Cards leaving with their exit animation may still be in the page for a moment.)
-    expect(screen.getByText("لا توجد نتائج.")).toBeInTheDocument();
+    expect(screen.getByText("لا توجد ملفات بعد في مكتبتك.")).toBeInTheDocument();
   });
 });
