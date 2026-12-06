@@ -26,7 +26,7 @@ vi.mock("@/lib/admin.functions", () => ({
   },
 }));
 vi.mock("@/lib/sign-links-client", () => ({
-  validateSignVideo: (file: File) => (file.name.endsWith(".mp4") ? null : "يسمح برفع فيديو MP4 فقط."),
+  validateSignVideo: (file: File) => (/\.(mp4|webm)$/.test(file.name) ? null : "يسمح برفع فيديو MP4 أو WEBM فقط."),
   validateNewsVideo: () => null,
   uploadVideoFor: async (key: string, details: Record<string, unknown>, file: File) => {
     server.uploads.push({ key, details, file: file.name });

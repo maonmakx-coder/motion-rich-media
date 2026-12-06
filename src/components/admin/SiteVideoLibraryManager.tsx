@@ -9,6 +9,7 @@ import { SIGN_PAGES, SIGN_PAGES_GROUP, SITE_WIDE, WHOLE_PAGE_LESSON } from "@/li
 import { NEWS_VIDEO_PREFIX } from "@/lib/content-videos";
 import { buildVideoLibrary, filterVideoLibrary, placementKey, sectionTitle, VIDEO_SECTIONS, type LibraryEntry, type VideoSectionId } from "@/lib/video-library";
 import { SignVideoViewer } from "@/components/site/SignVideoViewer";
+import { VideoThumb, useVideoThumbnailRepair } from "@/components/admin/VideoThumb";
 
 type Props = { videos: Record<string, SignVideoRow>; onRefresh: () => Promise<void> };
 type Notice = { tone: "success" | "error"; text: string };
@@ -47,6 +48,8 @@ export function SiteVideoLibraryManager({ videos, onRefresh }: Props) {
   const [adding, setAdding] = useState(false);
   const [addDraft, setAddDraft] = useState({ name: "", path: "/", text: "" });
   const [addFile, setAddFile] = useState<File | null>(null);
+  // Real thumbnails for every video (missing or black ones are made from the video and saved).
+  const freshThumbnails = useVideoThumbnailRepair(videos, onRefresh);
 
   const shown = useMemo(() => filterVideoLibrary(entries, query, section), [entries, query, section]);
   const counts = useMemo(() => {
@@ -236,7 +239,7 @@ export function SiteVideoLibraryManager({ videos, onRefresh }: Props) {
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border-2 border-dashed border-primary/40 bg-background px-3 py-1.5 text-sm font-bold text-primary focus-within:outline focus-within:outline-2 focus-within:outline-primary">
               <Upload className="size-4" aria-hidden="true" /> اختيار فيديو
-              <input type="file" accept="video/mp4,.mp4" aria-label="ملف الفيديو الجديد (MP4)" onChange={(event) => setAddFile(event.target.files?.[0] ?? null)} className="sr-only" />
+              <input type="file" accept="video/mp4,video/webm,.mp4,.webm" aria-label="ملف الفيديو الجديد (MP4)" onChange={(event) => setAddFile(event.target.files?.[0] ?? null)} className="sr-only" />
             </label>
             <span className="text-sm text-muted-foreground">{addFile ? addFile.name : "لم يتم اختيار فيديو"}</span>
             <button type="submit" disabled={busy} className="ms-auto inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50">
@@ -302,11 +305,7 @@ export function SiteVideoLibraryManager({ videos, onRefresh }: Props) {
               <li key={entry.key} data-video-key={entry.key} className={`rounded-lg border px-2 py-1 ${isSelected ? "border-destructive/50 bg-destructive/5" : "border-border bg-background"}`}>
                 <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 md:grid-cols-[auto_auto_minmax(0,1fr)_auto]" data-video-row>
                   <input type="checkbox" checked={isSelected} onChange={() => toggle(entry.key)} aria-label={`تحديد ${entry.name}`} className="size-4 shrink-0 accent-primary" />
-                  {entry.row.thumbnail_path ? (
-                    <img src={mediaUrl("site-media", entry.row.thumbnail_path)} alt="" loading="lazy" className="h-7 w-12 shrink-0 rounded bg-muted object-cover" data-video-thumb />
-                  ) : (
-                    <span className="grid h-7 w-12 shrink-0 place-items-center rounded bg-gradient-sea text-primary-foreground" data-video-thumb><Film className="size-3.5" aria-hidden="true" /></span>
-                  )}
+                  <VideoThumb thumbnailPath={entry.row.thumbnail_path} freshUrl={entry.row.video_path ? freshThumbnails[entry.row.video_path] : undefined} />
                   <div className="min-w-0">
                     <h3 className="truncate text-[13px] font-bold leading-5 text-foreground" title={entry.name}>{entry.name}</h3>
                     <p className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4">
@@ -338,7 +337,7 @@ export function SiteVideoLibraryManager({ videos, onRefresh }: Props) {
                   <form onSubmit={(event) => { event.preventDefault(); void replace(entry); }} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-xl bg-muted/60 p-3">
                     <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border-2 border-dashed border-primary/40 bg-background px-3 py-1.5 text-sm font-bold text-primary focus-within:outline focus-within:outline-2 focus-within:outline-primary">
                       <Upload className="size-4" aria-hidden="true" /> اختيار الفيديو الجديد
-                      <input type="file" accept={entry.key.startsWith(NEWS_VIDEO_PREFIX) ? "video/mp4,video/webm,.mp4,.webm" : "video/mp4,.mp4"} aria-label={`الفيديو الجديد لـ${entry.name}`} onChange={(event) => setReplaceFile(event.target.files?.[0] ?? null)} className="sr-only" />
+                      <input type="file" accept="video/mp4,video/webm,.mp4,.webm" aria-label={`الفيديو الجديد لـ${entry.name}`} onChange={(event) => setReplaceFile(event.target.files?.[0] ?? null)} className="sr-only" />
                     </label>
                     <span className="text-sm text-muted-foreground">{replaceFile ? replaceFile.name : "لم يتم اختيار فيديو"}</span>
                     <button type="submit" disabled={busy || !replaceFile} className="inline-flex min-h-10 items-center rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50">{busy ? "جارٍ الرفع..." : "حفظ الفيديو الجديد"}</button>

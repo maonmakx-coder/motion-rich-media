@@ -7,7 +7,7 @@ vi.mock("@/lib/sign-links-client", () => ({
   linkVideo: links.linkVideo,
   unlinkVideo: links.unlinkVideo,
   uploadLibraryVideo: links.uploadLibraryVideo,
-  validateSignVideo: (file: File) => (file.name.endsWith(".mp4") ? null : "يسمح برفع فيديو MP4 فقط."),
+  validateSignVideo: (file: File) => (/\.(mp4|webm)$/.test(file.name) ? null : "يسمح برفع فيديو MP4 أو WEBM فقط."),
 }));
 
 import { SignPageVideosManager } from "@/components/admin/SignPageVideosManager";
@@ -111,7 +111,7 @@ describe("admin: linking sign-language videos to pages and content", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "حفظ الفيديو" }));
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("يسمح برفع فيديو MP4 فقط.");
+    expect(screen.getByRole("alert")).toHaveTextContent("يسمح برفع فيديو MP4 أو WEBM فقط.");
     expect(links.uploadLibraryVideo).not.toHaveBeenCalled();
   });
 

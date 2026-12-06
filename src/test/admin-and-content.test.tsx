@@ -23,7 +23,7 @@ const links = vi.hoisted(() => ({ uploadLibraryVideo: vi.fn(), uploadVideoFile: 
 vi.mock("@/lib/sign-links-client", () => ({
   SIGN_CONTENT_GROUP: "sign-content",
   ...links,
-  validateSignVideo: (file: File) => (file.name.endsWith(".mp4") ? null : "يسمح برفع فيديو MP4 فقط."),
+  validateSignVideo: (file: File) => (/\.(mp4|webm)$/.test(file.name) ? null : "يسمح برفع فيديو MP4 أو WEBM فقط."),
 }));
 const site = vi.hoisted(() => ({ videos: {} as Record<string, SignVideoRow> }));
 vi.mock("@/lib/site.functions", () => ({ getPublicSiteData: async () => ({ videos: site.videos, content: {} }) }));

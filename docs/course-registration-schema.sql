@@ -492,3 +492,24 @@ GRANT EXECUTE ON FUNCTION public.admin_video_watch_details(text) TO authenticate
 
 -- «حالة المحتوى» refreshes by itself when files or videos change.
 ALTER PUBLICATION supabase_realtime ADD TABLE public.library_items, public.gallery_images, public.sign_videos;
+
+-- ---------------------------------------------------------------------------
+-- Migration: public_site_files_signed_links_and_webm
+-- Site videos and pictures are served as short-lived signed storage links (works on any host,
+-- including Vercel). The publishable key may read (and so sign) exactly the files that a public
+-- row points at; library documents and complaint attachments stay private. Sign videos may be
+-- MP4 or WEBM.
+-- ---------------------------------------------------------------------------
+CREATE POLICY "Public reads referenced site files" ON storage.objects
+  FOR SELECT TO anon, authenticated
+  USING (
+    (bucket_id = 'sign-videos' AND EXISTS (SELECT 1 FROM public.sign_videos v WHERE v.video_path = objects.name))
+    OR (bucket_id = 'site-media' AND (
+      EXISTS (SELECT 1 FROM public.sign_videos v WHERE v.thumbnail_path = objects.name)
+      OR EXISTS (SELECT 1 FROM public.gallery_images g WHERE g.image_path = objects.name)
+      OR EXISTS (SELECT 1 FROM public.news_items n WHERE n.image_path = objects.name)
+      OR EXISTS (SELECT 1 FROM public.site_content c WHERE c.value = objects.name)
+    ))
+  );
+
+UPDATE storage.buckets SET allowed_mime_types = ARRAY['video/mp4', 'video/webm'] WHERE id = 'sign-videos';

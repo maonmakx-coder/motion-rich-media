@@ -430,8 +430,9 @@ function AdminPage() {
       setMessage("أدخل اسم الكلمة أو الجملة والصفحة واختر ملف MP4.");
       return;
     }
-    if (!file.name.toLowerCase().endsWith(".mp4") || file.type !== "video/mp4") {
-      setMessage("يسمح برفع فيديو MP4 فقط.");
+    const isWebm = file.name.toLowerCase().endsWith(".webm") && file.type === "video/webm";
+    if (!isWebm && (!file.name.toLowerCase().endsWith(".mp4") || file.type !== "video/mp4")) {
+      setMessage("يسمح برفع فيديو MP4 أو WEBM فقط.");
       return;
     }
     const tooLarge = signUploadSizeProblem(file);
@@ -441,12 +442,12 @@ function AdminPage() {
     }
     if (!begin()) return;
     setMessage("");
-    const path = `admin/${crypto.randomUUID()}.mp4`;
+    const path = `admin/${crypto.randomUUID()}.${isWebm ? "webm" : "mp4"}`;
     const pageKey = page.trim().split("/").filter(Boolean).join("-") || "site";
     const videoKey = key.trim() || `${pageKey}:term:${crypto.randomUUID()}`;
     try {
       const { error: uploadError } = await supabase.storage.from("sign-videos").upload(path, file, {
-        contentType: "video/mp4",
+        contentType: isWebm ? "video/webm" : "video/mp4",
         upsert: false,
       });
       if (uploadError) {
@@ -1139,7 +1140,7 @@ function AdminPage() {
               <input value={page} onChange={(event) => setPage(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
             </label>
             <label className="space-y-2 text-sm text-foreground">ملف الفيديو (MP4 – حتى 200MB)
-              <input type="file" accept="video/mp4,.mp4" onChange={(event) => {
+              <input type="file" accept="video/mp4,video/webm,.mp4,.webm" onChange={(event) => {
                 const chosen = event.target.files?.[0] ?? null;
                 const tooLarge = chosen ? signUploadSizeProblem(chosen) : null;
                 if (tooLarge) {

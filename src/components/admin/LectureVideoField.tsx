@@ -33,7 +33,7 @@ export function LectureVideoField({ current, file, onFileChange, inputKey, class
     <div className={`space-y-3 rounded-xl border border-dashed border-primary/40 bg-primary/5 p-3 ${className}`}>
       <label className="block space-y-2 text-sm font-semibold text-foreground">
         <span className="flex items-center gap-2"><FileVideo className="size-4 text-primary" aria-hidden="true" /> {current ? `استبدال ${title} (اختياري)` : `${title} (اختياري)`} – MP4 حتى 50 ميجابايت</span>
-        <input key={inputKey} type="file" accept="video/mp4,.mp4" onChange={(event) => onFileChange(event.target.files?.[0] ?? null)} className="block w-full rounded-lg border border-input bg-background p-2 text-sm font-normal" />
+        <input key={inputKey} type="file" accept="video/mp4,video/webm,.mp4,.webm" onChange={(event) => onFileChange(event.target.files?.[0] ?? null)} className="block w-full rounded-lg border border-input bg-background p-2 text-sm font-normal" />
       </label>
 
       {file && (

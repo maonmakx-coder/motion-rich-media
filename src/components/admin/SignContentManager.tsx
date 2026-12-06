@@ -215,7 +215,7 @@ export function SignContentManager({ videos, onRefresh }: Props) {
           </label>
           <label className="space-y-2 text-sm font-semibold text-foreground">
             رفع ملف الفيديو من الكمبيوتر (MP4 حتى 50 ميجابايت)
-            <input key={inputVersion} type="file" accept="video/mp4,.mp4" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="block w-full rounded-lg border border-dashed border-input bg-muted/40 p-2 text-sm font-normal" />
+            <input key={inputVersion} type="file" accept="video/mp4,video/webm,.mp4,.webm" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="block w-full rounded-lg border border-dashed border-input bg-muted/40 p-2 text-sm font-normal" />
           </label>
           <LocalPreview file={file} label="معاينة الفيديو الجديد قبل النشر" />
           <label className="space-y-2 text-sm font-semibold text-foreground">
@@ -292,7 +292,7 @@ export function SignContentManager({ videos, onRefresh }: Props) {
                       <label className="space-y-1 text-sm font-semibold text-foreground">عنوان الفيديو<input value={edit.draft.title} onChange={(event) => setEditing({ ...edit, draft: { ...edit.draft, title: event.target.value } })} maxLength={200} className="h-10 w-full rounded-lg border border-input bg-background px-3 font-normal" /></label>
                       <label className="space-y-1 text-sm font-semibold text-foreground">القسم / التصنيف<input value={edit.draft.category} onChange={(event) => setEditing({ ...edit, draft: { ...edit.draft, category: event.target.value } })} list="sign-content-categories" maxLength={200} className="h-10 w-full rounded-lg border border-input bg-background px-3 font-normal" /></label>
                       <label className="space-y-1 text-sm font-semibold text-foreground md:col-span-2">شرح أو وصف الفيديو<textarea value={edit.draft.description} onChange={(event) => setEditing({ ...edit, draft: { ...edit.draft, description: event.target.value } })} maxLength={500} rows={2} className="w-full rounded-lg border border-input bg-background p-2 font-normal" /></label>
-                      <label className="space-y-1 text-sm font-semibold text-foreground">استبدال الفيديو بملف جديد (اختياري)<input type="file" accept="video/mp4,.mp4" onChange={(event) => setEditing({ ...edit, file: event.target.files?.[0] ?? null })} className="block w-full text-sm font-normal" /></label>
+                      <label className="space-y-1 text-sm font-semibold text-foreground">استبدال الفيديو بملف جديد (اختياري)<input type="file" accept="video/mp4,video/webm,.mp4,.webm" onChange={(event) => setEditing({ ...edit, file: event.target.files?.[0] ?? null })} className="block w-full text-sm font-normal" /></label>
                       <label className="flex items-center gap-2 self-end text-sm text-foreground"><input type="checkbox" checked={edit.draft.published} onChange={(event) => setEditing({ ...edit, draft: { ...edit.draft, published: event.target.checked } })} /> منشور للطلاب</label>
                       <LocalPreview file={edit.file} label="معاينة الفيديو البديل قبل الحفظ" />
                       <div className="flex gap-2 md:col-span-2">

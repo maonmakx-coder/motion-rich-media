@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { ADMIN_EMAIL, matchesAdminPasscode, openAdminSession } from "@/lib/admin-session";
+import { supabasePublishableKey, supabaseUrl } from "@/lib/server-env";
 
 const MAX_IP_FAILS = 5;
 const MAX_GLOBAL_FAILS = 40;
@@ -36,8 +37,8 @@ export const adminLogin = createServerFn({ method: "POST" })
 
     // Open the admin session with a single-use token (see openAdminSession): a server-side password
     // sign-in is rejected while CAPTCHA protection is enabled in Supabase Auth.
-    const url = process.env["SUPABASE_URL"];
-    const key = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? process.env["SUPABASE_ANON_KEY"] ?? "";
+    const url = supabaseUrl();
+    const key = supabasePublishableKey();
     if (!url || !key) {
       console.error("admin login: SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY is not configured on the server");
       return { ok: false, error: "server" };
@@ -122,8 +123,7 @@ export const saveSignVideo = createServerFn({ method: "POST" })
       .maybeSingle();
     if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
     const fileName = data.file_name.toLowerCase();
-    // News videos may also be WEBM; every other video is MP4.
-    if (!fileName.endsWith(".mp4") && !(data.key.startsWith("news-video:") && fileName.endsWith(".webm"))) throw new Error("يجب رفع فيديو بصيغة MP4");
+    if (!fileName.endsWith(".mp4") && !fileName.endsWith(".webm")) throw new Error("يجب رفع فيديو بصيغة MP4 أو WEBM");
     const { data: previous } = await context.supabase.from("sign_videos")
       .select("video_path,thumbnail_path").eq("key", data.key).maybeSingle();
     const { error } = await context.supabase.from("sign_videos").upsert({
@@ -167,6 +167,28 @@ export const deleteSignVideo = createServerFn({ method: "POST" })
     }
     const { error } = await context.supabase.from("sign_videos").delete().eq("key", data.key);
     if (error) throw new Error("تعذر حذف بيانات الفيديو");
+    return { ok: true };
+  });
+
+// Admin only: the real thumbnail (a frame of the video) for every record that uses this video file.
+// Replaces a missing or black thumbnail; the video, its records and its links are unchanged.
+export const setVideoThumbnail = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => z.object({
+    video_path: z.string().trim().min(1).max(500),
+    thumbnail_path: z.string().trim().regex(/^video-thumbnails\/[0-9a-f-]{36}\.jpg$/),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const email = String((context.claims as { email?: string }).email ?? "").toLowerCase();
+    const { data: role, error: roleError } = await context.supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (email !== ADMIN_EMAIL || roleError || !role) throw new Error("Forbidden");
+    const { error } = await context.supabase.from("sign_videos").update({ thumbnail_path: data.thumbnail_path }).eq("video_path", data.video_path);
+    if (error) throw new Error("تعذر حفظ الصورة المصغرة");
     return { ok: true };
   });
 
