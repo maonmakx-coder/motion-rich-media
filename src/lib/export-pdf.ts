@@ -1,3 +1,9 @@
+/**
+ * Phones show the timetable as cards; the full table used for print and PDF stays in the page
+ * at desktop width, out of sight.
+ */
+export const OFFSCREEN_SHEET_STYLE = { position: "absolute", top: 0, left: "-10000px", width: "1000px", pointerEvents: "none" } as const;
+
 const skipped = (node: Node) => node instanceof HTMLElement && node.dataset["pdfSkip"] !== undefined;
 
 /**

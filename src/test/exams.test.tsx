@@ -27,7 +27,7 @@ vi.mock("@/integrations/supabase/client", () => {
 });
 const links = vi.hoisted(() => ({ uploadVideoFor: vi.fn(async () => undefined), unlinkVideo: vi.fn(async () => undefined), validateSignVideo: vi.fn(() => null) }));
 vi.mock("@/lib/sign-links-client", () => links);
-const pdf = vi.hoisted(() => ({ printElement: vi.fn(), downloadElementAsPdf: vi.fn(async () => undefined) }));
+const pdf = vi.hoisted(() => ({ printElement: vi.fn(), downloadElementAsPdf: vi.fn(async () => undefined), OFFSCREEN_SHEET_STYLE: { position: "absolute", top: 0, left: "-10000px", width: "1000px", pointerEvents: "none" } }));
 vi.mock("@/lib/export-pdf", () => pdf);
 
 import { ExamsManager } from "@/components/admin/ExamsManager";
@@ -54,12 +54,14 @@ beforeEach(() => {
   vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
-describe("time shown start → end, left to right", () => {
-  it("keeps 08:00 before 09:00 in a left-to-right box inside the RTL page", () => {
-    const { container } = render(<div dir="rtl"><TimeRange start="08:00:00" end="09:00:00" /></div>);
+describe("time: start on the right, end on the left (RTL), each time written left to right", () => {
+  it("keeps 09:00 first in the right-to-left pair and never reverses the digits", () => {
+    const { container } = render(<div dir="rtl"><TimeRange start="09:00:00" end="10:00:00" /></div>);
     const box = container.querySelector("[data-time-range]")!;
-    expect(box).toHaveAttribute("dir", "ltr");
-    expect(Array.from(box.children).map((part) => part.textContent)).toEqual(["08:00", "–", "09:00"]);
+    expect(box).toHaveAttribute("dir", "rtl");
+    expect(Array.from(box.children).map((part) => part.textContent)).toEqual(["09:00", "–", "10:00"]);
+    expect(box.querySelector("[data-time-start]")).toHaveAttribute("dir", "ltr");
+    expect(box.querySelector("[data-time-end]")).toHaveAttribute("dir", "ltr");
   });
 });
 

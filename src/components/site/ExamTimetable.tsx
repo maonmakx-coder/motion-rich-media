@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardList, FileDown, Play, Printer } from "lucide-react";
+import { CalendarDays, ClipboardList, FileDown, MapPin, Play, Printer, Users } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { years } from "@/lib/site-data";
 import { EXAM_COLUMNS, examDayName, examTypeLabel, formatExamDate, sortExams, type Exam } from "@/lib/exams";
 import { examVideoKey } from "@/lib/content-videos";
 import { departmentName } from "@/hooks/use-student-scope";
-import { downloadElementAsPdf, printElement } from "@/lib/export-pdf";
+import { OFFSCREEN_SHEET_STYLE, downloadElementAsPdf, printElement } from "@/lib/export-pdf";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { LtrRange, TimeRange } from "@/components/site/TimeRange";
 import { SignVideoViewer } from "@/components/site/SignVideoViewer";
 import type { SignVideoRow } from "@/lib/site.functions";
@@ -36,6 +37,8 @@ export function ExamTimetable({ dept, year, studentOnly, videos, onChanged }: Pr
   const [exporting, setExporting] = useState(false);
   const [watching, setWatching] = useState<Exam | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  // Phones: one card per exam that fits the screen; the formal sheet (print / PDF) stays out of sight.
+  const isMobile = useIsMobile();
 
   const refresh = useCallback(async () => {
     let query = examDb.from("schedule_exams").select(EXAM_COLUMNS);
@@ -104,13 +107,49 @@ export function ExamTimetable({ dept, year, studentOnly, videos, onChanged }: Pr
         </div>
       </div>
 
-      <div className="mt-3 overflow-hidden rounded-2xl border border-primary/20 bg-white shadow-soft">
+      <div className="relative mt-3 overflow-hidden rounded-2xl border border-primary/20 bg-white shadow-soft">
         {loading ? (
           <p className="p-8 text-center text-sm text-muted-foreground">جارٍ تحميل جدول الامتحانات...</p>
         ) : error ? (
           <p className="p-8 text-center text-sm text-destructive" role="alert">{error}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {isMobile && (
+            <div className="text-slate-900" data-mobile-exams="">
+              <div className="border-b-2 border-slate-800 px-3 py-2.5 text-center">
+                <p className="text-sm font-bold text-primary">جدول الامتحانات</p>
+                <p className="mt-0.5 text-[11px] font-semibold">{scopeTitle}</p>
+              </div>
+              {visible.length === 0 ? (
+                <p className="p-6 text-center text-sm font-bold">لم يُنشر جدول الامتحانات بعد.</p>
+              ) : (
+                <ul className="divide-y divide-slate-200">
+                  {visible.map((exam) => (
+                    <li key={exam.id} className="px-3 py-2.5" data-exam-card="">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-primary"><CalendarDays className="size-3.5" aria-hidden="true" />{examDayName(exam.exam_date)} <bdi dir="ltr" className="tabular-nums">{formatExamDate(exam.exam_date)}</bdi></span>
+                        <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground tabular-nums"><TimeRange start={exam.start_time} end={exam.end_time} /></span>
+                      </div>
+                      <p className="mt-1.5 text-sm font-bold leading-snug">{exam.subject_name}</p>
+                      {showScopeInRows && <p className="text-[10px] text-slate-500">{departmentName(exam.dept_slug)} · {years[exam.year_index] ?? ""}</p>}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                        <span className="rounded bg-slate-100 px-1.5 py-px font-semibold text-slate-800">{examTypeLabel(exam.exam_type)}</span>
+                        {(exam.committee || exam.room) && <span className="inline-flex items-center gap-1"><MapPin className="size-3" aria-hidden="true" />{[exam.committee, exam.room].filter(Boolean).join(" – ")}</span>}
+                        {(exam.seat_from || exam.seat_to) && <span className="inline-flex items-center gap-1">أرقام الجلوس: <LtrRange from={exam.seat_from} to={exam.seat_to} /></span>}
+                        {exam.seat_count !== null && <span className="inline-flex items-center gap-1"><Users className="size-3" aria-hidden="true" />العدد: {exam.seat_count}</span>}
+                      </div>
+                      {videos[exam.id] && (
+                        <button type="button" onClick={() => setWatching(exam)} aria-label={`مشاهدة الفيديو: ${exam.subject_name}`} className="mt-2 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground hover:brightness-110">
+                          <Play className="size-3 fill-current" aria-hidden="true" /> مشاهدة الفيديو
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          <div className="overflow-x-auto" style={isMobile ? OFFSCREEN_SHEET_STYLE : undefined} aria-hidden={isMobile || undefined} inert={isMobile || undefined}>
             <div ref={sheetRef} className="min-w-[760px] bg-white p-4 text-slate-900 sm:p-6" data-exam-sheet="">
               <header className="grid grid-cols-3 items-start border-b-2 border-slate-800 pb-3 text-[12px] font-bold">
                 <div className="space-y-0.5">
@@ -167,6 +206,7 @@ export function ExamTimetable({ dept, year, studentOnly, videos, onChanged }: Pr
               </footer>
             </div>
           </div>
+          </>
         )}
       </div>
       {watching && videos[watching.id] && (

@@ -60,7 +60,9 @@ describe("admin «المحاضرات المسجلة»", () => {
     renderTable();
     expect(subjects()).toEqual(["وسائط", "برمجة", "حاسب", "رسم"]);
     expect(screen.getByText("المعروض: ٤ من ٤ محاضرة")).toBeInTheDocument();
-    expect(within(rows()[0]!).getByText("08:00 – 10:00")).toBeInTheDocument();
+    const time = rows()[0]!.querySelector("[data-time-range]")!;
+    expect(time).toHaveTextContent("08:00–10:00");
+    expect(time.querySelector("[data-time-start]")).toHaveTextContent("08:00");
   });
 
   it("filters by department, year, day and type together, and resets", () => {

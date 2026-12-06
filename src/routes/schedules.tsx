@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, FileDown, Play, Printer } from "lucide-react";
+import { CalendarDays, FileDown, MapPin, Play, Printer, UserRound } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { SignVideoViewer } from "@/components/site/SignVideoViewer";
@@ -16,6 +16,8 @@ import { departmentName, studyYearLabel, useStudentScope } from "@/hooks/use-stu
 import { STUDY_DAYS, dayLabel, filterLectures, lectureStatus, lectureTypeLabel, shortTime, sortLectures } from "@/lib/schedule";
 import { downloadElementAsPdf, printElement } from "@/lib/export-pdf";
 import { TimeRange } from "@/components/site/TimeRange";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { OFFSCREEN_SHEET_STYLE } from "@/lib/export-pdf";
 
 type Lecture = {
   id: string;
@@ -75,6 +77,9 @@ function SchedulesPage() {
   // «فيديو الامتحان» of each exam (the exam timetable below the lectures).
   const [examVideos, setExamVideos] = useState<Record<string, SignVideoRow>>({});
   const printRef = useRef<HTMLDivElement>(null);
+  // Phones: the lectures are shown as cards that fit the screen; the full table (for print / PDF)
+  // stays in the page, out of sight.
+  const isMobile = useIsMobile();
 
   const dept = scope.state === "ready" ? scope.department : adminDept;
   const year = scope.state === "ready" ? scope.studyYear : adminYear;
@@ -224,7 +229,7 @@ function SchedulesPage() {
               </div>
             </div>
 
-            <div id="timetable-print" className="mt-3 overflow-hidden rounded-2xl border border-primary/20 bg-white shadow-soft">
+            <div id="timetable-print" className="relative mt-3 overflow-hidden rounded-2xl border border-primary/20 bg-white shadow-soft">
               {loading ? (
                 <p className="p-8 text-center text-sm text-muted-foreground">جارٍ تحميل الجدول الدراسي...</p>
               ) : error ? (
@@ -233,7 +238,53 @@ function SchedulesPage() {
                   <button type="button" onClick={() => { setError(""); setLoading(true); void refreshLectures().catch(() => setError("تعذر تحميل الجدول.")).finally(() => setLoading(false)); }} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">إعادة المحاولة</button>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                {isMobile && (
+                  <div className="text-slate-900" data-mobile-lectures="">
+                    <div className="border-b-2 border-primary px-3 py-2.5">
+                      <h2 className="text-sm font-bold text-primary">الجدول الدراسي – {scopeTitle}</h2>
+                      <p className="mt-0.5 text-[11px] font-semibold text-slate-500">{dayTitle} · {visible.length} محاضرة</p>
+                    </div>
+                    {visible.length === 0 ? (
+                      <div className="p-6 text-center">
+                        <CalendarDays className="mx-auto size-8 text-primary/60" aria-hidden="true" />
+                        <p className="mt-2 text-sm font-bold">لا توجد محاضرات {day ? `يوم ${dayTitle}` : "في جدولك"}</p>
+                      </div>
+                    ) : (
+                      groups.map(([dayValue, rows]) => (
+                        <div key={dayValue}>
+                          {!day && <h3 className="bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">{dayLabel(dayValue)}</h3>}
+                          <ul className="divide-y divide-primary/10">
+                            {rows.map((item) => {
+                              const status = lectureStatus(item.status);
+                              return (
+                                <li key={item.id} className="px-3 py-2.5" data-lecture-card="">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground tabular-nums"><TimeRange start={item.start_time} end={item.end_time} /></span>
+                                    <span className={`inline-flex items-center rounded-full border px-2 py-px text-[10px] font-bold ${status.active}`} data-lecture-status={status.value}>{status.label}</span>
+                                  </div>
+                                  <p className="mt-1.5 text-sm font-bold leading-snug">{item.subject_name}</p>
+                                  {showScopeInRows && <p className="text-[10px] text-slate-500">{departmentName(item.dept_slug)} · {years[item.year_index] ?? ""}</p>}
+                                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                                    <span className={`rounded px-1.5 py-px font-semibold ${item.lecture_type === "practical" ? "bg-gold/25 text-slate-900" : "bg-primary/10 text-primary"}`}>{lectureTypeLabel(item.lecture_type)}</span>
+                                    {item.instructor_name && <span className="inline-flex items-center gap-1"><UserRound className="size-3" aria-hidden="true" />{item.instructor_name}</span>}
+                                    {(item.room || item.location) && <span className="inline-flex items-center gap-1"><MapPin className="size-3" aria-hidden="true" />{[item.room, item.location].filter(Boolean).join(" – ")}</span>}
+                                  </div>
+                                  {lectureVideos[item.id] && (
+                                    <button type="button" onClick={() => setWatching(item)} aria-label={`مشاهدة الفيديو: ${item.subject_name}`} className="mt-2 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground hover:brightness-110">
+                                      <Play className="size-3 fill-current" aria-hidden="true" /> مشاهدة الفيديو
+                                    </button>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+                <div className="overflow-x-auto" style={isMobile ? OFFSCREEN_SHEET_STYLE : undefined} aria-hidden={isMobile || undefined} inert={isMobile || undefined}>
                   <div ref={printRef} className="min-w-[680px] bg-white p-3 text-slate-900 sm:p-4">
                     <div className="mb-3 flex flex-wrap items-end justify-between gap-2 border-b-2 border-primary pb-2">
                       <div>
@@ -306,9 +357,10 @@ function SchedulesPage() {
                     )}
                   </div>
                 </div>
+                </>
               )}
             </div>
-            <p className="mt-3 text-xs leading-6 text-muted-foreground">الجدول يتحدث تلقائيًا عند نشر تعديل جديد من الإدارة. على الهاتف اسحب الجدول جانبيًا لرؤية كل الأعمدة.</p>
+            <p className="mt-3 text-xs leading-6 text-muted-foreground">الجدول يتحدث تلقائيًا عند نشر تعديل جديد من الإدارة.</p>
             <ExamTimetable dept={dept} year={year} studentOnly={scope.state === "ready"} videos={examVideos} onChanged={refreshLectureVideos} />
           </>
         )}
