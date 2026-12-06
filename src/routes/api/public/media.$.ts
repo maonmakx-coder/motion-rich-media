@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { PUBLIC_BUCKETS, type PublicBucket } from "@/lib/media";
+import { supabasePublishableKey, supabaseUrl } from "@/lib/server-env";
 
 // Each servable file must be referenced by a row the public can read (RLS hides
 // unpublished rows from the publishable client), so unlisted or draft files 404.
@@ -16,8 +17,8 @@ const REFERENCES: Record<PublicBucket, Array<[string, string]>> = {
 const SERVER_CHECKED_TABLES = new Set(["library_items"]);
 
 async function isPubliclyReferenced(bucket: PublicBucket, path: string) {
-  const url = process.env["SUPABASE_URL"];
-  const anon = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  const url = supabaseUrl();
+  const anon = supabasePublishableKey();
   if (!url || !anon) return false;
   const options = { auth: { persistSession: false, autoRefreshToken: false } };
   const db = createClient(url, anon, options);
@@ -32,7 +33,33 @@ async function isPubliclyReferenced(bucket: PublicBucket, path: string) {
   return false;
 }
 
-// Streams files from the private site buckets (videos, images, documents) with
+// Files of the public site (videos and pictures) can be signed with the publishable key: a storage
+// policy lets anyone read exactly the files a public row points at (the same check as above).
+// Library documents are student-only and are signed with the server key.
+const SIGNABLE_WITH_PUBLISHABLE_KEY = new Set<PublicBucket>(["sign-videos", "site-media"]);
+// A signed link stays valid long enough to watch a long video to the end (seeking re-requests it).
+const SIGNED_LINK_SECONDS = 6 * 60 * 60;
+
+/**
+ * A short-lived direct link to the file on Supabase Storage. The browser then streams the file
+ * (with seeking) straight from storage, so it works the same on every host — including serverless
+ * hosts such as Vercel, whose functions cannot pass large videos through.
+ */
+async function signedLink(bucket: PublicBucket, path: string, download: string | null) {
+  const url = supabaseUrl();
+  const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  const key = serviceKey || (SIGNABLE_WITH_PUBLISHABLE_KEY.has(bucket) ? supabasePublishableKey() : "");
+  if (!url || !key) return null;
+  const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await client.storage.from(bucket).createSignedUrl(path, SIGNED_LINK_SECONDS, download === null ? undefined : { download: download || path.split("/").pop() || true });
+  if (error || !data?.signedUrl) {
+    console.error("media: could not sign", bucket, error?.message);
+    return null;
+  }
+  return data.signedUrl;
+}
+
+// Sends each file of the private site buckets (videos, images, documents) from storage, with
 // range support so videos can seek. Complaint attachments are never served here.
 export const Route = createFileRoute("/api/public/media/$")({
   staticData: { sitemap: false },
@@ -48,7 +75,13 @@ export const Route = createFileRoute("/api/public/media/$")({
         if (!(await isPubliclyReferenced(bucket as PublicBucket, path))) {
           return new Response("Not found", { status: 404 });
         }
-        const base = process.env["SUPABASE_URL"];
+        const download = new URL(request.url).searchParams.get("download");
+        const link = await signedLink(bucket as PublicBucket, path, download);
+        if (link) {
+          return new Response(null, { status: 302, headers: { location: link, "cache-control": "private, max-age=600" } });
+        }
+        // Fallback: stream the file through this server.
+        const base = supabaseUrl();
         const key = process.env["SUPABASE_SERVICE_ROLE_KEY"];
         if (!base || !key) return new Response("Storage unavailable", { status: 503 });
         const headers: Record<string, string> = { apikey: key };
@@ -65,9 +98,8 @@ export const Route = createFileRoute("/api/public/media/$")({
         }
         if (!out.has("accept-ranges")) out.set("accept-ranges", "bytes");
         out.set("cache-control", "public, max-age=300");
-        const dl = new URL(request.url).searchParams.get("download");
-        if (dl !== null) {
-          const name = dl || path.split("/").pop() || "file";
+        if (download !== null) {
+          const name = download || path.split("/").pop() || "file";
           out.set("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
         }
         return new Response(res.body, { status: res.status, headers: out });

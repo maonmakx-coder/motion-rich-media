@@ -305,7 +305,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
             <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-primary/40 bg-primary/5 p-1 text-primary transition hover:bg-primary/10 focus-within:outline focus-within:outline-2 focus-within:outline-primary">
               <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary px-2 py-1 text-xs text-primary-foreground"><Upload className="size-3.5" aria-hidden="true" /> رفع فيديو</span>
               <span className={`min-w-0 truncate text-xs ${file ? "font-semibold text-foreground" : "font-normal text-muted-foreground"}`}>{file ? file.name : "لم يتم اختيار فيديو"}</span>
-              <input key={inputVersion} type="file" accept="video/mp4,.mp4" aria-label="فيديو لغة الإشارة (MP4 حتى 50 ميجابايت)" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="sr-only" />
+              <input key={inputVersion} type="file" accept="video/mp4,video/webm,.mp4,.webm" aria-label="فيديو لغة الإشارة (MP4 حتى 50 ميجابايت)" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="sr-only" />
             </label>
           </div>
         )}

@@ -59,7 +59,7 @@ vi.mock("@/lib/admin.functions", () => ({ deleteSignVideo: links.deleteSignVideo
 vi.mock("@/lib/sign-links-client", () => ({
   uploadVideoFor: links.uploadVideoFor,
   unlinkVideo: links.unlinkVideo,
-  validateSignVideo: (file: File) => (file.name.endsWith(".mp4") ? null : "يسمح برفع فيديو MP4 فقط."),
+  validateSignVideo: (file: File) => (/\.(mp4|webm)$/.test(file.name) ? null : "يسمح برفع فيديو MP4 أو WEBM فقط."),
 }));
 
 import { LectureVideoField } from "@/components/admin/LectureVideoField";
@@ -242,7 +242,7 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
     }
     // The only video field is «فيديو المحاضرة» (MP4), not a sign-language part.
     expect(document.querySelectorAll('input[type="file"][accept*="video"]')).toHaveLength(1);
-    expect(screen.getByLabelText(/فيديو المحاضرة \(اختياري\)/)).toHaveAttribute("accept", "video/mp4,.mp4");
+    expect(screen.getByLabelText(/فيديو المحاضرة \(اختياري\)/)).toHaveAttribute("accept", "video/mp4,video/webm,.mp4,.webm");
   });
 
   it("shows a red «حذف» next to «تعديل / رفع ملف» for every file, PDF or Word, and deletes only the chosen one", async () => {
@@ -321,7 +321,7 @@ describe("«فيديو المحاضرة» of library subjects", () => {
     const fileInput = screen.getByLabelText(/ملف المادة – PDF أو Word/);
     const videoInput = screen.getByLabelText(/فيديو المحاضرة \(اختياري\) – MP4 حتى 50 ميجابايت/);
     expect(videoInput).toHaveAttribute("type", "file");
-    expect(videoInput).toHaveAttribute("accept", "video/mp4,.mp4");
+    expect(videoInput).toHaveAttribute("accept", "video/mp4,video/webm,.mp4,.webm");
     expect(fileInput.compareDocumentPosition(videoInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.change(screen.getByLabelText("المادة"), { target: { value: "EDT101" } });
     fireEvent.change(videoInput, { target: { files: [mp4("intro.mp4")] } });
@@ -344,7 +344,7 @@ describe("«فيديو المحاضرة» of library subjects", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("يسمح برفع فيديو MP4 فقط.");
+    expect(screen.getByRole("alert")).toHaveTextContent("يسمح برفع فيديو MP4 أو WEBM فقط.");
     expect(db.writes).toEqual([]);
     expect(links.uploadVideoFor).not.toHaveBeenCalled();
   });

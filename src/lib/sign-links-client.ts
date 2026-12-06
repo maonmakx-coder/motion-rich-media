@@ -3,49 +3,22 @@
 import { supabase } from "@/integrations/supabase/client";
 import { saveSignVideo, unlinkSignVideo } from "@/lib/admin.functions";
 import { SIGN_LIBRARY_GROUP, SIGN_LIBRARY_PREFIX, SIGN_PAGES_GROUP, type LibraryVideo } from "@/lib/sign-pages";
+import { captureVideoFrame } from "@/lib/video-thumbnail";
 
-/** A clear frame from the middle of the video as a JPEG cover. */
+/** A clear frame of the video (not a black one) as a JPEG cover. */
 export async function captureCover(file: File): Promise<Blob> {
   const url = URL.createObjectURL(file);
-  const video = document.createElement("video");
-  video.muted = true;
-  video.playsInline = true;
-  video.preload = "auto";
-  video.src = url;
   try {
-    await new Promise<void>((resolve, reject) => {
-      const timer = window.setTimeout(() => reject(new Error("timeout")), 15000);
-      video.addEventListener("error", () => reject(new Error("decode")), { once: true });
-      video.addEventListener("loadedmetadata", () => {
-        const done = () => {
-          window.clearTimeout(timer);
-          resolve();
-        };
-        const target = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(1, video.duration / 2) : 0;
-        if (target > 0) {
-          video.addEventListener("seeked", done, { once: true });
-          video.currentTime = target;
-        } else {
-          video.addEventListener("loadeddata", done, { once: true });
-        }
-      }, { once: true });
-    });
-    if (!video.videoWidth || !video.videoHeight) throw new Error("no frame");
-    const scale = Math.min(1, 960 / video.videoWidth);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no blob"))), "image/jpeg", 0.86));
+    return (await captureVideoFrame(url, 960)).blob;
   } finally {
-    video.removeAttribute("src");
-    video.load();
     URL.revokeObjectURL(url);
   }
 }
 
 export function validateSignVideo(file: File) {
-  if (!file.name.toLowerCase().endsWith(".mp4") || (file.type && file.type !== "video/mp4")) return "يسمح برفع فيديو MP4 فقط.";
+  const name = file.name.toLowerCase();
+  const format = name.endsWith(".mp4") ? "video/mp4" : name.endsWith(".webm") ? "video/webm" : null;
+  if (!format || (file.type && file.type !== format)) return "يسمح برفع فيديو MP4 أو WEBM فقط.";
   if (file.size > 50 * 1024 * 1024) return "الحد الأقصى لحجم الفيديو 50 ميجابايت.";
   if (file.size === 0) return "ملف الفيديو فارغ.";
   return null;

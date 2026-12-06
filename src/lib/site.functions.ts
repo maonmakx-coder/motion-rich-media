@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { supabasePublishableKey, supabaseUrl } from "@/lib/server-env";
 
 export type SignVideoRow = { key: string; label: string; page: string; description: string; lesson: string; video_path: string | null; file_name: string | null; thumbnail_path: string | null };
 export type SiteData = {
@@ -9,8 +10,8 @@ export type SiteData = {
 };
 
 function publicClient() {
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? process.env["SUPABASE_ANON_KEY"] ?? "";
-  return createClient<Database>(process.env["SUPABASE_URL"]!, key, {
+  const key = supabasePublishableKey();
+  return createClient<Database>(supabaseUrl(), key, {
     auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
     global: {
       fetch: (input, init) => {

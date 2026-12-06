@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { supabaseUrl } from "@/lib/server-env";
 
 // Student email sign-in, account creation and password recovery, protected by Google reCAPTCHA.
 //
@@ -82,7 +83,7 @@ function safeRedirect(target: string | undefined) {
 }
 
 async function authRequest(path: string, body: Record<string, unknown>, query: Record<string, string | undefined> = {}) {
-  const base = process.env["SUPABASE_URL"];
+  const base = supabaseUrl();
   const key = process.env["SUPABASE_SERVICE_ROLE_KEY"];
   if (!base || !key) {
     console.error("student email auth: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured on the server");

@@ -60,8 +60,23 @@ function Index() {
   );
 }
 
+// The hero video is stored with Lovable's hosting, which serves it at a relative "/__l5e/" address.
+// Other hosts (e.g. Vercel) do not have that address, so there it is loaded from the published
+// Lovable site instead.
+const LOVABLE_SITE = "https://motion-rich-media.lovable.app";
+const onLovableHosting = (hostname: string) => hostname.endsWith(".lovable.app") || hostname.endsWith(".lovableproject.com") || hostname === "localhost" || hostname === "127.0.0.1";
+
+function useHeroVideoSrc() {
+  const [src, setSrc] = useState(heroVideo.url);
+  useEffect(() => {
+    if (heroVideo.url.startsWith("/") && !onLovableHosting(window.location.hostname)) setSrc(`${LOVABLE_SITE}${heroVideo.url}`);
+  }, []);
+  return src;
+}
+
 function Hero() {
   const ref = useRef<HTMLElement>(null);
+  const heroVideoSrc = useHeroVideoSrc();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const y = useTransform(scrollYProgress, [0, 1], ["0%", "35%"]);
   const scale = useTransform(scrollYProgress, [0, 1], [1, 1.15]);
@@ -71,7 +86,7 @@ function Hero() {
       <motion.div style={{ y, scale }} className="absolute inset-0">
         <video
           className="h-full w-full object-cover"
-          src={heroVideo.url}
+          src={heroVideoSrc}
           poster={heroImg}
           autoPlay
           muted
