@@ -16,6 +16,8 @@ type Panel = { key: string; mode: "rename" | "replace" | "move" } | null;
 
 const PLACES = [...SIGN_PAGES, { path: SITE_WIDE, title: "كل صفحات الموقع" }];
 const inputClass = "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm";
+// Compact video rows: one short line per video, buttons side by side.
+const rowButton = "inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-[11px] font-semibold leading-none text-foreground hover:bg-muted disabled:opacity-50";
 const smallButton = "inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50";
 
 const folderOf = (path: string | null) => (path && path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "sign-pages");
@@ -287,40 +289,41 @@ export function SiteVideoLibraryManager({ videos, onRefresh }: Props) {
       {shown.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">لا توجد فيديوهات مطابقة.</p>
       ) : (
-        <ul aria-label="فيديوهات الموقع" className="space-y-3">
+        <ul aria-label="فيديوهات الموقع" className="space-y-1.5">
           {shown.map((entry) => {
             const isSelected = selected.has(entry.key);
             const open = panel?.key === entry.key ? panel.mode : null;
             const shared = (fileUses.get(entry.row.video_path ?? "") ?? 0) > 1;
             return (
-              <li key={entry.key} data-video-key={entry.key} className={`space-y-3 rounded-2xl border p-3 sm:p-4 ${isSelected ? "border-destructive/50 bg-destructive/5" : "border-border bg-background"}`}>
-                <div className="flex flex-wrap items-start gap-3">
-                  <input type="checkbox" checked={isSelected} onChange={() => toggle(entry.key)} aria-label={`تحديد ${entry.name}`} className="mt-1 size-5 shrink-0 accent-primary" />
+              <li key={entry.key} data-video-key={entry.key} className={`rounded-xl border px-2 py-1.5 ${isSelected ? "border-destructive/50 bg-destructive/5" : "border-border bg-background"}`}>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 md:flex-nowrap">
+                  <input type="checkbox" checked={isSelected} onChange={() => toggle(entry.key)} aria-label={`تحديد ${entry.name}`} className="size-4 shrink-0 accent-primary" />
                   {entry.row.thumbnail_path ? (
-                    <img src={mediaUrl("site-media", entry.row.thumbnail_path)} alt="" loading="lazy" className="h-16 w-28 shrink-0 rounded-lg bg-muted object-cover" />
+                    <img src={mediaUrl("site-media", entry.row.thumbnail_path)} alt="" loading="lazy" className="h-9 w-16 shrink-0 rounded-md bg-muted object-cover" />
                   ) : (
-                    <span className="grid h-16 w-28 shrink-0 place-items-center rounded-lg bg-gradient-sea text-primary-foreground"><Film className="size-6" aria-hidden="true" /></span>
+                    <span className="grid h-9 w-16 shrink-0 place-items-center rounded-md bg-gradient-sea text-primary-foreground"><Film className="size-4" aria-hidden="true" /></span>
                   )}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <h3 className="font-bold text-foreground">{entry.name}</h3>
-                    <p className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="rounded-full bg-gold/15 px-2 py-0.5 font-bold text-terracotta">{sectionTitle(entry.section)}</span>
-                      <span className="text-muted-foreground">{entry.place}{entry.siteText && entry.siteText !== entry.name ? ` · النص: «${entry.siteText}»` : ""}</span>
+                  <div className="min-w-0 flex-1 basis-40">
+                    <h3 className="truncate text-sm font-bold leading-5 text-foreground" title={entry.name}>{entry.name}</h3>
+                    <p className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4">
+                      <span className="shrink-0 rounded-full bg-gold/15 px-1.5 font-bold text-terracotta">{sectionTitle(entry.section)}</span>
+                      <span className="truncate text-muted-foreground" title={`${entry.place}${entry.siteText ? ` · «${entry.siteText}»` : ""} · ${fileNameOf(entry.row)}`}>
+                        {entry.place}{entry.siteText && entry.siteText !== entry.name ? ` · النص: «${entry.siteText}»` : ""} · <span dir="auto">{fileNameOf(entry.row)}</span>{shared ? " · الملف مستخدم في مكان آخر أيضًا" : ""}
+                      </span>
                     </p>
-                    <p className="truncate text-xs text-muted-foreground" dir="auto">{fileNameOf(entry.row)}{shared ? " · الملف مستخدم في مكان آخر أيضًا" : ""}</p>
                   </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setPlaying(entry)} aria-label={`تشغيل ${entry.name}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-gradient-sea px-3 py-1.5 text-xs font-bold text-primary-foreground"><Play className="size-3.5 fill-current" aria-hidden="true" /> تشغيل</button>
-                  <button type="button" onClick={() => openPanel(entry, "rename")} aria-expanded={open === "rename"} aria-label={`تعديل اسم ${entry.name}`} className={smallButton}><Pencil className="size-3.5" aria-hidden="true" /> تعديل</button>
-                  <button type="button" onClick={() => openPanel(entry, "replace")} aria-expanded={open === "replace"} aria-label={`استبدال ${entry.name}`} className={smallButton}><Replace className="size-3.5" aria-hidden="true" /> استبدال</button>
-                  {entry.movable && <button type="button" onClick={() => openPanel(entry, "move")} aria-expanded={open === "move"} aria-label={`نقل ${entry.name}`} className={smallButton}><MoveRight className="size-3.5" aria-hidden="true" /> نقل</button>}
-                  {entry.path && <a href={entry.path} target="_blank" rel="noreferrer" className={smallButton}><ExternalLink className="size-3.5" aria-hidden="true" /> مكانه في الموقع</a>}
-                  <button type="button" onClick={() => deleteOne(entry)} disabled={busy} aria-label={`حذف ${entry.name}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/5 disabled:opacity-50"><Trash2 className="size-3.5" aria-hidden="true" /> حذف</button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1">
+                    <button type="button" onClick={() => setPlaying(entry)} aria-label={`تشغيل ${entry.name}`} className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md bg-gradient-sea px-2 text-[11px] font-bold leading-none text-primary-foreground"><Play className="size-3 fill-current" aria-hidden="true" /> تشغيل</button>
+                    <button type="button" onClick={() => openPanel(entry, "rename")} aria-expanded={open === "rename"} aria-label={`تعديل اسم ${entry.name}`} className={rowButton}><Pencil className="size-3" aria-hidden="true" /> تعديل</button>
+                    <button type="button" onClick={() => openPanel(entry, "replace")} aria-expanded={open === "replace"} aria-label={`استبدال ${entry.name}`} className={rowButton}><Replace className="size-3" aria-hidden="true" /> استبدال</button>
+                    {entry.movable && <button type="button" onClick={() => openPanel(entry, "move")} aria-expanded={open === "move"} aria-label={`نقل ${entry.name}`} className={rowButton}><MoveRight className="size-3" aria-hidden="true" /> نقل</button>}
+                    {entry.path && <a href={entry.path} target="_blank" rel="noreferrer" className={rowButton}><ExternalLink className="size-3" aria-hidden="true" /> مكانه في الموقع</a>}
+                    <button type="button" onClick={() => deleteOne(entry)} disabled={busy} aria-label={`حذف ${entry.name}`} className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-destructive/40 px-2 text-[11px] font-semibold leading-none text-destructive hover:bg-destructive/5 disabled:opacity-50"><Trash2 className="size-3" aria-hidden="true" /> حذف</button>
+                  </div>
                 </div>
 
                 {open === "rename" && (
-                  <form onSubmit={(event) => { event.preventDefault(); void rename(entry); }} className="flex flex-wrap items-end gap-2 rounded-xl bg-muted/60 p-3">
+                  <form onSubmit={(event) => { event.preventDefault(); void rename(entry); }} className="mt-1.5 flex flex-wrap items-end gap-2 rounded-xl bg-muted/60 p-3">
                     <label className="min-w-[14rem] flex-1 space-y-1 text-sm font-semibold text-foreground">اسم الفيديو
                       <input value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} maxLength={200} className={inputClass} />
                     </label>
@@ -328,7 +331,7 @@ export function SiteVideoLibraryManager({ videos, onRefresh }: Props) {
                   </form>
                 )}
                 {open === "replace" && (
-                  <form onSubmit={(event) => { event.preventDefault(); void replace(entry); }} className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/60 p-3">
+                  <form onSubmit={(event) => { event.preventDefault(); void replace(entry); }} className="mt-1.5 flex flex-wrap items-center gap-2 rounded-xl bg-muted/60 p-3">
                     <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border-2 border-dashed border-primary/40 bg-background px-3 py-1.5 text-sm font-bold text-primary focus-within:outline focus-within:outline-2 focus-within:outline-primary">
                       <Upload className="size-4" aria-hidden="true" /> اختيار الفيديو الجديد
                       <input type="file" accept={entry.key.startsWith(NEWS_VIDEO_PREFIX) ? "video/mp4,video/webm,.mp4,.webm" : "video/mp4,.mp4"} aria-label={`الفيديو الجديد لـ${entry.name}`} onChange={(event) => setReplaceFile(event.target.files?.[0] ?? null)} className="sr-only" />
@@ -338,7 +341,7 @@ export function SiteVideoLibraryManager({ videos, onRefresh }: Props) {
                   </form>
                 )}
                 {open === "move" && (
-                  <form onSubmit={(event) => { event.preventDefault(); void move(entry); }} className="grid gap-2 rounded-xl bg-muted/60 p-3 sm:grid-cols-[14rem_1fr_auto] sm:items-end">
+                  <form onSubmit={(event) => { event.preventDefault(); void move(entry); }} className="mt-1.5 grid gap-2 rounded-xl bg-muted/60 p-3 sm:grid-cols-[14rem_1fr_auto] sm:items-end">
                     <label className="space-y-1 text-sm font-semibold text-foreground">نقل إلى صفحة
                       <select value={moveDraft.path} onChange={(event) => setMoveDraft((draft) => ({ ...draft, path: event.target.value }))} className={inputClass}>
                         {PLACES.map((place) => <option key={place.path} value={place.path}>{place.title}</option>)}

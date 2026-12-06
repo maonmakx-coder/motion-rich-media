@@ -1,14 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Filter, Play } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, FileDown, Play, Printer } from "lucide-react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { IconTutorialButton } from "@/components/site/IconTutorialButton";
 import { SignVideoViewer } from "@/components/site/SignVideoViewer";
+import { StudentScopeGate } from "@/components/site/StudentScopeGate";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { LECTURE_VIDEO_PREFIX, lectureVideoKey, videosById } from "@/lib/content-videos";
 import heroImg from "@/assets/dept-edu.jpg";
 import { PageHero } from "@/components/site/PageHero";
 import { departments, years } from "@/lib/site-data";
 import { supabase } from "@/integrations/supabase/client";
+import { departmentName, studyYearLabel, useStudentScope } from "@/hooks/use-student-scope";
+import { STUDY_DAYS, dayLabel, filterLectures, lectureStatus, lectureTypeLabel, shortTime, sortLectures } from "@/lib/schedule";
+import { downloadElementAsPdf, printElement } from "@/lib/export-pdf";
 
 type Lecture = {
   id: string;
@@ -22,24 +27,20 @@ type Lecture = {
   instructor_name: string;
   room: string;
   location: string;
+  status?: string | null;
 };
 
-const days = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-
-const inputClass = "h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
-
-function formatTime(value: string) {
-  return value.slice(0, 5);
-}
+// `status` is newer than the generated database types.
+const lectureDb = supabase as unknown as SupabaseClient;
 
 export const Route = createFileRoute("/schedules")({
   staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "الجدول الدراسي التفاعلي | كلية التربية النوعية – جامعة الإسكندرية" },
-      { name: "description", content: "جدول المحاضرات النظرية والعملية حسب القسم والفرقة واليوم، مع المواعيد وأسماء أعضاء هيئة التدريس والقاعات." },
+      { name: "description", content: "جدول محاضرات الطالب النظرية والعملية حسب قسمه وفرقته، مع المواعيد وأسماء أعضاء هيئة التدريس والقاعات وحالة كل محاضرة." },
       { property: "og:title", content: "الجدول الدراسي التفاعلي" },
-      { property: "og:description", content: "تابع جميع محاضراتك حسب القسم والفرقة الدراسية." },
+      { property: "og:description", content: "تابع محاضرات قسمك وفرقتك الدراسية يومًا بيوم." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -47,66 +48,64 @@ export const Route = createFileRoute("/schedules")({
   component: SchedulesPage,
 });
 
+const pill = (active: boolean) =>
+  `inline-flex h-8 items-center rounded-full border px-3 text-xs font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${
+    active ? "border-primary bg-primary text-primary-foreground" : "border-primary/25 bg-white text-primary hover:bg-primary/10"
+  }`;
+
+
 function SchedulesPage() {
-  const [department, setDepartment] = useState("all");
-  const [year, setYear] = useState("all");
-  const [day, setDay] = useState("all");
-  const [lectureType, setLectureType] = useState<"all" | "theoretical" | "practical">("all");
+  const { scope, reload } = useStudentScope();
+  const isAdmin = scope.state === "admin";
+  const showContent = scope.state === "ready" || isAdmin;
+  // The administrator can look at any department / year; a student only sees their own.
+  const [adminDept, setAdminDept] = useState("");
+  const [adminYear, setAdminYear] = useState("");
+  const [day, setDay] = useState("");
+  const [lectureType, setLectureType] = useState("");
   const [lectures, setLectures] = useState<Lecture[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
   // Videos the administrator attached to lectures; «مشاهدة الفيديو» shows only on those lectures.
   const [lectureVideos, setLectureVideos] = useState<Record<string, SignVideoRow>>({});
   const [watching, setWatching] = useState<Lecture | null>(null);
+  const printRef = useRef<HTMLDivElement>(null);
 
-  async function refreshLectureVideos() {
+  const dept = scope.state === "ready" ? scope.department : adminDept;
+  const year = scope.state === "ready" ? scope.studyYear : adminYear;
+
+  const refreshLectureVideos = useCallback(async () => {
     try {
       const data = await getPublicSiteData();
       setLectureVideos(videosById(data.videos, LECTURE_VIDEO_PREFIX));
     } catch (videosError) {
       console.error("Lecture videos could not be loaded", videosError);
     }
-  }
+  }, []);
 
-  async function refreshLectures() {
-    const { data, error: queryError } = await supabase
+  const refreshLectures = useCallback(async () => {
+    // The database returns only the signed-in student's department and year (RLS).
+    let query = lectureDb
       .from("schedule_lectures")
-      .select("id,dept_slug,year_index,day_of_week,start_time,end_time,subject_name,lecture_type,instructor_name,room,location")
-      .order("day_of_week", { ascending: true })
-      .order("start_time", { ascending: true });
+      .select("id,dept_slug,year_index,day_of_week,start_time,end_time,subject_name,lecture_type,instructor_name,room,location,status");
+    if (scope.state === "ready") query = query.eq("dept_slug", scope.department).eq("year_index", Number(scope.studyYear));
+    const { data, error: queryError } = await query.order("day_of_week", { ascending: true }).order("start_time", { ascending: true });
     if (queryError) throw queryError;
     setLectures((data ?? []) as Lecture[]);
-  }
+  }, [scope]);
 
   useEffect(() => {
+    if (!showContent) return;
     let live = true;
-    const load = async () => {
-      try {
-        const { data: authData } = await supabase.auth.getUser();
-        if (authData.user) {
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("department,study_year")
-            .eq("id", authData.user.id)
-            .maybeSingle();
-          if (live && profile) {
-            if (profile.department && departments.some((item) => item.slug === profile.department)) {
-              setDepartment(profile.department);
-            }
-            if (profile.study_year && /^[0-3]$/.test(profile.study_year)) {
-              setYear(profile.study_year);
-            }
-          }
-        }
-        await Promise.all([refreshLectures(), refreshLectureVideos()]);
-      } catch (loadError) {
+    setLoading(true);
+    setError("");
+    Promise.all([refreshLectures(), refreshLectureVideos()])
+      .catch((loadError) => {
         console.error("Schedule lectures load failed", loadError);
         if (live) setError("تعذر تحميل الجدول الدراسي. حدّث الصفحة أو حاول مرة أخرى.");
-      } finally {
-        if (live) setLoading(false);
-      }
-    };
-    void load();
+      })
+      .finally(() => live && setLoading(false));
 
     const channel = supabase
       .channel("student-schedule-lectures")
@@ -118,21 +117,39 @@ function SchedulesPage() {
         });
       })
       .subscribe();
-
     return () => {
       live = false;
       void supabase.removeChannel(channel);
     };
-  }, []);
+  }, [showContent, refreshLectures, refreshLectureVideos]);
 
-  const filtered = useMemo(() => lectures.filter((item) =>
-    (department === "all" || item.dept_slug === department) &&
-    (year === "all" || item.year_index === Number(year)) &&
-    (day === "all" || item.day_of_week === Number(day)) &&
-    (lectureType === "all" || item.lecture_type === lectureType)
-  ), [lectures, department, year, day, lectureType]);
+  const visible = useMemo(
+    () => sortLectures(filterLectures(lectures, { dept, year, day, type: lectureType })),
+    [lectures, dept, year, day, lectureType],
+  );
+  // Whole week: one blue heading row per day, Saturday first.
+  const groups = useMemo(() => {
+    const byDay = new Map<number, Lecture[]>();
+    for (const item of visible) byDay.set(item.day_of_week, [...(byDay.get(item.day_of_week) ?? []), item]);
+    return [...byDay.entries()];
+  }, [visible]);
 
-  const selectClass = inputClass;
+  const scopeTitle = [dept ? departmentName(dept) : "كل الأقسام", year ? studyYearLabel(year) : "كل الفرق"].join(" – ");
+  const dayTitle = day ? dayLabel(Number(day)) : "الأسبوع كامل";
+  const showScopeInRows = isAdmin && (!dept || !year);
+
+  async function downloadPdf() {
+    if (!printRef.current) return;
+    setExporting(true);
+    try {
+      await downloadElementAsPdf(printRef.current, `الجدول الدراسي - ${scopeTitle} - ${dayTitle}`);
+    } catch (pdfError) {
+      console.error("Timetable PDF failed", pdfError);
+      setError("تعذر تحميل ملف PDF. استخدم زر الطباعة واختر «حفظ بتنسيق PDF».");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <>
@@ -140,153 +157,155 @@ function SchedulesPage() {
         image={heroImg}
         eyebrow="الجداول الدراسية"
         title="الجدول الدراسي التفاعلي"
-        subtitle="اعرض جميع محاضرات النظري والعملي، مرتبة حسب اليوم والوقت، مع بيانات المادة والدكتور والقاعة والمكان."
+        subtitle="جدول محاضرات قسمك وفرقتك الدراسية، مرتب حسب اليوم والوقت، مع حالة كل محاضرة."
       />
 
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:py-16" dir="rtl">
-        <div className="rounded-3xl border border-border bg-card p-5 shadow-soft sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="flex items-center gap-2 text-sm font-bold text-gold"><Filter className="size-4" /> تصفية الجدول <IconTutorialButton tutorialId="schedule.filters" label="فلاتر الجدول الدراسي" /></p>
-              <h2 className="mt-2 text-2xl font-bold text-primary">اختر القسم والفرقة واليوم</h2>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => { setDepartment("all"); setYear("all"); setDay("all"); setLectureType("all"); }}
-                className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-muted"
-              >
-                إظهار كل الجداول
-              </button>
-              <IconTutorialButton tutorialId="schedule.reset" label="إظهار كل الجداول" />
-            </div>
-          </div>
+      <section className="mx-auto max-w-6xl px-4 py-10 sm:py-14" dir="rtl">
+        <StudentScopeGate scope={scope} onSaved={reload} />
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="space-y-2 text-sm font-semibold text-foreground">
-              القسم
-              <select value={department} onChange={(event) => setDepartment(event.target.value)} className={selectClass}>
-                <option value="all">كل الأقسام</option>
-                {departments.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
-              </select>
-            </label>
-            <label className="space-y-2 text-sm font-semibold text-foreground">
-              الفرقة الدراسية
-              <select value={year} onChange={(event) => setYear(event.target.value)} className={selectClass}>
-                <option value="all">كل الفرق</option>
-                {years.map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
-              </select>
-            </label>
-            <label className="space-y-2 text-sm font-semibold text-foreground">
-              اليوم
-              <select value={day} onChange={(event) => setDay(event.target.value)} className={selectClass}>
-                <option value="all">كل الأيام</option>
-                {days.map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
-              </select>
-            </label>
-            <label className="space-y-2 text-sm font-semibold text-foreground">
-              نوع المحاضرة
-              <select value={lectureType} onChange={(event) => setLectureType(event.target.value as typeof lectureType)} className={selectClass}>
-                <option value="all">النظري والعملي</option>
-                <option value="theoretical">نظري</option>
-                <option value="practical">عملي</option>
-              </select>
-            </label>
-          </div>
-        </div>
+        {showContent && (
+          <>
+            <div className="rounded-2xl border border-primary/15 bg-white p-4 shadow-soft sm:p-5">
+              {isAdmin && (
+                <div className="mb-3 grid gap-2 sm:grid-cols-2" data-admin-scope="">
+                  <label className="text-xs font-bold text-primary">
+                    القسم (للمسؤول)
+                    <select value={adminDept} onChange={(event) => setAdminDept(event.target.value)} aria-label="القسم" className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-2 text-sm">
+                      <option value="">كل الأقسام</option>
+                      {departments.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-bold text-primary">
+                    الفرقة (للمسؤول)
+                    <select value={adminYear} onChange={(event) => setAdminYear(event.target.value)} aria-label="الفرقة الدراسية" className="mt-1 h-9 w-full rounded-lg border border-input bg-background px-2 text-sm">
+                      <option value="">كل الفرق</option>
+                      {years.map((item, index) => <option key={item} value={String(index)}>{item}</option>)}
+                    </select>
+                  </label>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="أيام الدراسة">
+                <span className="ml-1 flex items-center gap-1 text-xs font-bold text-primary">
+                  اليوم <IconTutorialButton tutorialId="schedule.filters" label="فلاتر الجدول الدراسي" />
+                </span>
+                <button type="button" aria-pressed={day === ""} onClick={() => setDay("")} className={pill(day === "")}>الأسبوع كامل</button>
+                {STUDY_DAYS.map((item) => (
+                  <button key={item.value} type="button" aria-pressed={day === String(item.value)} onClick={() => setDay(String(item.value))} className={pill(day === String(item.value))}>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="نوع المحاضرة">
+                <span className="ml-1 text-xs font-bold text-primary">النوع</span>
+                {[["", "الكل"], ["theoretical", "نظري"], ["practical", "عملي"]].map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={lectureType === value} onClick={() => setLectureType(value!)} className={pill(lectureType === value)}>{label}</button>
+                ))}
+                <span className="flex items-center">
+                  <button type="button" onClick={() => { setDay(""); setLectureType(""); }} className="h-8 rounded-full px-3 text-xs font-semibold text-muted-foreground underline-offset-4 hover:underline">إعادة تعيين</button>
+                  <IconTutorialButton tutorialId="schedule.reset" label="إعادة تعيين الفلاتر" />
+                </span>
+              </div>
+            </div>
 
-        <div className="mt-7 flex flex-wrap items-center gap-3 text-sm">
-          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-foreground">
-            <span className="size-3 rounded-sm bg-green-200" /> محاضرة نظري
-          </span>
-          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-foreground">
-            <span className="size-3 rounded-sm bg-red-200" /> محاضرة عملي
-          </span>
-          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-foreground">
-            <span className="size-3 rounded-sm bg-blue-600" /> اسم اليوم
-          </span>
-          <span className="mr-auto text-muted-foreground">عدد المحاضرات: {filtered.length}</span>
-        </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary" data-lecture-count="">عدد المحاضرات: {visible.length}</span>
+              <div className="mr-auto flex gap-2">
+                <button type="button" onClick={() => (printRef.current ? printElement(printRef.current, `الجدول الدراسي - ${scopeTitle}`) : window.print())} disabled={loading || Boolean(error)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/30 bg-white px-3 text-xs font-bold text-primary hover:bg-primary/5 disabled:opacity-50">
+                  <Printer className="size-4" aria-hidden="true" /> طباعة الجدول
+                </button>
+                <button type="button" onClick={() => void downloadPdf()} disabled={loading || exporting || Boolean(error)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+                  <FileDown className="size-4" aria-hidden="true" /> {exporting ? "جارٍ التحميل..." : "تحميل الجدول PDF"}
+                </button>
+              </div>
+            </div>
 
-        <div className="mt-5 overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
-          {loading ? (
-            <p className="p-8 text-center text-muted-foreground">جارٍ تحميل الجدول الدراسي...</p>
-          ) : error ? (
-            <div className="space-y-3 p-8 text-center">
-              <p className="text-sm text-destructive">{error}</p>
-              <button type="button" onClick={() => { setError(""); setLoading(true); void refreshLectures().catch(() => setError("تعذر تحميل الجدول.")).finally(() => setLoading(false)); }} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">إعادة المحاولة</button>
+            <div id="timetable-print" className="mt-3 overflow-hidden rounded-2xl border border-primary/20 bg-white shadow-soft">
+              {loading ? (
+                <p className="p-8 text-center text-sm text-muted-foreground">جارٍ تحميل الجدول الدراسي...</p>
+              ) : error ? (
+                <div className="space-y-3 p-8 text-center">
+                  <p className="text-sm text-destructive" role="alert">{error}</p>
+                  <button type="button" onClick={() => { setError(""); setLoading(true); void refreshLectures().catch(() => setError("تعذر تحميل الجدول.")).finally(() => setLoading(false)); }} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">إعادة المحاولة</button>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <div ref={printRef} className="min-w-[680px] bg-white p-3 text-slate-900 sm:p-4">
+                    <div className="mb-3 flex flex-wrap items-end justify-between gap-2 border-b-2 border-primary pb-2">
+                      <div>
+                        <p className="text-[11px] font-semibold text-slate-500">كلية التربية النوعية – جامعة الإسكندرية</p>
+                        <h2 className="text-base font-bold text-primary sm:text-lg">الجدول الدراسي – {scopeTitle}</h2>
+                      </div>
+                      <p className="text-xs font-bold text-primary">{dayTitle} · {visible.length} محاضرة</p>
+                    </div>
+                    {visible.length === 0 ? (
+                      <div className="p-8 text-center">
+                        <CalendarDays className="mx-auto size-9 text-primary/60" aria-hidden="true" />
+                        <p className="mt-2 font-bold">لا توجد محاضرات {day ? `يوم ${dayTitle}` : "في جدولك"}</p>
+                        <p className="mt-1 text-xs text-slate-500">ستظهر المحاضرات هنا فور إضافتها من لوحة الإدارة.</p>
+                      </div>
+                    ) : (
+                      <table className="w-full border-collapse text-right text-[12px] leading-snug">
+                        <thead>
+                          <tr className="bg-primary text-primary-foreground">
+                            <th scope="col" className="w-[13%] border border-primary px-2 py-1.5 font-bold">الوقت</th>
+                            <th scope="col" className="w-[25%] border border-primary px-2 py-1.5 font-bold">اسم المادة</th>
+                            <th scope="col" className="w-[10%] border border-primary px-2 py-1.5 text-center font-bold">نوع المحاضرة</th>
+                            <th scope="col" className="w-[19%] border border-primary px-2 py-1.5 font-bold">اسم الدكتور</th>
+                            <th scope="col" className="w-[21%] border border-primary px-2 py-1.5 font-bold">القاعة والمكان</th>
+                            <th scope="col" className="w-[12%] border border-primary px-2 py-1.5 text-center font-bold">حالة المحاضرة</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {groups.map(([dayValue, rows]) => (
+                            <Fragment key={dayValue}>
+                              {!day && (
+                                <tr className="bg-primary/10">
+                                  <th scope="rowgroup" colSpan={6} className="border border-primary/20 px-2 py-1 text-right text-[12px] font-bold text-primary">{dayLabel(dayValue)}</th>
+                                </tr>
+                              )}
+                              {rows.map((item, index) => {
+                                const status = lectureStatus(item.status);
+                                return (
+                                  <tr key={item.id} className={index % 2 ? "bg-primary/[0.03]" : "bg-white"} data-lecture-row="">
+                                    <td className="whitespace-nowrap border border-primary/15 px-2 py-1.5 font-semibold tabular-nums"><bdi dir="ltr">{shortTime(item.start_time)} – {shortTime(item.end_time)}</bdi></td>
+                                    <td className="border border-primary/15 px-2 py-1.5">
+                                      <span className="font-bold">{item.subject_name}</span>
+                                      {showScopeInRows && <span className="block text-[10px] text-slate-500">{departmentName(item.dept_slug)} · {years[item.year_index] ?? ""}</span>}
+                                      {lectureVideos[item.id] && (
+                                        <button
+                                          type="button"
+                                          data-pdf-skip=""
+                                          onClick={() => setWatching(item)}
+                                          aria-label={`مشاهدة الفيديو: ${item.subject_name}`}
+                                          className="mt-1 flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground hover:brightness-110"
+                                        >
+                                          <Play className="size-3 fill-current" aria-hidden="true" /> مشاهدة الفيديو
+                                        </button>
+                                      )}
+                                    </td>
+                                    <td className="border border-primary/15 px-2 py-1.5 text-center">
+                                      <span className={`inline-block rounded px-1.5 py-px text-[11px] font-semibold ${item.lecture_type === "practical" ? "bg-gold/25" : "bg-primary/10 text-primary"}`}>{lectureTypeLabel(item.lecture_type)}</span>
+                                    </td>
+                                    <td className="border border-primary/15 px-2 py-1.5">{item.instructor_name || "—"}</td>
+                                    <td className="border border-primary/15 px-2 py-1.5">{[item.room, item.location].filter(Boolean).join(" – ") || "—"}</td>
+                                    <td className="border border-primary/15 px-2 py-1.5 text-center">
+                                      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-px text-[10px] font-bold ${status.active}`} data-lecture-status={status.value}>{status.label}</span>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </Fragment>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-          ) : filtered.length === 0 ? (
-            <div className="p-10 text-center">
-              <CalendarDays className="mx-auto size-10 text-gold" />
-              <p className="mt-3 font-bold text-foreground">لا توجد محاضرات مطابقة للفلاتر المختارة</p>
-              <p className="mt-1 text-sm text-muted-foreground">ستظهر المحاضرات هنا فور إضافتها من لوحة الإدارة.</p>
-            </div>
-          ) : (
-            // Arabic words stay whole: columns fit whole words on phones (a sideways scroll only if they cannot fit).
-            <div className="w-full min-w-0 overflow-x-auto">
-              <table dir="rtl" className="w-full min-w-0 table-auto border-collapse text-right text-[clamp(9px,2.55vw,12px)] leading-normal sm:table-fixed sm:text-sm">
-                <colgroup>
-                  <col className="w-[13%]" />
-                  <col className="w-[17%]" />
-                  <col className="w-[23%]" />
-                  <col className="w-[11%]" />
-                  <col className="w-[20%]" />
-                  <col className="w-[16%]" />
-                </colgroup>
-                <thead>
-                  <tr className="bg-ink text-ink-foreground">
-                    <th scope="col" className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">اليوم</th>
-                    <th scope="col" className="break-words px-1 py-2 text-center font-bold sm:px-3 sm:py-4">الموعد</th>
-                    <th scope="col" className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">اسم المادة</th>
-                    <th scope="col" className="break-words px-1 py-2 text-center font-bold sm:px-3 sm:py-4">النوع</th>
-                    <th scope="col" className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">اسم الدكتور</th>
-                    <th scope="col" className="break-words px-1 py-2 font-bold sm:px-3 sm:py-4">القاعة والمكان</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((item) => {
-                    const theoretical = item.lecture_type === "theoretical";
-                    return (
-                      <tr key={item.id} className={theoretical ? "border-b border-green-300/60 bg-green-100 text-slate-900" : "border-b border-red-300/60 bg-red-100 text-slate-900"}>
-                        <td className="px-1 py-2 text-center align-middle sm:px-3 sm:py-4 break-words">
-                          <span className="inline-flex max-w-full justify-center whitespace-nowrap rounded-md bg-blue-700 px-1 py-1 font-bold text-white sm:rounded-lg sm:px-3 sm:py-2">{days[item.day_of_week] ?? "—"}</span>
-                        </td>
-                        <td className="px-1 py-2 text-center align-middle font-semibold tabular-nums sm:px-3 sm:py-4">
-                          <span className="block text-[0.78em] text-slate-600">من</span>
-                          <span className="block whitespace-nowrap">{formatTime(item.start_time)}</span>
-                          <span className="block text-[0.78em] text-slate-600">إلى</span>
-                          <span className="block whitespace-nowrap">{formatTime(item.end_time)}</span>
-                        </td>
-                        <td className="px-1 py-2 align-middle font-bold sm:px-3 sm:py-4 break-words">{item.subject_name}</td>
-                        <td className="px-1 py-2 text-center align-middle sm:px-3 sm:py-4 break-words"><span className="inline-block whitespace-nowrap rounded bg-white/80 px-1 py-1 font-semibold sm:rounded-full sm:px-3">{theoretical ? "نظري" : "عملي"}</span></td>
-                        <td className="px-1 py-2 align-middle sm:px-3 sm:py-4 break-words">{item.instructor_name || "—"}</td>
-                        <td className="px-1 py-2 align-middle sm:px-3 sm:py-4 break-words">
-                          <span className="block"><span className="text-[0.78em] text-slate-600">القاعة: </span>{item.room || "—"}</span>
-                          <span className="mt-1 block"><span className="text-[0.78em] text-slate-600">المكان: </span>{item.location || "—"}</span>
-                          {/* On the left side of the lecture's row (the last column), not beside the subject. */}
-                          {lectureVideos[item.id] && (
-                            <button
-                              type="button"
-                              onClick={() => setWatching(item)}
-                              aria-label={`مشاهدة الفيديو: ${item.subject_name}`}
-                              // Phones: the left column is narrow, so the icon sits above the words (never split mid-word).
-                              className="mr-auto mt-1.5 flex min-h-8 w-full max-w-[11rem] flex-col items-center justify-center gap-0.5 rounded-lg bg-primary px-1 py-1 text-[0.92em] font-bold leading-tight text-primary-foreground shadow-sm transition [overflow-wrap:normal] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary sm:flex-row sm:gap-1 sm:rounded-full sm:px-3"
-                            >
-                              <Play className="size-3 shrink-0 fill-current sm:size-3.5" aria-hidden="true" />
-                              <span className="text-center">مشاهدة الفيديو</span>
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-        <p className="mt-4 text-xs leading-6 text-muted-foreground">يتم ترتيب المحاضرات تلقائيًا حسب اليوم ووقت البداية. الجدول يتحدث تلقائيًا عند نشر تعديل جديد من الإدارة.</p>
+            <p className="mt-3 text-xs leading-6 text-muted-foreground">الجدول يتحدث تلقائيًا عند نشر تعديل جديد من الإدارة. على الهاتف اسحب الجدول جانبيًا لرؤية كل الأعمدة.</p>
+          </>
+        )}
       </section>
       {watching && lectureVideos[watching.id] && (
         <SignVideoViewer
@@ -294,7 +313,7 @@ function SchedulesPage() {
           heading={watching.subject_name}
           videos={[{
             key: lectureVideoKey(watching.id),
-            title: `${departments.find((item) => item.slug === watching.dept_slug)?.name ?? ""} – ${years[watching.year_index] ?? ""} – ${watching.lecture_type === "theoretical" ? "نظري" : "عملي"}`,
+            title: `${departmentName(watching.dept_slug)} – ${years[watching.year_index] ?? ""} – ${lectureTypeLabel(watching.lecture_type)}`,
             videoPath: lectureVideos[watching.id]!.video_path,
             thumbnailPath: lectureVideos[watching.id]!.thumbnail_path,
           }]}

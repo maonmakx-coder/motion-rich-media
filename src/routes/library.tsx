@@ -5,7 +5,9 @@ import { BookMarked, Download, Eye, FileText, Play, Search, StickyNote } from "l
 import heroImg from "@/assets/library.jpg";
 import { Input } from "@/components/ui/input";
 import { PageHero } from "@/components/site/PageHero";
-import { departments, libraryItems as fallbackLibraryItems, years } from "@/lib/site-data";
+import { departments, years } from "@/lib/site-data";
+import { StudentScopeGate } from "@/components/site/StudentScopeGate";
+import { departmentName, studyYearLabel, useStudentScope } from "@/hooks/use-student-scope";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -57,12 +59,16 @@ function isPdf(item: LibraryDisplayItem) {
 }
 
 function LibraryPage() {
+  const { scope, reload } = useStudentScope();
+  const isAdmin = scope.state === "admin";
+  const showContent = scope.state === "ready" || isAdmin;
   const [q, setQ] = useState("");
-  const [dept, setDept] = useState("الكل");
-  const [year, setYear] = useState("الكل");
-  const [items, setItems] = useState<LibraryDisplayItem[]>(
-    fallbackLibraryItems.map((item) => ({ ...item, file_path: null, file_name: null })),
-  );
+  // Only the administrator picks a department / year; a student sees their own (from the account).
+  const [adminDept, setAdminDept] = useState("");
+  const [adminYear, setAdminYear] = useState("");
+  const dept = scope.state === "ready" ? departmentName(scope.department) : adminDept;
+  const year = scope.state === "ready" ? studyYearLabel(scope.studyYear) : adminYear;
+  const [items, setItems] = useState<LibraryDisplayItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [previewItem, setPreviewItem] = useState<LibraryDisplayItem | null>(null);
   // «فيديو المحاضرة» (MP4) saved with each subject in «ملفات المكتبة التعليمية».
@@ -83,9 +89,13 @@ function LibraryPage() {
   }, []);
 
   useEffect(() => {
+    if (!showContent) return;
     let live = true;
-    supabase.from("library_items")
-      .select("id,title,dept,study_year,item_type,format,file_path,file_name")
+    setLoading(true);
+    // The database returns only the signed-in student's department and year (RLS).
+    let query = supabase.from("library_items").select("id,title,dept,study_year,item_type,format,file_path,file_name");
+    if (scope.state === "ready") query = query.eq("dept", departmentName(scope.department)).eq("study_year", studyYearLabel(scope.studyYear));
+    query
       .order("created_at", { ascending: false })
       .then(({ data, error }) => {
         if (!live) return;
@@ -107,22 +117,15 @@ function LibraryPage() {
         setLoading(false);
       });
     return () => { live = false; };
-  }, []);
+  }, [showContent, scope]);
 
   const list = useMemo(
     () => items.filter((item) =>
-      (dept === "الكل" || item.dept === dept) &&
-      (year === "الكل" || item.year === year) &&
+      (!dept || item.dept === dept) &&
+      (!year || item.year === year) &&
       (!q || item.title.includes(q) || item.dept.includes(q))
     ),
     [q, dept, year, items],
-  );
-
-  const chip = (value: string, current: string, setValue: (value: string) => void, id: string) => (
-    <button key={value} type="button" aria-pressed={current === value} onClick={() => setValue(value)} className={`relative rounded-full px-4 py-2 text-sm font-medium transition ${current === value ? "text-gold-foreground" : "bg-secondary text-secondary-foreground hover:bg-accent"}`}>
-      {current === value && <motion.span layoutId={`chip-${id}`} className="absolute inset-0 rounded-full bg-gradient-gold" />}
-      <span className="relative">{value}</span>
-    </button>
   );
 
   return (
@@ -130,17 +133,29 @@ function LibraryPage() {
       <PageHero image={heroImg} eyebrow="المكتبة" title="المكتبة التعليمية والمواد الدراسية" subtitle="محاضرات وملخصات ومراجع بصيغة PDF وWord، مصنفة حسب القسم والفرقة." />
       {/* No «شاهد الفيديو» buttons on the library page. */}
       <section data-no-sign-buttons="" className="mx-auto max-w-7xl px-4 py-16">
+        {!showContent && <div className="relative z-10 -mt-28"><StudentScopeGate scope={scope} onSaved={reload} /></div>}
+        {showContent && (
+        <>
         <div className="relative z-10 -mt-28 rounded-3xl border border-border bg-card p-6 shadow-lift">
+          <p className="mb-3 text-sm font-bold text-primary" data-library-scope="">
+            {scope.state === "ready" ? `مكتبة ${dept} – ${year}` : "كل ملفات المكتبة (عرض المسؤول)"}
+          </p>
           <div className="relative">
             <Search className="absolute right-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
             <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="ابحث عن محاضرة أو مادة..." className="h-14 rounded-2xl pr-12 text-base" />
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {["الكل", ...departments.map((department) => department.name)].map((value) => chip(value, dept, setDept, "dept"))}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {["الكل", ...years].map((value) => chip(value, year, setYear, "year"))}
-          </div>
+          {isAdmin && (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2" data-admin-scope="">
+              <select value={adminDept} onChange={(event) => setAdminDept(event.target.value)} aria-label="القسم" className="h-10 rounded-lg border border-input bg-background px-3 text-sm">
+                <option value="">كل الأقسام</option>
+                {departments.map((item) => <option key={item.slug} value={item.name}>{item.name}</option>)}
+              </select>
+              <select value={adminYear} onChange={(event) => setAdminYear(event.target.value)} aria-label="الفرقة الدراسية" className="h-10 rounded-lg border border-input bg-background px-3 text-sm">
+                <option value="">كل الفرق</option>
+                {years.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </div>
+          )}
         </div>
 
         <motion.div layout className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -183,7 +198,9 @@ function LibraryPage() {
           </AnimatePresence>
         </motion.div>
         {loading && <p className="mt-8 text-center text-sm text-muted-foreground">جارٍ تحميل ملفات المكتبة...</p>}
-        {list.length === 0 && <p className="mt-10 text-center text-muted-foreground">لا توجد نتائج.</p>}
+        {!loading && list.length === 0 && <p className="mt-10 text-center text-muted-foreground">{q ? "لا توجد نتائج." : "لا توجد ملفات بعد في مكتبتك."}</p>}
+        </>
+        )}
       </section>
       <Dialog open={Boolean(lectureItem)} onOpenChange={(open) => { if (!open) setLectureItem(null); }}>
         <DialogContent className="w-[96vw] max-w-3xl gap-3 p-4 sm:rounded-2xl">
