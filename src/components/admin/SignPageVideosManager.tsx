@@ -50,6 +50,8 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
   const coverage = useMemo(() => pageCoverage(videos), [videos]);
   const found = useMemo(() => videosForPage(videos, path), [videos, path]);
   const library = useMemo(() => libraryVideos(videos), [videos]);
+  // Sign-language videos linked to a page or a text of the site.
+  const linkedCount = useMemo(() => Object.entries(videos).filter(([key, row]) => key.startsWith("sign:") && row.video_path).length, [videos]);
   const text = target === WHOLE_PAGE ? null : normalizeSectionTitle(target === OTHER_TEXT ? otherText : target);
   const key = text ? targetVideoKey(siteWide ? SITE_WIDE : path, text, phrase) : pageVideoKey(path);
   const existing = videos[key]?.video_path ? videos[key] : null;
@@ -198,12 +200,17 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
   };
 
   return (
-    <section aria-labelledby="sign-pages-title" className="space-y-6 rounded-2xl border-2 border-primary/25 bg-card p-5 shadow-soft sm:p-6">
+    <section aria-labelledby="sign-pages-title" className="space-y-4 rounded-2xl border-2 border-primary/25 bg-card p-3 shadow-soft sm:p-4">
       <div>
-        <p className="flex items-center gap-2 text-sm font-semibold text-gold"><Hand className="size-4" /> لغة الإشارة في كل الموقع</p>
-        <h2 id="sign-pages-title" className="mt-1 text-2xl font-bold text-foreground">إدارة فيديوهات لغة الإشارة</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-          اختر الصفحة، ثم العنوان أو الفقرة أو النص، ثم «رفع فيديو» و«حفظ الفيديو». يظهر للطلاب والزوار زر «شاهد الفيديو ▶» بجانب هذا النص تحديدًا، ويُحفظ الفيديو بشكل دائم. شرح الصفحة كاملة يعمل من زر «لغة الإشارة» الثابت بجانب الشاشة.
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Hand className="size-4 shrink-0 text-gold" aria-hidden="true" />
+          <h2 id="sign-pages-title" className="text-lg font-bold leading-tight text-foreground">إدارة فيديوهات لغة الإشارة</h2>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground" data-sign-total>
+            عدد الفيديوهات: {linkedCount.toLocaleString("ar-EG")}
+          </span>
+        </div>
+        <p className="mt-0.5 max-w-3xl text-xs leading-5 text-muted-foreground">
+          لغة الإشارة في كل الموقع: اختر الصفحة، ثم العنوان أو الفقرة أو النص، ثم «رفع فيديو» و«حفظ الفيديو». يظهر للطلاب والزوار زر «شاهد الفيديو ▶» بجانب هذا النص تحديدًا، ويُحفظ الفيديو بشكل دائم. شرح الصفحة كاملة يعمل من زر «لغة الإشارة» الثابت بجانب الشاشة.
         </p>
       </div>
 
@@ -224,14 +231,14 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
         </table>
       </div>
 
-      <form ref={formRef} onSubmit={submit} className="scroll-mt-28 grid gap-4 rounded-2xl border border-border bg-background p-4 sm:p-5 md:grid-cols-2" aria-label="ربط فيديو لغة إشارة بصفحة أو نص">
-        <label className="space-y-2 text-sm font-semibold text-foreground">
+      <form ref={formRef} onSubmit={submit} className="scroll-mt-28 grid max-w-4xl gap-x-3 gap-y-2 rounded-xl border border-border bg-background p-3 md:grid-cols-2" aria-label="ربط فيديو لغة إشارة بصفحة أو نص">
+        <label className="space-y-1 text-xs font-semibold text-foreground">
           الصفحة
-          <select value={path} onChange={(event) => choosePage(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+          <select value={path} onChange={(event) => choosePage(event.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm font-normal">
             {SIGN_PAGES.map((page) => <option key={page.path} value={page.path}>{page.title}</option>)}
           </select>
         </label>
-        <label className="space-y-2 text-sm font-semibold text-foreground">
+        <label className="space-y-1 text-xs font-semibold text-foreground">
           ما الذي يشرحه الفيديو
           <select
             value={target}
@@ -243,7 +250,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
               setSiteWide(items.find((item) => item.text === value)?.area === "top" || items.find((item) => item.text === value)?.area === "bottom");
               setMessage(null);
             }}
-            className="h-11 w-full rounded-lg border border-input bg-background px-3"
+            className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm font-normal"
           >
             <option value={WHOLE_PAGE}>الصفحة كاملة</option>
             {(["top", "page", "bottom"] as const).map((area) => {
@@ -261,57 +268,57 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
             })}
             <option value={OTHER_TEXT}>نص أو كلمة أخرى (اكتبها)</option>
           </select>
-          <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
+          <span className="flex items-center gap-1 text-[11px] font-normal text-muted-foreground">
             {scanState === "loading" ? <><RefreshCw className="size-3 animate-spin" /> جارٍ قراءة عناصر الصفحة...</> : scanState === "failed" ? "تعذر قراءة عناصر الصفحة؛ يمكنك كتابة النص." : `عناصر الصفحة الحالية: ${items.length}`}
           </span>
         </label>
         {target === OTHER_TEXT && (
-          <div className="space-y-2 md:col-span-2">
-            <label className="block space-y-2 text-sm font-semibold text-foreground">
+          <div className="space-y-1.5 md:col-span-2">
+            <label className="block space-y-1 text-xs font-semibold text-foreground">
               النص كما يظهر في الصفحة (عنوان، زر، تعليمات، خانة...)
-              <input value={otherText} onChange={(event) => setOtherText(event.target.value)} maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" />
+              <input value={otherText} onChange={(event) => setOtherText(event.target.value)} maxLength={200} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm font-normal" />
             </label>
-            <label className="flex items-center gap-2 text-sm text-foreground"><input type="checkbox" checked={phrase} onChange={(event) => setPhrase(event.target.checked)} /> كلمة أو عبارة: اعرض الزر بجانب أي نص يحتويها</label>
+            <label className="flex items-center gap-2 text-xs text-foreground"><input type="checkbox" checked={phrase} onChange={(event) => setPhrase(event.target.checked)} /> كلمة أو عبارة: اعرض الزر بجانب أي نص يحتويها</label>
           </div>
         )}
         {target !== WHOLE_PAGE && (
-          <label className="flex items-center gap-2 text-sm text-foreground md:col-span-2"><input type="checkbox" checked={siteWide} onChange={(event) => setSiteWide(event.target.checked)} /> اعرضه في كل صفحات الموقع (مثل أزرار وروابط أعلى الموقع)</label>
+          <label className="flex items-center gap-2 text-xs text-foreground md:col-span-2"><input type="checkbox" checked={siteWide} onChange={(event) => setSiteWide(event.target.checked)} /> اعرضه في كل صفحات الموقع (مثل أزرار وروابط أعلى الموقع)</label>
         )}
-        <fieldset className="space-y-2 md:col-span-2">
-          <legend className="mb-1 text-sm font-semibold text-foreground">مصدر الفيديو</legend>
-          <div className="flex flex-wrap gap-2 text-sm">
-            <label className="flex items-center gap-2 rounded-lg border border-border px-3 py-2"><input type="radio" name="sign-page-source" checked={source === "upload"} onChange={() => setSource("upload")} /> رفع فيديو جديد (MP4)</label>
-            <label className="flex items-center gap-2 rounded-lg border border-border px-3 py-2"><input type="radio" name="sign-page-source" checked={source === "library"} onChange={() => setSource("library")} /> من مكتبة الفيديوهات ({library.length})</label>
+        <fieldset className="space-y-1">
+          <legend className="mb-1 text-xs font-semibold text-foreground">مصدر الفيديو</legend>
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            <label className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1.5"><input type="radio" name="sign-page-source" checked={source === "upload"} onChange={() => setSource("upload")} /> رفع فيديو جديد (MP4)</label>
+            <label className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1.5"><input type="radio" name="sign-page-source" checked={source === "library"} onChange={() => setSource("library")} /> من مكتبة الفيديوهات ({library.length})</label>
           </div>
         </fieldset>
         {source === "library" ? (
-          <label className="space-y-2 text-sm font-semibold text-foreground md:col-span-2">
+          <label className="space-y-1 text-xs font-semibold text-foreground">
             فيديو من المكتبة
-            <select value={selected} onChange={(event) => setSelected(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3">
+            <select value={selected} onChange={(event) => setSelected(event.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm font-normal">
               <option value="">اختر فيديو...</option>
               {library.map((video) => <option key={video.videoPath} value={video.videoPath}>{video.label}</option>)}
             </select>
           </label>
         ) : (
-          <div className="space-y-2 text-sm font-semibold text-foreground">
+          <div className="space-y-1 text-xs font-semibold text-foreground">
             <span>فيديو لغة الإشارة (MP4 حتى 50 ميجابايت)</span>
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border-2 border-dashed border-primary/40 bg-primary/5 p-2 text-primary transition hover:bg-primary/10 focus-within:outline focus-within:outline-2 focus-within:outline-primary">
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-primary-foreground"><Upload className="size-4" aria-hidden="true" /> رفع فيديو</span>
-              <span className={`min-w-0 truncate text-sm ${file ? "font-semibold text-foreground" : "font-normal text-muted-foreground"}`}>{file ? file.name : "لم يتم اختيار فيديو"}</span>
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-primary/40 bg-primary/5 p-1 text-primary transition hover:bg-primary/10 focus-within:outline focus-within:outline-2 focus-within:outline-primary">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary px-2 py-1 text-xs text-primary-foreground"><Upload className="size-3.5" aria-hidden="true" /> رفع فيديو</span>
+              <span className={`min-w-0 truncate text-xs ${file ? "font-semibold text-foreground" : "font-normal text-muted-foreground"}`}>{file ? file.name : "لم يتم اختيار فيديو"}</span>
               <input key={inputVersion} type="file" accept="video/mp4,.mp4" aria-label="فيديو لغة الإشارة (MP4 حتى 50 ميجابايت)" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="sr-only" />
             </label>
           </div>
         )}
-        <label className="space-y-2 text-sm font-semibold text-foreground">
+        <label className="space-y-1 text-xs font-semibold text-foreground">
           عنوان الفيديو
-          <input value={title} onChange={(event) => { setTitle(event.target.value); setTitleEdited(true); }} maxLength={200} className="h-11 w-full rounded-lg border border-input bg-background px-3" required />
+          <input value={title} onChange={(event) => { setTitle(event.target.value); setTitleEdited(true); }} maxLength={200} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm font-normal" required />
         </label>
-        {existing && <p className="rounded-lg bg-gold/10 p-3 text-sm text-foreground md:col-span-2">لهذا الجزء فيديو مرتبط بالفعل («{existing.label}»). «حفظ الفيديو» يستبدله بالفيديو الجديد، ويبقى الفيديو السابق في المكتبة.</p>}
-        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
-          <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground disabled:opacity-60">
-            <Save className="size-4" aria-hidden="true" /> {busy ? "جارٍ الحفظ..." : "حفظ الفيديو"}
+        {existing && <p className="rounded-md bg-gold/10 px-2.5 py-1.5 text-xs leading-5 text-foreground md:col-span-2">لهذا الجزء فيديو مرتبط بالفعل («{existing.label}»). «حفظ الفيديو» يستبدله بالفيديو الجديد، ويبقى الفيديو السابق في المكتبة.</p>}
+        <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+          <button type="submit" disabled={busy} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-sm font-bold text-primary-foreground disabled:opacity-60">
+            <Save className="size-3.5" aria-hidden="true" /> {busy ? "جارٍ الحفظ..." : "حفظ الفيديو"}
           </button>
-          {message && <p role={message.tone === "error" ? "alert" : "status"} className={message.tone === "error" ? "text-sm font-semibold text-destructive" : "text-sm font-semibold text-success"}>{message.text}</p>}
+          {message && <p role={message.tone === "error" ? "alert" : "status"} className={message.tone === "error" ? "text-xs font-semibold text-destructive" : "text-xs font-semibold text-success"}>{message.text}</p>}
         </div>
       </form>
 
