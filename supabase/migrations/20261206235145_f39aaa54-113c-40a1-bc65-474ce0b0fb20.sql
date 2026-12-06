@@ -1,0 +1,1 @@
+ALTER POLICY "No guest sessions" ON public.video_watch_sessions USING (((select auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE) WITH CHECK (((select auth.jwt()) ->> 'is_anonymous')::boolean IS NOT TRUE);
