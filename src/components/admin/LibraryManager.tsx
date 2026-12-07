@@ -56,6 +56,10 @@ export function LibraryManager({ items, onRefresh, videos = {}, onVideosRefresh 
   const [videoInput, setVideoInput] = useState(0);
   const [watchingId, setWatchingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  // Filters of «المواد المحفوظة»: "" means every department / every one of the four years.
+  const [filterDept, setFilterDept] = useState("");
+  const [filterYear, setFilterYear] = useState("");
+  const shown = items.filter((item) => (!filterDept || item.dept === filterDept) && (!filterYear || item.study_year === filterYear));
   const saving = useSingleAction();
 
   const editing = editingId ? items.find((item) => item.id === editingId) ?? null : null;
@@ -233,9 +237,22 @@ export function LibraryManager({ items, onRefresh, videos = {}, onVideosRefresh 
       </form>
 
       <div className="space-y-2">
-        <h3 className="flex items-center gap-2 font-bold text-foreground"><FileText className="size-5 text-primary" /> المواد المحفوظة ({items.length})</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 font-bold text-foreground"><FileText className="size-5 text-primary" /> المواد المحفوظة ({shown.length === items.length ? items.length : `${shown.length} من ${items.length}`})</h3>
+          <div className="flex flex-wrap gap-2" data-material-filters>
+            <select value={filterDept} onChange={(event) => setFilterDept(event.target.value)} aria-label="تصفية المواد حسب القسم" className="h-9 rounded-lg border border-input bg-background px-3 text-sm">
+              <option value="">كل الأقسام</option>
+              {departments.map((item) => <option key={item.slug} value={item.name}>{item.name}</option>)}
+            </select>
+            <select value={filterYear} onChange={(event) => setFilterYear(event.target.value)} aria-label="تصفية المواد حسب الفرقة" className="h-9 rounded-lg border border-input bg-background px-3 text-sm">
+              <option value="">كل الفرق</option>
+              {years.map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </div>
+        </div>
+        {items.length > 0 && shown.length === 0 && <p role="status" className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">لا توجد مواد محفوظة لهذا الاختيار.</p>}
         <ul className="space-y-1" aria-label="المواد المحفوظة">
-          {items.map((item) => {
+          {shown.map((item) => {
             const video = videos[item.id]?.video_path ? videos[item.id]! : null;
             return (
               <li key={item.id} className="rounded-lg border border-border bg-background px-2 py-1" data-material-row>

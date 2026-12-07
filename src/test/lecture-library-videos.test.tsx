@@ -196,6 +196,30 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
     expect(screen.getByRole("status")).toHaveTextContent("تم حفظ بيانات المادة «EDT101» ورفع الملف.");
   });
 
+  it("filters «المواد المحفوظة» by department and year, with «كل الأقسام» and «كل الفرق»", () => {
+    const many: LibraryItem[] = [
+      { ...items[0]!, id: "a", title: "مادة أ", dept: "تكنولوجيا التعليم", study_year: "الفرقة الأولى" },
+      { ...items[0]!, id: "b", title: "مادة ب", dept: "تكنولوجيا التعليم", study_year: "الفرقة الرابعة" },
+      { ...items[0]!, id: "c", title: "مادة ج", dept: "التربية الفنية", study_year: "الفرقة الرابعة" },
+    ];
+    render(<LibraryManager items={many} onRefresh={vi.fn(async () => {})} />);
+    const list = screen.getByRole("list", { name: "المواد المحفوظة" });
+    const titles = () => within(list).queryAllByText(/^مادة /).map((e) => e.textContent);
+    const dept = screen.getByLabelText("تصفية المواد حسب القسم");
+    const year = screen.getByLabelText("تصفية المواد حسب الفرقة");
+    expect(within(year).getAllByRole("option").map((o) => o.textContent)).toEqual(["كل الفرق", "الفرقة الأولى", "الفرقة الثانية", "الفرقة الثالثة", "الفرقة الرابعة"]);
+    expect(within(dept).getAllByRole("option")[0]).toHaveTextContent("كل الأقسام");
+    expect(titles()).toEqual(["مادة أ", "مادة ب", "مادة ج"]);
+    fireEvent.change(year, { target: { value: "الفرقة الرابعة" } });
+    expect(titles()).toEqual(["مادة ب", "مادة ج"]);
+    fireEvent.change(dept, { target: { value: "تكنولوجيا التعليم" } });
+    expect(titles()).toEqual(["مادة ب"]);
+    fireEvent.change(year, { target: { value: "" } });
+    expect(titles()).toEqual(["مادة أ", "مادة ب"]);
+    fireEvent.change(dept, { target: { value: "" } });
+    expect(titles()).toEqual(["مادة أ", "مادة ب", "مادة ج"]);
+  });
+
   it("edits a saved subject and replaces its file, keeping other subjects as they are", async () => {
     render(<LibraryManager items={items} onRefresh={vi.fn(async () => {})} />);
     fireEvent.click(screen.getByRole("button", { name: "تعديل أو رفع ملف مدخل تكنولوجيا التعليم" }));
