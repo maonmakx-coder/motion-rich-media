@@ -103,11 +103,12 @@ export function Header() {
           <Link to="/" aria-label="الصفحة الرئيسية">
             <Logo light={!solid} />
           </Link>
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="القائمة الرئيسية">
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="القائمة الرئيسية" data-main-nav>
             {navItems.map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
+                data-nav-link
                 activeOptions={{ exact: n.to === "/" }}
                 className={cn(
                   "group relative rounded-full px-3 py-2 text-sm font-medium transition-colors",
@@ -123,6 +124,7 @@ export function Header() {
               // Shown to the signed-in administrator only.
               <Link
                 to="/admin"
+                data-nav-link
                 className={cn(
                   "group relative rounded-full px-3 py-2 text-sm font-medium transition-colors",
                   solid ? "text-foreground hover:text-primary" : "text-primary-foreground/90 hover:text-primary-foreground",

@@ -7,6 +7,8 @@
 // asked for first, in small requests sent side by side and shown as each answer arrives; text
 // further down the page is asked for only when the visitor scrolls near it.
 
+import { FIXED_ENGLISH } from "@/lib/fixed-translations";
+
 export type SiteLanguage = "ar" | "en";
 /** English for each text, or null for a text the server could not translate yet (asked again later). */
 type Translate = (texts: string[]) => Promise<Array<string | null>>;
@@ -165,7 +167,7 @@ export class PageTranslator {
     if (record && record.shown === value) return; // already ours
     if (!ARABIC.test(value)) return;
     const { before, core, after } = split(value);
-    const english = localEnglish(core) ?? this.known.get(core);
+    const english = localEnglish(core) ?? FIXED_ENGLISH[core] ?? this.known.get(core);
     if (english === undefined) {
       if (this.waiting.has(core) || this.inflight.has(core)) return;
       if (this.near(node.parentElement!)) this.queue(core);
@@ -184,7 +186,7 @@ export class PageTranslator {
       if (!value || !ARABIC.test(value)) continue;
       const records = this.attributeOriginals.get(element);
       if (records?.get(name)?.shown === value) continue;
-      const english = localEnglish(value.trim()) ?? this.known.get(value.trim());
+      const english = localEnglish(value.trim()) ?? FIXED_ENGLISH[value.trim()] ?? this.known.get(value.trim());
       if (english === undefined) {
         if (this.waiting.has(value.trim()) || this.inflight.has(value.trim())) continue;
         if (this.near(element)) this.queue(value.trim());

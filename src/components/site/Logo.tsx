@@ -13,7 +13,7 @@ export function Logo({ light = false, className }: { light?: boolean; className?
         data-keep-original
         className="h-14 w-auto shrink-0 drop-shadow-md"
       />
-      <span className="leading-tight">
+      <span className="leading-tight" data-logo-text>
         <span className={cn("block font-display text-lg font-bold", light ? "text-ink-foreground" : "text-primary")}>
           كلية التربية النوعية
         </span>

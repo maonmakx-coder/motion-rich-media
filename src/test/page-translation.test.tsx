@@ -62,6 +62,18 @@ describe("«الترجمة»: translating the page text", () => {
     translator.stop();
   });
 
+  it("uses the short fixed English names of the main menu without asking the server", async () => {
+    document.body.innerHTML = '<nav><a>الرئيسية</a><a>كيفية تسجيل المواد إلكترونيًا</a><a>الصم وضعاف السمع</a></nav>';
+    const translate = vi.fn(async (texts: string[]) => texts);
+    const translator = new PageTranslator(translate, () => undefined, () => undefined);
+    translator.setLanguage("en");
+    await wait();
+    expect([...document.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Home", "Course Registration", "Deaf Support"]);
+    expect(translate).not.toHaveBeenCalled();
+    translator.setLanguage("ar");
+    expect(document.querySelector("a")!.textContent).toBe("الرئيسية");
+  });
+
   it("writes numbers in English digits at once, without asking the server", async () => {
     document.body.innerHTML = "<span>١٤</span><span>٧٪</span>";
     const translate = vi.fn(async (texts: string[]) => texts);
