@@ -513,3 +513,8 @@ CREATE POLICY "Public reads referenced site files" ON storage.objects
   );
 
 UPDATE storage.buckets SET allowed_mime_types = ARRAY['video/mp4', 'video/webm'] WHERE id = 'sign-videos';
+
+-- Superseded (security fix applied in Lovable): the policy "Public reads referenced site files"
+-- above was dropped, so visitors have no direct storage reads. The media route signs links with
+-- SUPABASE_SERVICE_ROLE_KEY only; hosts other than Lovable (e.g. Vercel) must set that key.
+-- DROP POLICY IF EXISTS "Public reads referenced site files" ON storage.objects;

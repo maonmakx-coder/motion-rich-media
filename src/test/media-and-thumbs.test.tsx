@@ -29,12 +29,12 @@ describe("site media on any host (Vercel included)", () => {
   beforeEach(() => {
     referenced.clear();
     createSignedUrl.mockClear();
-    delete process.env["SUPABASE_SERVICE_ROLE_KEY"];
+    process.env["SUPABASE_SERVICE_ROLE_KEY"] = "service-role-test";
     process.env["SUPABASE_URL"] = "https://project.supabase.co";
     process.env["SUPABASE_PUBLISHABLE_KEY"] = "sb_publishable_test";
   });
 
-  it("sends a video to a signed storage link, even without the server key", async () => {
+  it("sends a video to a signed storage link", async () => {
     referenced.add("admin/clip.mp4");
     const response = await ask("sign-videos/admin/clip.mp4");
     expect(response.status).toBe(302);
@@ -44,6 +44,13 @@ describe("site media on any host (Vercel included)", () => {
   it("serves WEBM videos the same way", async () => {
     referenced.add("news/clip.webm");
     expect((await ask("sign-videos/news/clip.webm")).status).toBe(302);
+  });
+
+  it("never signs links without the server key (visitors have no direct storage access)", async () => {
+    delete process.env["SUPABASE_SERVICE_ROLE_KEY"];
+    referenced.add("admin/clip.mp4");
+    expect((await ask("sign-videos/admin/clip.mp4")).status).toBe(503);
+    expect(createSignedUrl).not.toHaveBeenCalled();
   });
 
   it("keeps unlisted files hidden", async () => {
