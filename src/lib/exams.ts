@@ -9,6 +9,8 @@ export const EXAM_TYPES: { value: ExamType; label: string }[] = [
 ];
 
 export const examTypeLabel = (type: string) => (type === "applied" ? "امتحان تطبيقي" : "امتحان نظري");
+/** «امتحان تطبيقي» is shown in red; «امتحان نظري» keeps the table's normal colour. */
+export const examTypeColor = (type: string) => (type === "applied" ? "text-red-600 dark:text-red-400" : "");
 
 export type Exam = {
   id: string;

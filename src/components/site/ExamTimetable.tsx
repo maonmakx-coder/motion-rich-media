@@ -3,7 +3,7 @@ import { CalendarDays, ClipboardList, FileDown, MapPin, Play, Printer, Users } f
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { years } from "@/lib/site-data";
-import { EXAM_COLUMNS, examDayName, examTypeLabel, formatExamDate, sortExams, type Exam } from "@/lib/exams";
+import { EXAM_COLUMNS, examDayName, examTypeColor, examTypeLabel, formatExamDate, sortExams, type Exam } from "@/lib/exams";
 import { examVideoKey } from "@/lib/content-videos";
 import { departmentName } from "@/hooks/use-student-scope";
 import { OFFSCREEN_SHEET_STYLE, downloadElementAsPdf, printElement } from "@/lib/export-pdf";
@@ -116,8 +116,8 @@ export function ExamTimetable({ dept, year, studentOnly, videos, onChanged }: Pr
           <>
           {isMobile && (
             <div className="text-slate-900" data-mobile-exams="">
-              <div className="border-b-2 border-slate-800 px-3 py-2.5 text-center">
-                <p className="text-sm font-bold text-primary">جدول الامتحانات</p>
+              <div className="border-b-2 border-slate-800 bg-[#FFF1D6] px-3 py-2.5 text-center text-[#18365D]" data-exam-title="">
+                <p className="text-sm font-bold">جدول الامتحانات</p>
                 <p className="mt-0.5 text-[11px] font-semibold">{scopeTitle}</p>
               </div>
               {visible.length === 0 ? (
@@ -133,7 +133,7 @@ export function ExamTimetable({ dept, year, studentOnly, videos, onChanged }: Pr
                       <p className="mt-1.5 text-sm font-bold leading-snug">{exam.subject_name}</p>
                       {showScopeInRows && <p className="text-[10px] text-slate-500">{departmentName(exam.dept_slug)} · {years[exam.year_index] ?? ""}</p>}
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
-                        <span className="rounded bg-slate-100 px-1.5 py-px font-semibold text-slate-800">{examTypeLabel(exam.exam_type)}</span>
+                        <span className={`rounded bg-slate-100 px-1.5 py-px font-semibold ${examTypeColor(exam.exam_type) || "text-slate-800"}`} data-exam-type={exam.exam_type}>{examTypeLabel(exam.exam_type)}</span>
                         {(exam.committee || exam.room) && <span className="inline-flex items-center gap-1"><MapPin className="size-3" aria-hidden="true" />{[exam.committee, exam.room].filter(Boolean).join(" – ")}</span>}
                         {(exam.seat_from || exam.seat_to) && <span className="inline-flex items-center gap-1">أرقام الجلوس: <LtrRange from={exam.seat_from} to={exam.seat_to} /></span>}
                         {exam.seat_count !== null && <span className="inline-flex items-center gap-1"><Users className="size-3" aria-hidden="true" />العدد: {exam.seat_count}</span>}
@@ -151,14 +151,14 @@ export function ExamTimetable({ dept, year, studentOnly, videos, onChanged }: Pr
           )}
           <div className="overflow-x-auto" style={isMobile ? OFFSCREEN_SHEET_STYLE : undefined} aria-hidden={isMobile || undefined} inert={isMobile || undefined}>
             <div ref={sheetRef} className="min-w-[760px] bg-white p-4 text-slate-900 sm:p-6" data-exam-sheet="">
-              <header className="grid grid-cols-3 items-start border-b-2 border-slate-800 pb-3 text-[12px] font-bold">
+              <header className="grid grid-cols-3 items-start rounded-t-md border-b-2 border-slate-800 bg-[#FFF1D6] px-3 py-3 text-[12px] font-bold text-[#18365D]" data-exam-title="">
                 <div className="space-y-0.5">
                   <p>جامعة الإسكندرية</p>
                   <p>كلية التربية النوعية</p>
-                  <p className="font-semibold text-slate-600">شئون التعليم والطلاب</p>
+                  <p className="font-semibold">شئون التعليم والطلاب</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-base text-primary sm:text-lg">جدول الامتحانات</p>
+                  <p className="text-base sm:text-lg">جدول الامتحانات</p>
                   <p className="mt-0.5">{scopeTitle}</p>
                 </div>
                 <div />
@@ -188,7 +188,7 @@ export function ExamTimetable({ dept, year, studentOnly, videos, onChanged }: Pr
                             </button>
                           )}
                         </td>
-                        <td className={`${cell} whitespace-nowrap`}>{examTypeLabel(exam.exam_type)}</td>
+                        <td className={`${cell} whitespace-nowrap`}><span className={examTypeColor(exam.exam_type)} data-exam-type={exam.exam_type}>{examTypeLabel(exam.exam_type)}</span></td>
                         <td className={`${cell} whitespace-nowrap font-semibold tabular-nums`}><TimeRange start={exam.start_time} end={exam.end_time} /></td>
                         <td className={cell}>{exam.committee || "—"}</td>
                         <td className={cell}>{exam.room || "—"}</td>

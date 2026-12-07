@@ -2,17 +2,35 @@
 // It works on what is on the screen, so it covers every page, the content loaded from the database
 // and text that appears later (new pages, opened windows). Pictures, videos and layout are left
 // alone; only text and the readable labels of elements (placeholder, title, aria-label, alt) change.
+//
+// Speed: known translations (kept in the browser) are shown at once; the text on the screen is
+// asked for first, in small requests sent side by side and shown as each answer arrives; text
+// further down the page is asked for only when the visitor scrolls near it.
 
 export type SiteLanguage = "ar" | "en";
 type Translate = (texts: string[]) => Promise<string[]>;
 
-const ARABIC = /[؀-ۿ]/;
+const ARABIC = /[\u0600-\u06FF]/;
+/** Arabic letters (not only Arabic digits and punctuation). */
+const ARABIC_LETTERS = /[\u0621-\u064A\u066E-\u06D3\u06FA-\u06FF]/;
+const LOCAL_SIGNS: Record<string, string> = { "\u066B": ".", "\u066C": ",", "\u060C": ",", "\u061B": ";", "\u061F": "?", "\u066A": "%" };
+
+/** Numbers and signs only («١٤», «٧٪»): written in English digits here, without asking the server. */
+function localEnglish(text: string) {
+  if (ARABIC_LETTERS.test(text)) return undefined;
+  return text
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(((d.charCodeAt(0) - 0x0660) % 0x90) % 10))
+    .replace(/[\u066B\u066C\u060C\u061B\u061F\u066A]/g, (c) => LOCAL_SIGNS[c] ?? c);
+}
 const ATTRIBUTES = ["placeholder", "title", "aria-label", "alt"] as const;
 const SKIP = "script,style,noscript,textarea,code,pre,[data-no-translate],[contenteditable='true']";
 const STORE_KEY = "site-translations-en";
 const STORE_LIMIT = 4000;
-const BATCH_TEXTS = 60;
-const BATCH_CHARS = 9000;
+const BATCH_TEXTS = 20;
+const BATCH_CHARS = 3000;
+const PARALLEL = 4;
+/** How far outside the screen text is already translated (pixels). */
+const NEAR = 600;
 
 function loadStore() {
   try {
@@ -36,6 +54,12 @@ export class PageTranslator {
   private readonly textOriginals = new Map<Text, { original: string; shown: string }>();
   private readonly attributeOriginals = new Map<Element, Map<string, { original: string; shown: string }>>();
   private readonly waiting = new Set<string>();
+  private readonly inflight = new Set<string>();
+  /** Elements whose text waits until they come near the screen. */
+  private readonly later = new Set<Element>();
+  private scroller: IntersectionObserver | null = null;
+  private applyFrame = 0;
+  private pausedUntil = 0;
   private observer: MutationObserver | null = null;
   private timer = 0;
   private applying = false;
@@ -47,19 +71,25 @@ export class PageTranslator {
     private readonly onBusy: (busy: boolean) => void,
   ) {
     this.known = loadStore();
+    // Keep what was learned even when the visitor leaves the page right away.
+    window.addEventListener("pagehide", () => this.saveNow());
   }
 
   setLanguage(language: SiteLanguage) {
     if (language === this.language) return;
     this.language = language;
     if (language === "en") {
-      this.translateWithin(document.body);
       this.translateTitle();
+      this.translateWithin(document.body);
       this.watch();
     } else {
       this.observer?.disconnect();
       this.observer = null;
+      this.scroller?.disconnect();
+      this.scroller = null;
+      this.later.clear();
       window.clearTimeout(this.timer);
+      window.cancelAnimationFrame(this.applyFrame);
       this.waiting.clear();
       this.onBusy(false);
       this.restore();
@@ -72,6 +102,33 @@ export class PageTranslator {
 
   private skipped(element: Element | null) {
     return !element || Boolean(element.closest(SKIP));
+  }
+
+  /** Whether the element is on the screen or close to it (hidden elements wait until shown). */
+  private near(element: Element) {
+    if (element.closest("head") || typeof IntersectionObserver === "undefined") return true;
+    if (this.later.has(element)) return false;
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return false;
+    return rect.bottom > -NEAR && rect.top < window.innerHeight + NEAR;
+  }
+
+  /** Text of this element is asked for when the element comes near the screen. */
+  private wait(element: Element) {
+    if (this.later.has(element)) return;
+    this.scroller ??= new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          this.scroller?.unobserve(entry.target);
+          this.later.delete(entry.target);
+          if (this.language === "en") this.translateWithin(entry.target);
+        }
+      },
+      { rootMargin: `${NEAR}px 0px` },
+    );
+    this.later.add(element);
+    this.scroller.observe(element);
   }
 
   private translateWithin(root: Node) {
@@ -94,9 +151,11 @@ export class PageTranslator {
     if (record && record.shown === value) return; // already ours
     if (!ARABIC.test(value)) return;
     const { before, core, after } = split(value);
-    const english = this.known.get(core);
+    const english = localEnglish(core) ?? this.known.get(core);
     if (english === undefined) {
-      this.queue(core);
+      if (this.waiting.has(core) || this.inflight.has(core)) return;
+      if (this.near(node.parentElement!)) this.queue(core);
+      else this.wait(node.parentElement!);
       return;
     }
     const shown = before + english + after;
@@ -111,9 +170,11 @@ export class PageTranslator {
       if (!value || !ARABIC.test(value)) continue;
       const records = this.attributeOriginals.get(element);
       if (records?.get(name)?.shown === value) continue;
-      const english = this.known.get(value.trim());
+      const english = localEnglish(value.trim()) ?? this.known.get(value.trim());
       if (english === undefined) {
-        this.queue(value.trim());
+        if (this.waiting.has(value.trim()) || this.inflight.has(value.trim())) continue;
+        if (this.near(element)) this.queue(value.trim());
+        else this.wait(element);
         continue;
       }
       const map = records ?? new Map();
@@ -138,16 +199,19 @@ export class PageTranslator {
   }
 
   private queue(text: string) {
-    if (!text || this.waiting.has(text)) return;
+    if (!text || this.waiting.has(text) || this.inflight.has(text)) return;
+    if (Date.now() < this.pausedUntil) return; // the last request failed: wait a little before asking again
     this.waiting.add(text);
+    this.onBusy(true);
     window.clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => void this.fetchWaiting(), 120);
+    this.timer = window.setTimeout(() => void this.fetchWaiting(), 30);
   }
 
   private async fetchWaiting() {
     const texts = [...this.waiting];
     this.waiting.clear();
     if (!texts.length || this.language !== "en") return;
+    texts.forEach((text) => this.inflight.add(text));
     const batches: string[][] = [[]];
     let chars = 0;
     for (const text of texts) {
@@ -160,38 +224,56 @@ export class PageTranslator {
         chars += text.length;
       }
     }
-    this.onBusy(true);
-    try {
-      await Promise.all(
-        batches.map(async (batch) => {
+    // A few requests at a time; each answer is shown as soon as it arrives.
+    let next = 0;
+    let failed: string | null = null;
+    const worker = async () => {
+      while (next < batches.length) {
+        const batch = batches[next++]!;
+        try {
           const answers = await this.translate(batch.map((t) => t.slice(0, 2000)));
           batch.forEach((text, index) => this.known.set(text, answers[index] ?? text));
-        }),
-      );
-      this.onProblem(null);
-      this.save();
-    } catch (error) {
-      console.warn("Translation failed", error);
-      this.onProblem(error instanceof Error ? error.message : "TRANSLATION_UNAVAILABLE");
-    } finally {
-      this.onBusy(this.waiting.size > 0);
-    }
-    if (this.language === "en") {
-      this.translateWithin(document.body);
+          this.save();
+          this.scheduleApply();
+        } catch (error) {
+          console.warn("Translation failed", error);
+          failed = error instanceof Error ? error.message : "TRANSLATION_UNAVAILABLE";
+          this.pausedUntil = Date.now() + 10_000;
+          window.setTimeout(() => this.scheduleApply(), 10_500); // then try again by itself
+        } finally {
+          batch.forEach((text) => this.inflight.delete(text));
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL, batches.length) }, worker));
+    this.onProblem(failed);
+    this.onBusy(this.waiting.size > 0 || this.inflight.size > 0);
+  }
+
+  /** Shows the newly known translations (once per frame, however many answers arrived). */
+  private scheduleApply() {
+    if (this.applyFrame) return;
+    this.applyFrame = window.requestAnimationFrame(() => {
+      this.applyFrame = 0;
+      if (this.language !== "en") return;
       this.translateTitle();
-    }
+      this.translateWithin(document.body);
+    });
   }
 
   private save() {
     window.clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => {
-      try {
-        const entries = [...this.known.entries()].slice(-STORE_LIMIT);
-        localStorage.setItem(STORE_KEY, JSON.stringify(entries));
-      } catch {
-        // Browser storage full or blocked: translations are simply asked again next time.
-      }
-    }, 500);
+    this.saveTimer = window.setTimeout(() => this.saveNow(), 300);
+  }
+
+  private saveNow() {
+    window.clearTimeout(this.saveTimer);
+    try {
+      const entries = [...this.known.entries()].slice(-STORE_LIMIT);
+      localStorage.setItem(STORE_KEY, JSON.stringify(entries));
+    } catch {
+      // Browser storage full or blocked: translations are simply asked again next time.
+    }
   }
 
   private watch() {

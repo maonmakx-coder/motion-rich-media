@@ -62,6 +62,18 @@ describe("«الترجمة»: translating the page text", () => {
     translator.stop();
   });
 
+  it("writes numbers in English digits at once, without asking the server", async () => {
+    document.body.innerHTML = "<span>١٤</span><span>٧٪</span>";
+    const translate = vi.fn(async (texts: string[]) => texts);
+    const translator = new PageTranslator(translate, () => undefined, () => undefined);
+    translator.setLanguage("en");
+    await wait();
+    expect(document.body.textContent).toBe("147%");
+    expect(translate).not.toHaveBeenCalled();
+    translator.setLanguage("ar");
+    expect(document.body.textContent).toBe("١٤٧٪");
+  });
+
   it("keeps the Arabic text and reports when translation is unavailable", async () => {
     document.body.innerHTML = "<p>تحميل</p>";
     const problems: Array<string | null> = [];
