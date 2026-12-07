@@ -6,6 +6,8 @@ type A11y = {
   contrast: boolean;
   calm: boolean;
   dark: boolean;
+  /** Changes each time motion is turned back on: give it as `key` to looping animations so they restart. */
+  motionRun: number;
   setScale: (n: number) => void;
   toggleContrast: () => void;
   toggleCalm: () => void;
@@ -20,6 +22,7 @@ export function A11yProvider({ children }: { children: ReactNode }) {
   const [calm, setCalm] = useState(false);
   const [dark, setDark] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [motionRun, setMotionRun] = useState(0);
 
   // Read preferences after hydration. Do not write defaults back to storage before
   // the saved values have been restored.
@@ -42,9 +45,29 @@ export function A11yProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // «إيقاف الحركة» pauses the videos that are playing (and decorative videos that would start by
+  // themselves); «تشغيل الحركة» plays exactly those again.
   useEffect(() => {
     if (!calm) return;
-    document.querySelectorAll("video").forEach((video) => video.pause());
+    const pause = (video: HTMLVideoElement) => {
+      if (video.paused) return;
+      video.dataset["calmPaused"] = "true";
+      video.pause();
+    };
+    document.querySelectorAll("video").forEach(pause);
+    const onPlay = (event: Event) => {
+      const video = event.target;
+      if (video instanceof HTMLVideoElement && video.autoplay && video.muted && video.loop) pause(video);
+    };
+    document.addEventListener("play", onPlay, true);
+    return () => {
+      document.removeEventListener("play", onPlay, true);
+      document.querySelectorAll<HTMLVideoElement>("video").forEach((video) => {
+        const wasPlaying = video.dataset["calmPaused"] === "true";
+        delete video.dataset["calmPaused"];
+        if (wasPlaying || (video.paused && video.autoplay && video.muted && video.loop)) void video.play().catch(() => undefined);
+      });
+    };
   }, [calm]);
 
   useEffect(() => {
@@ -70,7 +93,12 @@ export function A11yProvider({ children }: { children: ReactNode }) {
         dark,
         setScale: (n) => setScale(Math.min(1.4, Math.max(0.9, Math.round(n * 10) / 10))),
         toggleContrast: () => setContrast((v) => !v),
-        toggleCalm: () => setCalm((v) => !v),
+        motionRun,
+        toggleCalm: () =>
+          setCalm((v) => {
+            if (v) setMotionRun((n) => n + 1);
+            return !v;
+          }),
         toggleDark: () => setDark((v) => !v),
       }}
     >
