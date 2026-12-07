@@ -250,6 +250,8 @@ export function SignLanguageAssist() {
     root.querySelectorAll("[data-sign-language-action]").forEach((button) => button.remove());
 
     const applyTextOverrides = () => {
+      // While the page is shown in English («الترجمة»), the Arabic text overrides wait.
+      if (document.documentElement.dataset["pageLang"] === "en") return;
       const blocks = Array.from(root.querySelectorAll<HTMLElement>(TEXT_BLOCKS)).filter((element) => {
         if (
           element.closest(

@@ -1,3 +1,4 @@
+import { TranslationMenu } from "@/components/site/translation";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion, useScroll, useMotionValueEvent } from "motion/react";
 import { Mail, Menu, Minus, Moon, Pause, Phone, Play, Plus, Search, Sun, X } from "lucide-react";
@@ -70,6 +71,9 @@ export function Header() {
               <button aria-label="تصغير الخط" onClick={() => a11y.setScale(a11y.scale - 0.1)} className="grid size-7 place-items-center rounded-md hover:bg-ink-foreground/10">
                 <Minus className="size-3.5" />
               </button>
+            </div>
+            <div className="flex items-center gap-0.5">
+              <TranslationMenu />
             </div>
             <div className="flex items-center gap-0.5">
               <button aria-pressed={a11y.dark} aria-label={a11y.dark ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن"} onClick={a11y.toggleDark} className="flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10">
