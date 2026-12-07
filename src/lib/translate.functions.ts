@@ -6,13 +6,21 @@ import { supabaseUrl } from "@/lib/server-env";
 // Translation of the site's Arabic text into English («الترجمة» in the reading toolbar), through
 // Lovable's AI gateway. The key stays on the server. Every text is translated once: answers are kept
 // in memory and in the shared table public.site_translations, so later visitors get them at once.
+//
+// Reliability: the gateway limits how many calls arrive at once («busy», HTTP 429). Calls are
+// therefore few (larger chunks), limited to a few at a time, retried after a short wait (as the
+// gateway asks), and the last try goes to a second model. A chunk that still fails does not fail the
+// others: its texts come back as null and the page asks for them again a little later.
 const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-// A fast model without "thinking": short answers come back in about a second.
+// Fast models without "thinking": short answers come back in about a second.
 const MODEL = "google/gemini-2.5-flash-lite";
+const FALLBACK_MODEL = "google/gemini-2.5-flash";
 const MAX_TEXTS = 60;
 const MAX_TEXT_LENGTH = 2000;
 const MAX_TOTAL_LENGTH = 12000;
-const CHUNK = 20; // texts per gateway call; the calls run side by side
+const CHUNK = 30; // texts per gateway call
+const GATE = 3; // gateway calls at once from this server
+const TRIES = 3;
 const CACHE_LIMIT = 20000;
 const ARABIC = /[؀-ۿ]/;
 
@@ -21,6 +29,15 @@ const memory = new Map<string, string>();
 const PROMPT = `You translate the user interface and content of an Arabic university website (Faculty of Specific Education, Alexandria University) into clear, natural English.
 You receive a JSON object {"texts": [...]}; reply with ONLY a JSON object {"translations": [...]} with exactly one English string per input, in the same order.
 Rules: translate every Arabic word and keep all the meaning (never shorten or drop content); keep numbers, dates, times, emails, URLs, codes and punctuation; convert Arabic-Indic digits to Western digits; transliterate personal names; keep the same tone (short button labels stay short); never add explanations.`;
+
+class GatewayError extends Error {
+  constructor(
+    code: "TRANSLATION_BUSY" | "TRANSLATION_UNAVAILABLE",
+    readonly retryAfter = 0,
+  ) {
+    super(code);
+  }
+}
 
 function remember(text: string, english: string) {
   if (memory.size >= CACHE_LIMIT) memory.delete(memory.keys().next().value as string);
@@ -38,43 +55,84 @@ function store() {
   return url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 }
 
-async function askGateway(texts: string[], attempt = 0): Promise<string[]> {
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// At most GATE gateway calls at once; the others wait their turn.
+let running = 0;
+const queued: Array<() => void> = [];
+async function gated<T>(work: () => Promise<T>): Promise<T> {
+  if (running >= GATE) await new Promise<void>((resolve) => queued.push(resolve));
+  running++;
+  try {
+    return await work();
+  } finally {
+    running--;
+    queued.shift()?.();
+  }
+}
+
+/** One call to the gateway; answers exactly one English text per Arabic text, or throws. */
+async function callGateway(texts: string[], model: string): Promise<string[]> {
   const key = process.env["LOVABLE_API_KEY"];
-  if (!key) throw new Error("TRANSLATION_UNAVAILABLE");
-  const response = await fetch(GATEWAY_URL, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: MODEL,
-      temperature: 0,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: PROMPT },
-        { role: "user", content: JSON.stringify({ texts }) },
-      ],
+  if (!key) throw new GatewayError("TRANSLATION_UNAVAILABLE");
+  const response = await gated(() =>
+    fetch(GATEWAY_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: PROMPT },
+          { role: "user", content: JSON.stringify({ texts }) },
+        ],
+      }),
     }),
-  });
+  );
   if (!response.ok) {
     console.error("translate: gateway answered", response.status);
-    if ((response.status === 429 || response.status >= 500) && attempt === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 700));
-      return askGateway(texts, 1);
-    }
-    throw new Error(response.status === 429 ? "TRANSLATION_BUSY" : "TRANSLATION_UNAVAILABLE");
+    const seconds = Number(response.headers.get("retry-after"));
+    const busy = response.status === 429 || response.status >= 500;
+    throw new GatewayError(busy ? "TRANSLATION_BUSY" : "TRANSLATION_UNAVAILABLE", Number.isFinite(seconds) ? seconds * 1000 : 0);
   }
   const body = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
   const raw = body.choices?.[0]?.message?.content ?? "";
   const json = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
-  const parsed = z.object({ translations: z.array(z.string()) }).safeParse(JSON.parse(json || "{}"));
-  if (!parsed.success || parsed.data.translations.length !== texts.length) {
-    // A chunk that came back incomplete is retried once, in halves, before giving up.
-    if (attempt === 0 && texts.length > 1) {
+  let parsed;
+  try {
+    parsed = z.object({ translations: z.array(z.string()) }).safeParse(JSON.parse(json || "{}"));
+  } catch {
+    parsed = null;
+  }
+  if (!parsed?.success || parsed.data.translations.length !== texts.length) {
+    // A chunk that came back incomplete is asked again in halves.
+    if (texts.length > 1) {
       const half = Math.ceil(texts.length / 2);
-      return [...(await askGateway(texts.slice(0, half), 1)), ...(await askGateway(texts.slice(half), 1))];
+      const [a, b] = await Promise.all([callGateway(texts.slice(0, half), model), callGateway(texts.slice(half), model)]);
+      return [...a, ...b];
     }
-    throw new Error("TRANSLATION_UNAVAILABLE");
+    throw new GatewayError("TRANSLATION_BUSY");
   }
   return parsed.data.translations;
+}
+
+/** Tries again after a short wait when the gateway is busy; the last try uses the second model. */
+async function askGateway(texts: string[]): Promise<string[]> {
+  let last: unknown;
+  for (let attempt = 0; attempt < TRIES; attempt++) {
+    try {
+      return await callGateway(texts, attempt === TRIES - 1 ? FALLBACK_MODEL : MODEL);
+    } catch (error) {
+      last = error;
+      if (error instanceof GatewayError && error.message === "TRANSLATION_UNAVAILABLE" && !process.env["LOVABLE_API_KEY"]) break;
+      if (attempt < TRIES - 1) {
+        const asked = error instanceof GatewayError ? error.retryAfter : 0;
+        await sleep(Math.min(Math.max(asked, 600 * 2 ** attempt + Math.random() * 300), 3000));
+      }
+    }
+  }
+  throw last;
 }
 
 export const translateTexts = createServerFn({ method: "POST" })
@@ -84,7 +142,7 @@ export const translateTexts = createServerFn({ method: "POST" })
       .refine((d) => d.texts.reduce((sum, t) => sum + t.length, 0) <= MAX_TOTAL_LENGTH, "too long")
       .parse(data),
   )
-  .handler(async ({ data }): Promise<{ translations: string[] }> => {
+  .handler(async ({ data }): Promise<{ translations: Array<string | null>; problem: string | null }> => {
     const texts = [...new Set(data.texts)].filter((t) => ARABIC.test(t));
     let missing = texts.filter((t) => !memory.has(t));
 
@@ -103,19 +161,24 @@ export const translateTexts = createServerFn({ method: "POST" })
       missing = missing.filter((t) => !memory.has(t));
     }
 
-    // 2. The rest from the gateway, in small chunks side by side.
+    // 2. The rest from the gateway, in chunks; a chunk that fails leaves only its own texts out.
+    let problem: string | null = null;
     if (missing.length) {
       const chunks: string[][] = [];
       for (let i = 0; i < missing.length; i += CHUNK) chunks.push(missing.slice(i, i + CHUNK));
       const fresh: Array<{ target_lang: string; source_hash: string; source: string; translated: string }> = [];
       await Promise.all(
         chunks.map(async (chunk) => {
-          const answers = await askGateway(chunk);
-          chunk.forEach((text, index) => {
-            const english = answers[index]!.trim() || text;
-            remember(text, english);
-            if (hashes.has(text)) fresh.push({ target_lang: "en", source_hash: hashes.get(text)!, source: text, translated: english });
-          });
+          try {
+            const answers = await askGateway(chunk);
+            chunk.forEach((text, index) => {
+              const english = answers[index]!.trim() || text;
+              remember(text, english);
+              if (hashes.has(text)) fresh.push({ target_lang: "en", source_hash: hashes.get(text)!, source: text, translated: english });
+            });
+          } catch (error) {
+            problem = error instanceof Error ? error.message : "TRANSLATION_UNAVAILABLE";
+          }
         }),
       );
       if (db && fresh.length) {
@@ -123,5 +186,6 @@ export const translateTexts = createServerFn({ method: "POST" })
         if (error) console.error("translate: cache write failed", error.message);
       }
     }
-    return { translations: data.texts.map((t) => memory.get(t) ?? t) };
+    // Texts without Arabic letters come back as they are; texts not translated yet come back as null.
+    return { translations: data.texts.map((t) => (ARABIC.test(t) ? memory.get(t) ?? null : t)), problem };
   });

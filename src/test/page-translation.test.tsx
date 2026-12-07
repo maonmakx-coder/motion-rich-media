@@ -74,14 +74,54 @@ describe("«الترجمة»: translating the page text", () => {
     expect(document.body.textContent).toBe("١٤٧٪");
   });
 
-  it("keeps the Arabic text and reports when translation is unavailable", async () => {
-    document.body.innerHTML = "<p>تحميل</p>";
-    const problems: Array<string | null> = [];
-    const translator = new PageTranslator(async () => Promise.reject(new Error("TRANSLATION_UNAVAILABLE")), (p) => problems.push(p), () => undefined);
-    translator.setLanguage("en");
-    await wait();
-    expect(document.body.textContent).toBe("تحميل");
-    expect(problems).toContain("TRANSLATION_UNAVAILABLE");
-    translator.stop();
+  it("keeps the Arabic text, retries by itself when the service is busy, and tells only after repeated failures", async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = "<p>تحميل</p>";
+      const problems: Array<string | null> = [];
+      let calls = 0;
+      const translate = vi.fn(async (texts: string[]) => {
+        calls++;
+        if (calls <= 3) throw new Error("TRANSLATION_BUSY");
+        return texts.map((t) => dictionary[t] ?? t);
+      });
+      const translator = new PageTranslator(translate, (p) => problems.push(p), () => undefined);
+      translator.setLanguage("en");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(document.body.textContent).toBe("تحميل");
+      expect(problems.filter(Boolean)).toEqual([]); // the first failures are retried quietly
+      await vi.advanceTimersByTimeAsync(1600); // second try
+      await vi.advanceTimersByTimeAsync(3100); // third try: now the visitor is told
+      expect(problems).toContain("TRANSLATION_RETRYING");
+      await vi.advanceTimersByTimeAsync(6100); // fourth try succeeds
+      expect(document.body.textContent).toBe("Download");
+      expect(problems[problems.length - 1]).toBeNull();
+      translator.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks again only for the texts the server could not translate yet", async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = "<p>تحميل</p><p>خبر جديد</p>";
+      let first = true;
+      const translate = vi.fn(async (texts: string[]) => {
+        const answers = texts.map((t) => (first && t === "خبر جديد" ? null : dictionary[t] ?? t));
+        first = false;
+        return answers;
+      });
+      const translator = new PageTranslator(translate, () => undefined, () => undefined);
+      translator.setLanguage("en");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(document.body.textContent).toBe("Downloadخبر جديد");
+      await vi.advanceTimersByTimeAsync(1700);
+      expect(document.body.textContent).toBe("DownloadNew announcement");
+      expect(translate.mock.calls[1]![0]).toEqual(["خبر جديد"]);
+      translator.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

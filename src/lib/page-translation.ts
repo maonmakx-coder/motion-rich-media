@@ -8,7 +8,8 @@
 // further down the page is asked for only when the visitor scrolls near it.
 
 export type SiteLanguage = "ar" | "en";
-type Translate = (texts: string[]) => Promise<string[]>;
+/** English for each text, or null for a text the server could not translate yet (asked again later). */
+type Translate = (texts: string[]) => Promise<Array<string | null>>;
 
 const ARABIC = /[\u0600-\u06FF]/;
 /** Arabic letters (not only Arabic digits and punctuation). */
@@ -26,9 +27,14 @@ const ATTRIBUTES = ["placeholder", "title", "aria-label", "alt"] as const;
 const SKIP = "script,style,noscript,textarea,code,pre,[data-no-translate],[contenteditable='true']";
 const STORE_KEY = "site-translations-en";
 const STORE_LIMIT = 4000;
-const BATCH_TEXTS = 20;
-const BATCH_CHARS = 3000;
-const PARALLEL = 4;
+const BATCH_TEXTS = 30;
+const BATCH_CHARS = 4000;
+/** Requests at a time: few, so the translation service is not asked too much at once («busy»). */
+const PARALLEL = 2;
+/** Waits before asking again after a failure: 1.5 s, 3 s, 6 s … up to 20 s. */
+const retryDelay = (failures: number) => Math.min(1500 * 2 ** (failures - 1), 20_000);
+/** Failures in a row before the visitor is told (the earlier ones are retried quietly). */
+const TELL_AFTER = 3;
 /** How far outside the screen text is already translated (pixels). */
 const NEAR = 600;
 
@@ -60,6 +66,8 @@ export class PageTranslator {
   private scroller: IntersectionObserver | null = null;
   private applyFrame = 0;
   private pausedUntil = 0;
+  private failures = 0;
+  private retryTimer = 0;
   private observer: MutationObserver | null = null;
   private timer = 0;
   private applying = false;
@@ -89,7 +97,13 @@ export class PageTranslator {
       this.scroller = null;
       this.later.clear();
       window.clearTimeout(this.timer);
+      window.clearTimeout(this.retryTimer);
+      this.retryTimer = 0;
+      this.failures = 0;
+      this.pausedUntil = 0;
+      this.onProblem(null);
       window.cancelAnimationFrame(this.applyFrame);
+      this.applyFrame = 0;
       this.waiting.clear();
       this.onBusy(false);
       this.restore();
@@ -200,7 +214,7 @@ export class PageTranslator {
 
   private queue(text: string) {
     if (!text || this.waiting.has(text) || this.inflight.has(text)) return;
-    if (Date.now() < this.pausedUntil) return; // the last request failed: wait a little before asking again
+    if (Date.now() < this.pausedUntil) return; // the last request failed: it is asked again when the wait ends
     this.waiting.add(text);
     this.onBusy(true);
     window.clearTimeout(this.timer);
@@ -226,28 +240,51 @@ export class PageTranslator {
     }
     // A few requests at a time; each answer is shown as soon as it arrives.
     let next = 0;
-    let failed: string | null = null;
     const worker = async () => {
-      while (next < batches.length) {
+      while (next < batches.length && this.language === "en") {
         const batch = batches[next++]!;
+        let complete = false;
         try {
           const answers = await this.translate(batch.map((t) => t.slice(0, 2000)));
-          batch.forEach((text, index) => this.known.set(text, answers[index] ?? text));
+          complete = true;
+          batch.forEach((text, index) => {
+            const english = answers[index];
+            if (typeof english === "string") this.known.set(text, english);
+            else complete = false;
+          });
           this.save();
           this.scheduleApply();
         } catch (error) {
-          console.warn("Translation failed", error);
-          failed = error instanceof Error ? error.message : "TRANSLATION_UNAVAILABLE";
-          this.pausedUntil = Date.now() + 10_000;
-          window.setTimeout(() => this.scheduleApply(), 10_500); // then try again by itself
+          console.warn("Translation failed, trying again shortly", error);
         } finally {
           batch.forEach((text) => this.inflight.delete(text));
         }
+        if (complete) this.recovered();
+        else this.retryLater();
       }
     };
     await Promise.all(Array.from({ length: Math.min(PARALLEL, batches.length) }, worker));
-    this.onProblem(failed);
-    this.onBusy(this.waiting.size > 0 || this.inflight.size > 0);
+    this.onBusy(this.language === "en" && (this.waiting.size > 0 || this.inflight.size > 0 || this.retryTimer !== 0));
+  }
+
+  private recovered() {
+    if (!this.failures) return;
+    this.failures = 0;
+    this.onProblem(null);
+  }
+
+  /** Something was not translated: ask again by itself after a short, growing wait. */
+  private retryLater() {
+    this.failures++;
+    const delay = retryDelay(this.failures);
+    this.pausedUntil = Date.now() + delay;
+    if (this.failures >= TELL_AFTER) this.onProblem("TRANSLATION_RETRYING");
+    window.clearTimeout(this.retryTimer);
+    this.retryTimer = window.setTimeout(() => {
+      this.retryTimer = 0;
+      this.pausedUntil = 0;
+      this.scheduleApply();
+    }, delay);
   }
 
   /** Shows the newly known translations (once per frame, however many answers arrived). */
@@ -258,6 +295,7 @@ export class PageTranslator {
       if (this.language !== "en") return;
       this.translateTitle();
       this.translateWithin(document.body);
+      if (!this.waiting.size && !this.inflight.size && !this.retryTimer) this.onBusy(false);
     });
   }
 
