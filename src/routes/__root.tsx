@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 import { A11yProvider } from "@/components/site/a11y";
+import { SiteLanguageProvider } from "@/components/site/translation";
 import { Toaster } from "@/components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SignLanguageAssist } from "@/components/site/SignLanguageAssist";
@@ -137,6 +138,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <A11yProvider>
+        <SiteLanguageProvider>
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:right-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-gold focus:px-4 focus:py-2">
           تخطَّ إلى المحتوى
         </a>
@@ -151,6 +153,7 @@ function RootComponent() {
         <PasswordRecoveryRedirect />
         <VideoWatchTracker />
         <Toaster position="top-center" />
+        </SiteLanguageProvider>
       </A11yProvider>
     </QueryClientProvider>
   );

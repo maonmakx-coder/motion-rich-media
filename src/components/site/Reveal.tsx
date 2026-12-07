@@ -1,6 +1,7 @@
 import { motion, useInView, useMotionValue, useSpring, useTransform, animate } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useA11y } from "./a11y";
+import { useShownLanguage } from "./translation";
 
 type Dir = "up" | "down" | "left" | "right" | "zoom";
 
@@ -113,6 +114,16 @@ export function TiltCard({ children, className }: { children: ReactNode; classNa
 }
 
 export function SplitWords({ text, className, delay = 0 }: { text: string; className?: string; delay?: number }) {
+  // In English («الترجمة») the sentence is translated as a whole, so it is not split into words.
+  if (useShownLanguage() === "en") {
+    return (
+      <span className={className}>
+        <motion.span className="inline-block" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}>
+          {text}
+        </motion.span>
+      </span>
+    );
+  }
   return (
     <span className={className}>
       {text.split(" ").map((w, i) => (
