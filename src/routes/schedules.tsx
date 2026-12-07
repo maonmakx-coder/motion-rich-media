@@ -239,9 +239,9 @@ function SchedulesPage() {
                 <>
                 {isMobile && (
                   <div className="text-slate-900" data-mobile-lectures="">
-                    <div className="border-b-2 border-primary px-3 py-2.5">
-                      <h2 className="text-sm font-bold text-primary">الجدول الدراسي – {scopeTitle}</h2>
-                      <p className="mt-0.5 text-[11px] font-semibold text-slate-500">{dayTitle} · {visible.length} محاضرة</p>
+                    <div className="border-b-2 border-primary bg-[#EAF2FA] px-3 py-2.5 text-[#18365D]" data-timetable-title="">
+                      <h2 className="text-sm font-bold">الجدول الدراسي – {scopeTitle}</h2>
+                      <p className="mt-0.5 text-[11px] font-semibold">{dayTitle} · {visible.length} محاضرة</p>
                     </div>
                     {visible.length === 0 ? (
                       <div className="p-6 text-center">
@@ -284,12 +284,12 @@ function SchedulesPage() {
                 )}
                 <div className="overflow-x-auto" style={isMobile ? OFFSCREEN_SHEET_STYLE : undefined} aria-hidden={isMobile || undefined} inert={isMobile || undefined}>
                   <div ref={printRef} className="min-w-[680px] bg-white p-3 text-slate-900 sm:p-4">
-                    <div className="mb-3 flex flex-wrap items-end justify-between gap-2 border-b-2 border-primary pb-2">
+                    <div className="mb-3 flex flex-wrap items-end justify-between gap-2 rounded-t-md border-b-2 border-primary bg-[#EAF2FA] px-3 pb-2 pt-2 text-[#18365D]" data-timetable-title="">
                       <div>
-                        <p className="text-[11px] font-semibold text-slate-500">كلية التربية النوعية – جامعة الإسكندرية</p>
-                        <h2 className="text-base font-bold text-primary sm:text-lg">الجدول الدراسي – {scopeTitle}</h2>
+                        <p className="text-[11px] font-semibold">كلية التربية النوعية – جامعة الإسكندرية</p>
+                        <h2 className="text-base font-bold sm:text-lg">الجدول الدراسي – {scopeTitle}</h2>
                       </div>
-                      <p className="text-xs font-bold text-primary">{dayTitle} · {visible.length} محاضرة</p>
+                      <p className="text-xs font-bold">{dayTitle} · {visible.length} محاضرة</p>
                     </div>
                     {visible.length === 0 ? (
                       <div className="p-8 text-center">

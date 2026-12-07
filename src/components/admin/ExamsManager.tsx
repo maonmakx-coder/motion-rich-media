@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { departments, years } from "@/lib/site-data";
 import { EXAM_VIDEOS_GROUP, examVideoKey } from "@/lib/content-videos";
-import { EXAM_COLUMNS, EXAM_TYPES, examDayName, examTypeLabel, formatExamDate, sortExams, type Exam, type ExamType } from "@/lib/exams";
+import { EXAM_COLUMNS, EXAM_TYPES, examDayName, examTypeColor, examTypeLabel, formatExamDate, sortExams, type Exam, type ExamType } from "@/lib/exams";
 import { shortTime } from "@/lib/schedule";
 import { useSingleAction } from "@/hooks/use-single-action";
 import { LectureVideoField } from "@/components/admin/LectureVideoField";
@@ -318,7 +318,7 @@ export function ExamsManager({ videos = {}, onVideosRefresh = async () => undefi
                     <td className="whitespace-nowrap px-2 py-1.5"><span className="font-semibold">{examDayName(exam.exam_date)}</span> <bdi dir="ltr">{formatExamDate(exam.exam_date)}</bdi></td>
                     <td className="whitespace-nowrap px-2 py-1.5 tabular-nums"><TimeRange start={exam.start_time} end={exam.end_time} /></td>
                     <td className="px-2 py-1.5 font-semibold">{exam.subject_name}{videos[exam.id] && <span className="mr-1 rounded bg-primary/10 px-1 text-[10px] text-primary">فيديو ▶</span>}</td>
-                    <td className="whitespace-nowrap px-2 py-1.5">{examTypeLabel(exam.exam_type)}</td>
+                    <td className={`whitespace-nowrap px-2 py-1.5 ${examTypeColor(exam.exam_type)}`} data-exam-type={exam.exam_type}>{examTypeLabel(exam.exam_type)}</td>
                     <td className="px-2 py-1.5">{deptName(exam.dept_slug)} · {years[exam.year_index] ?? ""}</td>
                     <td className="px-2 py-1.5">{[exam.committee, exam.room].filter(Boolean).join(" – ") || "—"}</td>
                     <td className="whitespace-nowrap px-2 py-1.5"><LtrRange from={exam.seat_from} to={exam.seat_to} /></td>

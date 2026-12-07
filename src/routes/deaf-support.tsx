@@ -14,6 +14,7 @@ import { signTerms } from "@/lib/site-data";
 import { getPublicSiteData, type SignVideoRow } from "@/lib/site.functions";
 import { mediaUrl } from "@/lib/media";
 import { SignSlotButton } from "@/components/site/SignSlotButton";
+import { pageVideoKey, targetVideoKey } from "@/lib/sign-pages";
 
 export const Route = createFileRoute("/deaf-support")({
   staticData: { sitemap: true },
@@ -53,7 +54,7 @@ function WelcomingDepts() {
       <SectionTitle eyebrow="الأقسام" title="أقسام تستقبل الطلاب الصم وضعاف السمع" />
       <div className="mt-10 grid gap-8 md:grid-cols-2">
         {depts.map((d, i) => (
-          <Reveal key={d.slug} from={i ? "left" : "right"}>
+          <Reveal key={d.slug} from={i ? "left" : "right"} className="relative">
             <Link to="/departments/$slug" params={{ slug: d.slug }} className="group relative block h-96 overflow-hidden rounded-[2rem] shadow-lift">
               <img src={d.img} alt={d.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-[1.5s] group-hover:scale-110" />
               <div className="absolute inset-0 bg-card-overlay" />
@@ -63,6 +64,14 @@ function WelcomingDepts() {
                 <p className="mt-2 text-primary-foreground/85">{d.d}</p>
               </div>
             </Link>
+            {/* The department's sign-language video: «شاهد الفيديو ▶» at the top left of the picture
+                (beside the card link, not inside it), only when a video is saved. */}
+            <SignSlotButton
+              text={d.name}
+              label={`شرح قسم ${d.name}`}
+              extraKeys={[targetVideoKey("/departments", d.name), pageVideoKey(`/departments/${d.slug}`)]}
+              className="absolute left-4 top-4 z-10"
+            />
           </Reveal>
         ))}
       </div>

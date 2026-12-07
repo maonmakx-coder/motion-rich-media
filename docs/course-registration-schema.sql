@@ -518,3 +518,19 @@ UPDATE storage.buckets SET allowed_mime_types = ARRAY['video/mp4', 'video/webm']
 -- above was dropped, so visitors have no direct storage reads. The media route signs links with
 -- SUPABASE_SERVICE_ROLE_KEY only; hosts other than Lovable (e.g. Vercel) must set that key.
 -- DROP POLICY IF EXISTS "Public reads referenced site files" ON storage.objects;
+
+-- ---------------------------------------------------------------------------
+-- Migration: site_translations_cache
+-- Shared cache of the site's machine translations («الترجمة»): each Arabic text is translated once
+-- and reused for every visitor. Only the server (service role) reads and writes it.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.site_translations (
+  target_lang text NOT NULL CHECK (target_lang IN ('en')),
+  source_hash text NOT NULL,
+  source text NOT NULL,
+  translated text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (target_lang, source_hash)
+);
+ALTER TABLE public.site_translations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.site_translations FROM anon, authenticated;

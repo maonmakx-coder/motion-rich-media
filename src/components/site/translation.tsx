@@ -53,7 +53,17 @@ export function SiteLanguageProvider({ children }: { children: ReactNode }) {
     translator.current.setLanguage(language);
   }, [hydrated, language]);
 
-  return <Ctx.Provider value={{ language, setLanguage, busy, problem }}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={{ language, setLanguage, busy, problem }}>
+      {children}
+      {/* A small loading sign while text is being translated; the page stays usable meanwhile. */}
+      {language === "en" && busy && (
+        <div role="status" aria-live="polite" dir="ltr" lang="en" data-no-translate data-translation-progress className="pointer-events-none fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/90 px-3 py-1.5 text-xs font-semibold text-ink-foreground shadow-lg print:hidden">
+          <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" /> Translating…
+        </div>
+      )}
+    </Ctx.Provider>
+  );
 }
 
 export function useSiteLanguage() {
