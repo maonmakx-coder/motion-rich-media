@@ -27,6 +27,7 @@ import { Counter, Reveal, SplitWords, Stagger, StaggerItem } from "@/components/
 import { departments } from "@/lib/site-data";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaUrl } from "@/lib/media";
+import { useA11y } from "@/components/site/a11y";
 
 export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
@@ -77,6 +78,7 @@ function useHeroVideoSrc() {
 function Hero() {
   const ref = useRef<HTMLElement>(null);
   const heroVideoSrc = useHeroVideoSrc();
+  const { motionRun, calm } = useA11y();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const y = useTransform(scrollYProgress, [0, 1], ["0%", "35%"]);
   const scale = useTransform(scrollYProgress, [0, 1], [1, 1.15]);
@@ -174,10 +176,11 @@ function Hero() {
       </motion.div>
 
       <motion.a
+        key={`scroll-hint-${motionRun}`}
         href="#about"
         aria-label="انتقل للأسفل"
-        animate={{ y: [0, 12, 0] }}
-        transition={{ repeat: Infinity, duration: 2 }}
+        animate={calm ? { y: 0 } : { y: [0, 12, 0] }}
+        transition={calm ? { duration: 0 } : { repeat: Infinity, duration: 2 }}
         className="absolute bottom-8 left-1/2 -translate-x-1/2 grid size-12 place-items-center rounded-full border border-primary-foreground/40 text-primary-foreground"
       >
         <ChevronDown />
@@ -295,6 +298,7 @@ function Departments() {
 }
 
 function DeafFeature() {
+  const { motionRun, calm } = useA11y();
   const features = [
     { icon: Video, t: "فيديوهات بلغة الإشارة المصرية" },
     { icon: Eye, t: "تنبيهات مرئية بدل الصوتية" },
@@ -343,8 +347,9 @@ function DeafFeature() {
             </Link>
           </div>
           <motion.div
-            animate={{ y: [0, -14, 0] }}
-            transition={{ repeat: Infinity, duration: 5 }}
+            key={`float-badge-${motionRun}`}
+            animate={calm ? { y: 0 } : { y: [0, -14, 0] }}
+            transition={calm ? { duration: 0 } : { repeat: Infinity, duration: 5 }}
             className="absolute -bottom-6 -right-4 flex items-center gap-3 rounded-2xl bg-card p-4 text-card-foreground shadow-lift"
           >
             <HandHelping className="size-8 text-terracotta" />

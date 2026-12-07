@@ -188,6 +188,24 @@
 }
 .dark img:not([data-keep-original]) { color-scheme: light; }
 
+/* Dark mode legibility. Text written on the photo/navy surfaces (header, page heroes, cards over
+   pictures, sea gradients) uses "primary-foreground", which is white in the light theme; in the dark
+   theme it must stay white too. Only on the gold "primary" surfaces (buttons, badges) is it dark. */
+.dark {
+  --primary-foreground: oklch(0.98 0.005 85);
+  --foreground: oklch(0.97 0.008 85);
+  --card-foreground: oklch(0.97 0.008 85);
+  --popover-foreground: oklch(0.97 0.008 85);
+  --secondary-foreground: oklch(0.96 0.01 85);
+  --accent-foreground: oklch(0.97 0.008 85);
+  --muted-foreground: oklch(0.86 0.015 85);
+  --sidebar-foreground: oklch(0.97 0.008 85);
+  --sidebar-accent-foreground: oklch(0.97 0.008 85);
+}
+.dark :is(.bg-primary, [class*="bg-primary "], [class*="bg-primary/"], [class$="bg-primary"]) {
+  --primary-foreground: oklch(0.2 0.05 258);
+}
+
 /* High-contrast accessibility mode (not a theme toggle): maximum legibility */
 .hc {
   --background: oklch(1 0 0);
@@ -308,3 +326,33 @@
 .reduce-motion {
   scroll-behavior: auto !important;
 }
+.dark .text-destructive { color: oklch(0.74 0.16 25); }
+
+/* Dark mode: a few printable "paper" tables (schedules, exam timetable, deaf-support cards) use fixed
+   white/slate colours. On screen in the dark theme they follow the dark surfaces with white text;
+   printing keeps the white paper. */
+@media screen {
+  .dark :is(.bg-white, [class*="bg-white/"]) { background-color: var(--card); }
+  .dark .bg-slate-100 { background-color: var(--muted); }
+  .dark :is(.text-black, .text-slate-900, .text-slate-800) { color: var(--foreground); }
+  .dark :is(.text-slate-600, .text-slate-500) { color: var(--muted-foreground); }
+  .dark :is(.border-slate-800, .border-slate-500) { border-color: oklch(0.6 0.02 258); }
+  /* Solid status colours behind white text. */
+  .dark .bg-success { background-color: oklch(0.5 0.12 155); }
+  .dark .bg-destructive { background-color: oklch(0.55 0.2 25); }
+}
+
+/* A clearly visible, easy-to-grab scrollbar for lists and tables that scroll inside themselves. */
+.scroll-panel {
+  scrollbar-width: auto;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 70%, transparent) var(--muted);
+  scrollbar-gutter: stable;
+}
+.scroll-panel::-webkit-scrollbar { width: 12px; height: 12px; }
+.scroll-panel::-webkit-scrollbar-track { background: var(--muted); border-radius: 9999px; }
+.scroll-panel::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  border: 3px solid var(--muted);
+  border-radius: 9999px;
+}
+.scroll-panel::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground); }

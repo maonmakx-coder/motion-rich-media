@@ -1,5 +1,6 @@
 import { motion, useInView, useMotionValue, useSpring, useTransform, animate } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useA11y } from "./a11y";
 
 type Dir = "up" | "down" | "left" | "right" | "zoom";
 
@@ -69,11 +70,16 @@ export function Counter({ to, suffix = "" }: { to: number; suffix?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true });
   const [val, setVal] = useState(0);
+  const { calm } = useA11y();
   useEffect(() => {
     if (!inView) return;
+    if (calm) {
+      setVal(to); // motion paused: show the number without counting up
+      return;
+    }
     const c = animate(0, to, { duration: 2.2, ease: "easeOut", onUpdate: (v) => setVal(Math.round(v)) });
     return () => c.stop();
-  }, [inView, to]);
+  }, [inView, to, calm]);
   return (
     <span ref={ref}>
       {val.toLocaleString("ar-EG", { useGrouping: false })}

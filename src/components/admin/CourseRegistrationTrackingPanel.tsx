@@ -317,8 +317,8 @@ export function CourseRegistrationTrackingPanel() {
         <p className="rounded-xl bg-muted p-5 text-muted-foreground">لا يوجد طلاب مطابقون لهذه الاختيارات. جرّب قسمًا أو فرقة أخرى، أو اضغط «عرض كل الطلاب».</p>
       ) : (
         <>
-          {/* Phones: one card per student with the same details as the table. */}
-          <ul className="space-y-3 lg:hidden">
+          {/* Phones: one card per student with the same details as the table, scrolled inside the list. */}
+          <ul aria-label="قائمة الطلاب" tabIndex={0} data-students-scroll className="scroll-panel max-h-[70vh] space-y-3 overflow-y-auto overscroll-contain pe-1 lg:hidden">
             {visibleRows.map((row) => {
               const names = courseNamesOf(row);
               return (
@@ -341,10 +341,11 @@ export function CourseRegistrationTrackingPanel() {
               );
             })}
           </ul>
-          {/* Larger screens: table, ordered by status then most recent save. */}
-          <div className="hidden overflow-x-auto rounded-xl border border-border lg:block">
+          {/* Larger screens: table, ordered by status then most recent save. It scrolls inside itself
+              with the column titles kept at the top. */}
+          <div role="region" aria-label="جدول الطلاب" tabIndex={0} data-students-scroll className="scroll-panel hidden max-h-[70vh] overflow-auto overscroll-contain rounded-xl border border-border lg:block">
             <table className="w-full text-right text-sm">
-              <thead className="bg-muted text-muted-foreground">
+              <thead className="sticky top-0 z-10 bg-muted text-muted-foreground shadow-[0_1px_0_var(--border)]">
                 <tr>
                   <th scope="col" className="p-3 font-semibold">اسم الطالب</th>
                   <th scope="col" className="p-3 font-semibold">القسم</th>

@@ -348,7 +348,7 @@ export function SignLanguageAssist() {
           <Hand className="size-4" aria-hidden="true" />
           <span className="text-center">لغة الإشارة</span>
           {/* The current page or department, under «لغة الإشارة»; it follows the page automatically. */}
-          <span id="sign-tab-page" data-testid="sign-tab-page" className="mt-1 block w-full border-t border-gold/60 pt-1 text-center text-gold">{pageLabel}</span>
+          <span id="sign-tab-page" data-testid="sign-tab-page" className="mt-1 block w-full border-t border-gold/60 pt-1 text-center text-gold dark:text-primary-foreground">{pageLabel}</span>
         </button>
       </div>
 

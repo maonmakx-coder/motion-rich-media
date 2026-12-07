@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion, useScroll, useMotionValueEvent } from "motion/react";
-import { Contrast, Mail, Menu, Minus, Moon, Pause, Phone, Plus, Search, Sun, X } from "lucide-react";
+import { Contrast, Mail, Menu, Minus, Moon, Pause, Phone, Play, Plus, Search, Sun, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { college } from "@/lib/site-data";
@@ -82,8 +82,8 @@ export function Header() {
               </button>
             </div>
             <div className="flex items-center gap-0.5">
-              <button aria-pressed={a11y.calm} aria-label="إيقاف الحركة" onClick={a11y.toggleCalm} className={cn("flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10", a11y.calm && "bg-gold text-gold-foreground")}>
-                <Pause className="size-3.5" /> <span className="hidden sm:inline">إيقاف الحركة</span>
+              <button aria-label={a11y.calm ? "تشغيل الحركة" : "إيقاف الحركة"} onClick={a11y.toggleCalm} data-motion-toggle={a11y.calm ? "paused" : "running"} className={cn("flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10", a11y.calm && "bg-gold text-gold-foreground")}>
+                {a11y.calm ? <Play className="size-3.5" /> : <Pause className="size-3.5" />} <span className="hidden sm:inline">{a11y.calm ? "تشغيل الحركة" : "إيقاف الحركة"}</span>
               </button>
             </div>
           </div>
