@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion, useScroll, useMotionValueEvent } from "motion/react";
-import { Contrast, Mail, Menu, Minus, Moon, Pause, Phone, Play, Plus, Search, Sun, X } from "lucide-react";
+import { Mail, Menu, Minus, Moon, Pause, Phone, Play, Plus, Search, Sun, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { college } from "@/lib/site-data";
@@ -69,11 +69,6 @@ export function Header() {
             <div className="flex items-center gap-0.5">
               <button aria-label="تصغير الخط" onClick={() => a11y.setScale(a11y.scale - 0.1)} className="grid size-7 place-items-center rounded-md hover:bg-ink-foreground/10">
                 <Minus className="size-3.5" />
-              </button>
-            </div>
-            <div className="flex items-center gap-0.5">
-              <button aria-pressed={a11y.contrast} aria-label="التباين العالي" onClick={a11y.toggleContrast} className={cn("flex h-7 items-center gap-1 rounded-md px-2 hover:bg-ink-foreground/10", a11y.contrast && "bg-gold text-gold-foreground")}>
-                <Contrast className="size-3.5" /> <span className="hidden sm:inline">تباين</span>
               </button>
             </div>
             <div className="flex items-center gap-0.5">

@@ -3,13 +3,11 @@ import { MotionConfig } from "motion/react";
 
 type A11y = {
   scale: number;
-  contrast: boolean;
   calm: boolean;
   dark: boolean;
   /** Changes each time motion is turned back on: give it as `key` to looping animations so they restart. */
   motionRun: number;
   setScale: (n: number) => void;
-  toggleContrast: () => void;
   toggleCalm: () => void;
   toggleDark: () => void;
 };
@@ -18,7 +16,6 @@ const Ctx = createContext<A11y | null>(null);
 
 export function A11yProvider({ children }: { children: ReactNode }) {
   const [scale, setScale] = useState(1);
-  const [contrast, setContrast] = useState(false);
   const [calm, setCalm] = useState(false);
   const [dark, setDark] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -34,7 +31,6 @@ export function A11yProvider({ children }: { children: ReactNode }) {
         if (typeof saved["scale"] === "number" && Number.isFinite(saved["scale"])) {
           setScale(Math.min(1.4, Math.max(0.9, Math.round(saved["scale"] * 10) / 10)));
         }
-        setContrast(saved["contrast"] === true);
         setCalm(saved["calm"] === true);
         setDark(saved["dark"] === true);
       }
@@ -74,25 +70,22 @@ export function A11yProvider({ children }: { children: ReactNode }) {
     if (!hydrated) return;
     const root = document.documentElement;
     root.style.setProperty("--font-scale", String(scale));
-    root.classList.toggle("hc", contrast);
     root.classList.toggle("reduce-motion", calm);
     root.classList.toggle("dark", dark);
     try {
-      localStorage.setItem("a11y", JSON.stringify({ scale, contrast, calm, dark }));
+      localStorage.setItem("a11y", JSON.stringify({ scale, calm, dark }));
     } catch {
       // The controls remain usable when browser storage is unavailable.
     }
-  }, [hydrated, scale, contrast, calm, dark]);
+  }, [hydrated, scale, calm, dark]);
 
   return (
     <Ctx.Provider
       value={{
         scale,
-        contrast,
         calm,
         dark,
         setScale: (n) => setScale(Math.min(1.4, Math.max(0.9, Math.round(n * 10) / 10))),
-        toggleContrast: () => setContrast((v) => !v),
         motionRun,
         toggleCalm: () =>
           setCalm((v) => {
