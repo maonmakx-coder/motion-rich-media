@@ -336,3 +336,37 @@
   border-radius: 9999px;
 }
 .scroll-panel::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground); }
+
+/* English site («الترجمة» → English): the main menu keeps one size for every name (14px, like the
+   Arabic menu), stays on one line where it fits, and only on narrower screens wraps a long name onto
+   a balanced second line, whole words only. */
+html[data-page-lang="en"] [data-main-nav] {
+  gap: 0.125rem;
+}
+html[data-page-lang="en"] [data-nav-link] {
+  font-size: 0.875rem;
+  line-height: 1.25;
+  padding-inline: 0.375rem;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  hyphens: none;
+}
+@media (min-width: 1280px) {
+  html[data-page-lang="en"] [data-nav-link] {
+    white-space: nowrap;
+    padding-inline: 0.625rem;
+  }
+}
+/* The college name beside the emblem, in English: two tidy lines inside the bar (the Arabic name is
+   left as it is). */
+html[data-page-lang="en"] [data-logo-text] > :first-child {
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  max-width: 11rem;
+  text-wrap: balance;
+}
+html[data-page-lang="en"] [data-logo-text] > :last-child {
+  white-space: nowrap;
+}
