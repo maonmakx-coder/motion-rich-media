@@ -5,6 +5,8 @@ import { translateTexts } from "@/lib/translate.functions";
 import { PageTranslator, type SiteLanguage } from "@/lib/page-translation";
 
 const LANGUAGE_KEY = "site-language";
+/** Shown (in Arabic) only when translation keeps failing; the page keeps trying by itself. */
+const PROBLEM_NOTE = "تتعذّر ترجمة بعض النصوص الآن، وستتم إعادة المحاولة تلقائيًا.";
 
 type SiteLanguageState = {
   language: SiteLanguage;
@@ -56,10 +58,16 @@ export function SiteLanguageProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{ language, setLanguage, busy, problem }}>
       {children}
-      {/* A small loading sign while text is being translated; the page stays usable meanwhile. */}
-      {language === "en" && busy && (
-        <div role="status" aria-live="polite" dir="ltr" lang="en" data-no-translate data-translation-progress className="pointer-events-none fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/90 px-3 py-1.5 text-xs font-semibold text-ink-foreground shadow-lg print:hidden">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" /> Translating…
+      {/* A small loading sign while text is being translated; the page stays usable meanwhile. When
+          translation keeps failing, a calm Arabic note says so (it is retried by itself). */}
+      {language === "en" && (problem || busy) && (
+        <div role="status" aria-live="polite" data-no-translate data-translation-progress className="pointer-events-none fixed bottom-4 left-1/2 z-[80] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-ink/90 px-3 py-1.5 text-xs font-semibold text-ink-foreground shadow-lg print:hidden">
+          <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+          {problem ? (
+            <span dir="rtl" lang="ar" data-translation-notice>{PROBLEM_NOTE}</span>
+          ) : (
+            <span dir="ltr" lang="en">Translating…</span>
+          )}
         </div>
       )}
     </Ctx.Provider>
@@ -105,8 +113,8 @@ export function TranslationMenu() {
           ))}
         </DropdownMenuRadioGroup>
         {problem && language === "en" && (
-          <p role="status" dir="ltr" lang="en" className="mt-1 border-t border-border px-2 pt-1.5 text-xs text-destructive">
-            {problem === "TRANSLATION_BUSY" ? "Translation is busy, please try again in a moment." : "Translation is not available right now."}
+          <p role="status" dir="rtl" lang="ar" className="mt-1 border-t border-border px-2 pt-1.5 text-xs text-muted-foreground">
+            {PROBLEM_NOTE}
           </p>
         )}
       </DropdownMenuContent>
