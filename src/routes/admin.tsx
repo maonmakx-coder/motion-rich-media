@@ -267,7 +267,7 @@ function AdminPage() {
   }
 
   async function refreshLectures() {
-    // «status» (مؤكدة / قريبًا / إجازة) is newer than the generated database types.
+    // «status» (مؤكدة / قيد التأكيد / إجازة) is newer than the generated database types.
     const { data, error } = await (supabase as unknown as SupabaseClient).from("schedule_lectures")
       .select("id,dept_slug,year_index,day_of_week,start_time,end_time,subject_name,lecture_type,instructor_name,room,location,status")
       .order("day_of_week", { ascending: true })
