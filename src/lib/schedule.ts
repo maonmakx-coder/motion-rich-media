@@ -29,7 +29,7 @@ export type LectureStatus = "confirmed" | "soon" | "off";
 
 export const LECTURE_STATUSES: { value: LectureStatus; label: string; active: string; idle: string; dot: string }[] = [
   { value: "confirmed", label: "مؤكدة", active: "border-success bg-success text-white", idle: "border-success/40 text-success hover:bg-success/10", dot: "bg-success" },
-  { value: "soon", label: "قريبًا", active: "border-gold bg-gold text-gold-foreground", idle: "border-gold/70 text-foreground hover:bg-gold/15", dot: "bg-gold" },
+  { value: "soon", label: "قيد التأكيد", active: "border-gold bg-gold text-gold-foreground", idle: "border-gold/70 text-foreground hover:bg-gold/15", dot: "bg-gold" },
   { value: "off", label: "إجازة", active: "border-destructive bg-destructive text-white", idle: "border-destructive/40 text-destructive hover:bg-destructive/10", dot: "bg-destructive" },
 ];
 

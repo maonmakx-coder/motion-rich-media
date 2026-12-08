@@ -88,10 +88,10 @@ describe("admin «المحاضرات المسجلة»", () => {
     expect(within(group).getByRole("button", { name: "إجازة" })).toHaveAttribute("aria-pressed", "true");
     const other = screen.getByRole("group", { name: "حالة محاضرة حاسب" });
     await act(async () => {
-      fireEvent.click(within(other).getByRole("button", { name: "قريبًا" }));
+      fireEvent.click(within(other).getByRole("button", { name: "قيد التأكيد" }));
     });
     expect(db.updates).toEqual([{ values: { status: "soon" }, id: "حاسب" }]);
-    expect(within(other).getByRole("button", { name: "قريبًا" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(other).getByRole("button", { name: "قيد التأكيد" })).toHaveAttribute("aria-pressed", "true");
     expect(within(group).getByRole("button", { name: "إجازة" })).toHaveAttribute("aria-pressed", "true");
     expect(props.onRefresh).toHaveBeenCalled();
   });

@@ -259,7 +259,7 @@ function SchedulesPage() {
                                 <li key={item.id} className="px-3 py-2.5" data-lecture-card="">
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="rounded-md bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground tabular-nums"><TimeRange start={item.start_time} end={item.end_time} /></span>
-                                    <span className={`inline-flex items-center rounded-full border px-2 py-px text-[10px] font-bold ${status.active}`} data-lecture-status={status.value}>{status.label}</span>
+                                    <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-px text-[10px] font-bold ${status.active}`} data-lecture-status={status.value}>{status.label}</span>
                                   </div>
                                   <p className="mt-1.5 text-sm font-bold leading-snug">{item.subject_name}</p>
                                   {showScopeInRows && <p className="text-[10px] text-slate-500">{departmentName(item.dept_slug)} · {years[item.year_index] ?? ""}</p>}
@@ -343,7 +343,7 @@ function SchedulesPage() {
                                     <td className="border border-primary/15 px-2 py-1.5">{item.instructor_name || "—"}</td>
                                     <td className="border border-primary/15 px-2 py-1.5">{[item.room, item.location].filter(Boolean).join(" – ") || "—"}</td>
                                     <td className="border border-primary/15 px-2 py-1.5 text-center">
-                                      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-px text-[10px] font-bold ${status.active}`} data-lecture-status={status.value}>{status.label}</span>
+                                      <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-px text-[10px] font-bold ${status.active}`} data-lecture-status={status.value}>{status.label}</span>
                                     </td>
                                   </tr>
                                 );

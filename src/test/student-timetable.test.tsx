@@ -131,7 +131,7 @@ describe("the student's timetable", () => {
     // Saturday first, then by time.
     const rows = Array.from(container.querySelectorAll("[data-lecture-row]")).map((row) => row.querySelectorAll("td")[1]!.textContent);
     expect(rows).toEqual(["مادة السبت", "مادة السبت الثانية", "مادة الأحد"]);
-    expect(Array.from(container.querySelectorAll("[data-lecture-status]")).map((badge) => badge.textContent)).toEqual(["قريبًا", "إجازة", "مؤكدة"]);
+    expect(Array.from(container.querySelectorAll("[data-lecture-status]")).map((badge) => badge.textContent)).toEqual(["قيد التأكيد", "إجازة", "مؤكدة"]);
     expect(screen.getByText("عدد المحاضرات: 3")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "الأحد" }));
@@ -184,7 +184,7 @@ describe("the timetable on phones", () => {
     await flush();
     const cards = Array.from(container.querySelectorAll("[data-lecture-card]"));
     expect(cards.map((card) => card.querySelector("p")!.textContent)).toEqual(["مادة السبت", "مادة الأحد"]);
-    expect(cards[0]).toHaveTextContent("قريبًا");
+    expect(cards[0]).toHaveTextContent("قيد التأكيد");
     expect(cards[0]).toHaveTextContent("عملي");
     expect(cards[0]).toHaveTextContent("د. منى");
     expect(cards[0]).toHaveTextContent("101 – المبنى الرئيسي");

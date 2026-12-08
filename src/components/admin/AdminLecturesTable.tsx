@@ -37,7 +37,7 @@ const cellButton = "w-full px-1.5 py-1 text-right hover:bg-muted focus-visible:o
 
 /**
  * Admin «المحاضرات المسجلة»: a compact table with filters (department, year, day, type), a small
- * status badge per lecture (مؤكدة / قريبًا / إجازة, saved in the database) and «حذف».
+ * status badge per lecture (مؤكدة / قيد التأكيد / إجازة, saved in the database) and «حذف».
  * Pressing a cell opens the lecture in the form above, as before.
  */
 export function AdminLecturesTable({ lectures, busy, hasVideo, onEdit, onDelete, onRefresh }: Props) {
