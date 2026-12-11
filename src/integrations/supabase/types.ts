@@ -542,6 +542,31 @@ export type Database = {
         }
         Relationships: []
       }
+      site_translations: {
+        Row: {
+          created_at: string
+          source: string
+          source_hash: string
+          target_lang: string
+          translated: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          source: string
+          source_hash: string
+          target_lang: string
+          translated: string
+        }
+        Update: {
+          created_at?: string
+          source?: string
+          source_hash?: string
+          target_lang?: string
+          translated?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
