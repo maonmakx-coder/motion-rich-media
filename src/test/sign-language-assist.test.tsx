@@ -87,7 +87,7 @@ describe("the main «لغة الإشارة» button on the side of the screen", 
     expect(screen.queryByRole("button", { name: /ربط/ })).not.toBeInTheDocument();
   });
 
-  it("opens the page's explanation at once in a large window, with the page's other videos", async () => {
+  it("opens the page's explanation at once in a large window, with one video only listed under it", async () => {
     await renderAssist();
     fireEvent.click(screen.getByRole("button", { name: "لغة الإشارة" }));
     const window = viewer();
@@ -98,12 +98,11 @@ describe("the main «لغة الإشارة» button on the side of the screen", 
     expect(src(window)).toBe(played("sign:/schedules"));
     expect(window.querySelector("video")).toHaveAttribute("autoplay");
     expect(window.querySelector("video")?.className).toContain("object-contain"); // never cropped or stretched
-    // Other videos of this page (not of other pages, not icon tutorials).
-    const others = within(window).getAllByRole("listitem").map((item) => item.textContent);
-    expect(others).toEqual(expect.arrayContaining(["شرح صفحة الجداول", "شرح قسم الجداول", "شرح زر العرض", "كلمة الامتحانات", "شرح تسجيل الدخول"]));
-    expect(others.join()).not.toContain("شرح الأخبار");
-    fireEvent.click(within(window).getByRole("button", { name: "شرح زر العرض" }));
-    expect(src(viewer())).toBe(played("sign:/schedules#عرض الجدول"));
+    // Only one video is listed under the player (the page's explanation); the page's other saved
+    // videos are not listed there (they are kept, not deleted).
+    const listed = within(window).getAllByRole("listitem").map((item) => item.textContent);
+    expect(listed).toEqual(["شرح صفحة الجداول"]);
+    expect(within(window).queryByRole("button", { name: "شرح زر العرض" })).not.toBeInTheDocument();
   });
 
   it("uses the videos already saved for a page, such as the word videos of /deaf-support", async () => {
