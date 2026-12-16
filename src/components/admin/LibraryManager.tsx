@@ -1,3 +1,4 @@
+import { VideoFrame } from "@/components/site/VideoFrame";
 import { useState, type FormEvent } from "react";
 import { BookOpen, Download, FileText, FileVideo, Pencil, Play, Save, Trash2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -280,7 +281,7 @@ export function LibraryManager({ items, onRefresh, videos = {}, onVideosRefresh 
                     <button type="button" onClick={() => void deleteFile(item)} disabled={saving.busy} aria-label={`حذف ملف ${item.title}`} className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-destructive px-1.5 text-[11px] font-bold leading-none text-destructive-foreground hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-destructive disabled:opacity-50"><Trash2 className="size-3" aria-hidden="true" /> حذف</button>
                   </div>
                 </div>
-                {watchingId === item.id && video && <video src={mediaUrl("sign-videos", video.video_path ?? "")} controls autoPlay playsInline preload="metadata" className="mt-1.5 aspect-video w-full max-w-lg rounded-lg bg-black object-contain" />}
+                {watchingId === item.id && video && <VideoFrame src={mediaUrl("sign-videos", video.video_path ?? "")} controls autoPlay playsInline preload="metadata" maxHeight="60vh" className="mx-0 mt-1.5 max-w-lg rounded-lg" />}
               </li>
             );
           })}

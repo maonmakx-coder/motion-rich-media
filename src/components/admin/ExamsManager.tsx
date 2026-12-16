@@ -1,3 +1,4 @@
+import { VideoFrame } from "@/components/site/VideoFrame";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -334,7 +335,7 @@ export function ExamsManager({ videos = {}, onVideosRefresh = async () => undefi
                         <button type="button" onClick={() => void remove(exam)} disabled={saving.busy} aria-label={`حذف امتحان ${exam.subject_name}`} className="inline-flex h-7 items-center gap-1 rounded-md bg-destructive px-2 font-semibold text-white hover:opacity-90 disabled:opacity-50"><Trash2 className="size-3" /> حذف</button>
                       </div>
                       {watchingId === exam.id && videos[exam.id]?.video_path && (
-                        <video src={mediaUrl("sign-videos", videos[exam.id]!.video_path!)} controls playsInline preload="metadata" className="mt-1 aspect-video w-64 rounded bg-black object-contain" />
+                        <VideoFrame src={mediaUrl("sign-videos", videos[exam.id]!.video_path!)} controls playsInline preload="metadata" maxHeight="60vh" className="mx-0 mt-1 max-w-64 rounded" />
                       )}
                     </td>
                   </tr>

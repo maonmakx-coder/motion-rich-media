@@ -1,3 +1,4 @@
+import { VideoFrame } from "@/components/site/VideoFrame";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
@@ -178,7 +179,7 @@ function SignVideos() {
                   <article className="group h-full overflow-hidden rounded-3xl border border-border bg-white text-slate-900 shadow-soft transition-all duration-500 hover:-translate-y-1 hover:shadow-lift dark:bg-card dark:text-foreground">
                     <div className="relative aspect-video overflow-hidden bg-muted">
                       {playing && video.video_path ? (
-                        <video
+                        <VideoFrame
                           key={video.video_path}
                           src={mediaUrl("sign-videos", video.video_path)}
                           poster={thumbnail}
@@ -186,10 +187,8 @@ function SignVideos() {
                           autoPlay
                           playsInline
                           preload="metadata"
-                          className="h-full w-full bg-black object-contain"
-                        >
-                          عذرًا، متصفحك لا يدعم تشغيل الفيديو.
-                        </video>
+                          fill
+                        />
                       ) : (
                       <>
                       <img

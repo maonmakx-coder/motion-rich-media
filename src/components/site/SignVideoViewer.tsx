@@ -1,3 +1,4 @@
+import { VideoFrame, toggleFullscreen } from "@/components/site/VideoFrame";
 import { useEffect, useRef, useState } from "react";
 import { Hand, Maximize, Pause, Play, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -106,10 +107,7 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
   }
 
   function fullscreen() {
-    const player = playerRef.current;
-    const video = videoRef.current;
-    if (player?.requestFullscreen) void player.requestFullscreen().catch(() => video?.webkitEnterFullscreen?.());
-    else video?.webkitEnterFullscreen?.();
+    toggleFullscreen(playerRef.current, videoRef.current);
   }
 
   if (typeof document === "undefined") return null;
@@ -125,7 +123,7 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
         role="dialog"
         aria-modal="true"
         aria-labelledby="sign-video-heading"
-        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col gap-3 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-3 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-5"
+        className="flex max-h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col gap-3 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-3 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -147,9 +145,11 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
 
         {current?.videoPath ? (
           <>
-            <div ref={playerRef} className="relative overflow-hidden rounded-xl bg-black">
-              <video
-                ref={videoRef}
+            <VideoFrame
+                frameRef={playerRef}
+                videoRef={videoRef}
+                className="rounded-xl"
+                maxHeight="min(80vh, calc(100dvh - 12rem))"
                 key={current.key}
                 src={mediaUrl("sign-videos", current.videoPath)}
                 poster={current.thumbnailPath ? mediaUrl("site-media", current.thumbnailPath) : undefined}
@@ -164,10 +164,7 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
                   setMuted(event.currentTarget.muted);
                   setVolume(event.currentTarget.volume);
                 }}
-                className="mx-auto block h-auto max-h-[min(70vh,calc(100dvh-13rem))] w-full object-contain"
               >
-                عذرًا، متصفحك لا يدعم تشغيل الفيديو.
-              </video>
               {paused && (
                 <button
                   type="button"
@@ -178,7 +175,7 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
                   <Play className="size-8 translate-x-0.5 fill-current sm:size-10" aria-hidden="true" />
                 </button>
               )}
-            </div>
+            </VideoFrame>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={togglePlay} className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground">
                 {paused ? <Play className="size-4 fill-current" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}

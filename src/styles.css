@@ -370,3 +370,12 @@ html[data-page-lang="en"] [data-logo-text] > :first-child {
 html[data-page-lang="en"] [data-logo-text] > :last-child {
   white-space: nowrap;
 }
+
+/* A video shown on the whole screen («ملء الشاشة»): it fills the screen in its own shape. */
+[data-video-frame]:fullscreen {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none;
+  aspect-ratio: auto !important;
+  border-radius: 0;
+}
