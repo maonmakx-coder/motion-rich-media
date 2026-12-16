@@ -1,3 +1,4 @@
+import { VideoFrame } from "@/components/site/VideoFrame";
 import { useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, CheckSquare, Eye, EyeOff, FileVideo, Hand, Pencil, Play, Plus, Save, Search, Square, Trash2, X } from "lucide-react";
 import { deleteSignVideo, saveSignVideo } from "@/lib/admin.functions";
@@ -23,7 +24,7 @@ function LocalPreview({ file, label }: { file: File | null; label: string }) {
   return (
     <div className="space-y-1 md:col-span-2">
       <p className="text-sm font-semibold text-foreground">معاينة الفيديو قبل النشر</p>
-      <video src={url} controls playsInline aria-label={label} className="aspect-video w-full max-w-xl rounded-lg bg-black object-contain" />
+      <VideoFrame src={url} controls playsInline aria-label={label} maxHeight="60vh" className="mx-0 max-w-xl rounded-lg" />
     </div>
   );
 }
@@ -321,7 +322,7 @@ export function SignContentManager({ videos, onRefresh }: Props) {
                       </div>
                     </div>
                   )}
-                  {previewKey === key && row.video_path && <video src={mediaUrl("sign-videos", row.video_path)} controls autoPlay playsInline className="aspect-video w-full max-w-xl rounded-lg bg-black object-contain" />}
+                  {previewKey === key && row.video_path && <VideoFrame src={mediaUrl("sign-videos", row.video_path)} controls autoPlay playsInline maxHeight="60vh" className="mx-0 max-w-xl rounded-lg" />}
                 </li>
               );
             })}

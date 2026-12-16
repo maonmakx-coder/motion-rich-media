@@ -1,3 +1,4 @@
+import { VideoFrame } from "@/components/site/VideoFrame";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, CircleDashed, FileVideo, Hand, Play, RefreshCw, Save, Trash2, Upload, Video, X } from "lucide-react";
 import { mediaUrl } from "@/lib/media";
@@ -193,7 +194,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
           </div>
         </div>
         {previewKey === video.key && video.row.video_path && (
-          <video src={mediaUrl("sign-videos", video.row.video_path)} controls autoPlay playsInline className="aspect-video w-full max-w-xl rounded-lg bg-black" />
+          <VideoFrame src={mediaUrl("sign-videos", video.row.video_path)} controls autoPlay playsInline maxHeight="60vh" className="mx-0 max-w-xl rounded-lg" />
         )}
       </li>
     );

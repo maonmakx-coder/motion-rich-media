@@ -1,3 +1,4 @@
+import { VideoFrame } from "@/components/site/VideoFrame";
 import { createFileRoute } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
@@ -203,14 +204,14 @@ function LibraryPage() {
         )}
       </section>
       <Dialog open={Boolean(lectureItem)} onOpenChange={(open) => { if (!open) setLectureItem(null); }}>
-        <DialogContent className="w-[96vw] max-w-3xl gap-3 p-4 sm:rounded-2xl">
+        <DialogContent className="w-[96vw] max-w-6xl gap-3 p-4 sm:rounded-2xl">
           <DialogHeader className="pr-8 text-right">
             <DialogTitle>فيديو المحاضرة: {lectureItem?.title}</DialogTitle>
             <DialogDescription>{lectureItem ? `${lectureItem.dept} · ${lectureItem.year}` : ""}</DialogDescription>
           </DialogHeader>
           {lectureItem && lectureVideos[lectureItem.id] && (
             <>
-              <video
+              <VideoFrame
                 key={lectureItem.id}
                 src={mediaUrl("sign-videos", (lectureVideos[lectureItem.id]!.video_path ?? ""))}
                 controls
@@ -218,7 +219,8 @@ function LibraryPage() {
                 playsInline
                 preload="metadata"
                 aria-label={`فيديو المحاضرة: ${lectureItem.title}`}
-                className="aspect-video max-h-[70vh] w-full rounded-lg bg-black object-contain"
+                maxHeight="min(78vh, calc(100dvh - 11rem))"
+                className="rounded-lg"
               />
               <a href={mediaUrl("sign-videos", (lectureVideos[lectureItem.id]!.video_path ?? ""), { download: lectureVideos[lectureItem.id]!.file_name || `${lectureItem.title}.mp4` })} className="inline-flex w-fit items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
                 <Download className="size-4" /> تحميل الفيديو

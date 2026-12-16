@@ -1,3 +1,4 @@
+import { VideoFrame } from "@/components/site/VideoFrame";
 import { useState } from "react";
 import { FileVideo, Play, X } from "lucide-react";
 import { mediaUrl } from "@/lib/media";
@@ -44,7 +45,7 @@ export function LectureVideoField({ current, file, onFileChange, inputKey, class
           {preview && (
             <div className="space-y-1">
               <p className="text-xs font-semibold text-muted-foreground">معاينة قبل الحفظ</p>
-              <video src={preview} controls playsInline aria-label={`معاينة ${title} قبل الحفظ`} className="aspect-video w-full max-w-lg rounded-lg bg-black object-contain" />
+              <VideoFrame src={preview} controls playsInline aria-label={`معاينة ${title} قبل الحفظ`} maxHeight="60vh" className="mx-0 max-w-lg rounded-lg" />
             </div>
           )}
           <button type="button" onClick={() => onFileChange(null)} className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"><X className="size-3.5" /> إلغاء اختيار الفيديو</button>
@@ -60,7 +61,7 @@ export function LectureVideoField({ current, file, onFileChange, inputKey, class
           <button type="button" onClick={() => setWatchCurrent((value) => !value)} className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted">
             {watchCurrent ? <X className="size-3.5" /> : <Play className="size-3.5" />} {watchCurrent ? "إغلاق الفيديو المحفوظ" : "مشاهدة الفيديو المحفوظ"}
           </button>
-          {watchCurrent && <video src={mediaUrl("sign-videos", current.video_path)} controls playsInline preload="metadata" className="aspect-video w-full max-w-lg rounded-lg bg-black object-contain" />}
+          {watchCurrent && <VideoFrame src={mediaUrl("sign-videos", current.video_path)} controls playsInline preload="metadata" maxHeight="60vh" className="mx-0 max-w-lg rounded-lg" />}
         </div>
       )}
     </div>
