@@ -210,8 +210,9 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
         {(playable.length > 1 || (!current && playable.length > 0)) && (
           <div>
             <h3 className="mb-2 text-sm font-bold text-muted-foreground">{current ? "فيديوهات أخرى في هذه الصفحة" : "فيديوهات الشرح في هذه الصفحة"}</h3>
-            <ul className="flex flex-wrap gap-2">
-              {playable.map((video) => (
+            {/* One video only under the player (the page's first video); the others stay saved but are not listed here. */}
+            <ul className="flex flex-wrap gap-2" data-other-videos>
+              {playable.slice(0, 1).map((video) => (
                 <li key={video.key}>
                   <button
                     type="button"
