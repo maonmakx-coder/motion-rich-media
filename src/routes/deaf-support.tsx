@@ -197,12 +197,19 @@ function SignVideos() {
                         loading="lazy"
                         className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 grid place-items-center bg-black/10 transition group-hover:bg-black/20">
+                      {/* The yellow ▶ (and the whole picture) plays the video, like «مشاهدة الفيديو». */}
+                      <button
+                        type="button"
+                        onClick={() => setActiveKey(videoKey)}
+                        aria-label={`تشغيل ${video.label || "فيديو لغة الإشارة"}`}
+                        data-play-overlay
+                        className="absolute inset-0 grid cursor-pointer place-items-center bg-black/10 transition hover:bg-black/20 focus-visible:outline focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-gold"
+                      >
                         <span className="grid size-16 place-items-center rounded-full border border-white/80 bg-gold text-gold-foreground shadow-xl transition group-hover:scale-110">
-                          <Play className="size-7 fill-current" />
+                          <Play className="size-7 fill-current" aria-hidden="true" />
                         </span>
-                      </div>
-                      <span className="absolute right-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800 shadow-sm">
+                      </button>
+                      <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-slate-800 shadow-sm">
                         لغة الإشارة المصرية
                       </span>
                       </>

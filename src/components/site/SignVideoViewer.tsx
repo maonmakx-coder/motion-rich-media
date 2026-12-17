@@ -85,8 +85,14 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
     const video = videoRef.current;
     if (!video) return;
     // `paused` follows the video's own play/pause events.
-    if (paused) void video.play?.()?.catch(() => setPaused(true));
-    else video.pause();
+    if (paused) {
+      // If the browser refuses to start with sound, start without it rather than not at all.
+      void video.play?.()?.catch(() => {
+        video.muted = true;
+        setMuted(true);
+        void video.play?.()?.catch(() => setPaused(true));
+      });
+    } else video.pause();
   }
 
   function toggleMute() {
@@ -170,7 +176,8 @@ export function SignVideoViewer({ heading, videos, initialKey, emptyMessage = "�
                   type="button"
                   onClick={togglePlay}
                   aria-label="تشغيل الفيديو"
-                  className="absolute left-1/2 top-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-4 border-white/90 bg-gold text-gold-foreground shadow-2xl transition hover:scale-105 sm:size-20"
+                  data-play-overlay
+                  className="absolute left-1/2 top-1/2 z-10 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-4 border-white/90 bg-gold text-gold-foreground shadow-2xl transition hover:scale-105 sm:size-20"
                 >
                   <Play className="size-8 translate-x-0.5 fill-current sm:size-10" aria-hidden="true" />
                 </button>
