@@ -17,6 +17,8 @@ import {
   type AuthProviderSettings,
   type OAuthProvider,
 } from "@/lib/student-auth";
+import { GoogleSignInButton } from "@/components/site/GoogleSignInButton";
+import { GOOGLE_CLIENT_ID, isCaptchaRefusal } from "@/lib/google-sign-in";
 import { verifyStudentSignIn, type StudentSignInCheck } from "@/lib/student-auth.functions";
 
 type Complaint = {
@@ -412,6 +414,30 @@ function StudentPage() {
     }
   }
 
+  /**
+   * Google sign-in from the site's own page (see google-sign-in.ts): Google's account chooser shows
+   * the site's address, and the ID token it returns signs the student in here. If the accounts
+   * system refuses it (CAPTCHA protection on), the usual Google sign-in runs instead.
+   */
+  async function signInWithGoogleToken(token: string, rawNonce: string) {
+    if (!begin()) return;
+    setMessage("");
+    try {
+      const { error } = await withTimeout(supabase.auth.signInWithIdToken({ provider: "google", token, nonce: rawNonce }), 30000);
+      if (error) throw error;
+      // The new session is picked up by onAuthStateChange → syncSession.
+      setBusy(false);
+    } catch (error) {
+      console.error("Student Google token sign-in failed", error);
+      setBusy(false);
+      if (isCaptchaRefusal(error)) {
+        void signInWithProvider("google");
+        return;
+      }
+      setMessage(oauthAuthErrorMessage(error, "google"));
+    }
+  }
+
   async function saveStudentDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!userId) return;
@@ -528,9 +554,8 @@ function StudentPage() {
           <div className="grid gap-3">
             {(["google"] as const).map((provider) => {
               const unavailable = providers !== null && !providers[provider];
-              return (
+              const redirectButton = (
                 <button
-                  key={provider}
                   type="button"
                   disabled={busy || unavailable}
                   onClick={() => void signInWithProvider(provider)}
@@ -540,6 +565,17 @@ function StudentPage() {
                   <span>تسجيل الدخول باستخدام {PROVIDER_LABEL[provider]}</span>
                   {unavailable && <span className="w-full text-center text-xs font-normal text-muted-foreground">غير متاح حاليًا</span>}
                 </button>
+              );
+              return unavailable ? (
+                <div key={provider}>{redirectButton}</div>
+              ) : (
+                <GoogleSignInButton
+                  key={provider}
+                  clientId={GOOGLE_CLIENT_ID}
+                  disabled={busy}
+                  fallback={redirectButton}
+                  onCredential={(token, rawNonce) => void signInWithGoogleToken(token, rawNonce)}
+                />
               );
             })}
           </div>
