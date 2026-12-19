@@ -36,7 +36,7 @@ type Props = {
 /** Shown to the administrator when a button has no video yet. */
 export const ADMIN_EMPTY_MESSAGE = "لا يوجد فيديو لهذا الجزء بعد، ولا يرى الطلاب هذا الزر. أضف الفيديو من لوحة الإدارة ← «إدارة فيديوهات لغة الإشارة».";
 
-/** Marks a button that only the administrator sees (no video yet). */
+/** Marks a button that only the administrator sees (no video yet). It looks like every other button, not faded. */
 const ADMIN_PREVIEW_PROPS = { "data-admin-preview": "", title: "لا يوجد فيديو بعد. يظهر هذا الزر لك فقط لأنك المسؤول." };
 
 export function SignSlotButton({ text, label, extraKeys = [], matchLabels = false, className, variant = "icon", onlyWhenSaved = true }: Props) {
@@ -107,7 +107,6 @@ export function SignSlotButton({ text, label, extraKeys = [], matchLabels = fals
           aria-label={`مشاهدة الفيديو: ${name}`}
           {...(missing ? ADMIN_PREVIEW_PROPS : {})}
           className={cn(
-            missing && "opacity-60",
             "inline-flex min-h-11 items-center gap-2 rounded-full bg-gold px-5 py-2.5 text-sm font-bold text-gold-foreground shadow-md ring-1 ring-gold/60 transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60",
             className,
           )}
@@ -117,7 +116,7 @@ export function SignSlotButton({ text, label, extraKeys = [], matchLabels = fals
           {loading ? "جارٍ فتح الفيديو..." : "مشاهدة الفيديو"}
         </button>
       ) : (
-        <SignLanguageButton label={name} data-sign-slot={normalizeSectionTitle(text)} {...(missing ? ADMIN_PREVIEW_PROPS : {})} onClick={(event) => void open(event)} aria-busy={loading} className={cn(className, missing && "opacity-60")} />
+        <SignLanguageButton label={name} data-sign-slot={normalizeSectionTitle(text)} {...(missing ? ADMIN_PREVIEW_PROPS : {})} onClick={(event) => void open(event)} aria-busy={loading} className={className} />
       )}
       {viewer && (
         <SignVideoViewer
