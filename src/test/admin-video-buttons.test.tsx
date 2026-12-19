@@ -22,18 +22,18 @@ beforeEach(() => {
   resetPublicSignVideos();
 });
 
-describe("«شاهد الفيديو» buttons without a video", () => {
+describe("«شاهد الترجمة الإشارية» buttons without a video", () => {
   it("are hidden from students and visitors", async () => {
     render(<SignSlotButton text="الفرقة الأولى" />);
     await settle();
-    expect(screen.queryByRole("button", { name: /شاهد الفيديو/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /شاهد الترجمة الإشارية/ })).not.toBeInTheDocument();
   });
 
   it("are all shown to the administrator, marked, and say where to add the video", async () => {
     site.admin = true;
     render(<SignSlotButton text="الفرقة الأولى" />);
     await settle();
-    const buttons = screen.getAllByRole("button", { name: /شاهد الفيديو/ });
+    const buttons = screen.getAllByRole("button", { name: /شاهد الترجمة الإشارية/ });
     expect(buttons).toHaveLength(1);
     for (const button of buttons) expect(button).toHaveAttribute("data-admin-preview");
     await act(async () => {

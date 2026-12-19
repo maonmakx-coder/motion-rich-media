@@ -28,7 +28,7 @@ async function renderGuide() {
 
 async function openVideo(name: string) {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: `شاهد الفيديو: ${name}` }));
+    fireEvent.click(screen.getByRole("button", { name: `شاهد الترجمة الإشارية: ${name}` }));
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   const dialog = screen.getByRole("dialog");
@@ -50,10 +50,10 @@ beforeEach(() => {
   } as unknown as typeof IntersectionObserver;
 });
 
-describe("«دليل الطالب الجديد»: «شاهد الفيديو ▶» only where the admin saved a video", () => {
+describe("«دليل الطالب الجديد»: «شاهد الترجمة الإشارية ▶» only where the admin saved a video", () => {
   it("shows no button and no empty space for steps without a saved video, and keeps every title", async () => {
     await renderGuide();
-    expect(screen.queryAllByRole("button", { name: /^شاهد الفيديو:/ })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: /^شاهد الترجمة الإشارية:/ })).toHaveLength(0);
     for (const title of [...STEPS, "نظام الفرق", "رحلتك في ست خطوات"]) expect(screen.getByRole("heading", { name: title }).textContent).toBe(title);
     // Only hidden markers remain (display: none), so nothing takes space.
     for (const marker of document.querySelectorAll("[data-sign-slot]")) expect(marker).not.toBeVisible();
@@ -66,10 +66,10 @@ describe("«دليل الطالب الجديد»: «شاهد الفيديو ▶�
       [targetVideoKey("/guide", "بداية الدراسة")]: row(targetVideoKey("/guide", "بداية الدراسة"), "شرح بداية الدراسة", "start"),
     };
     await renderGuide();
-    const names = screen.getAllByRole("button", { name: /^شاهد الفيديو:/ }).map((button) => button.getAttribute("aria-label"));
-    expect(names).toEqual(["شاهد الفيديو: شرح دليل الطالب الجديد", "شاهد الفيديو: الخطوة ٣: تجهيز الأوراق", "شاهد الفيديو: الخطوة ٦: بداية الدراسة"]);
-    const papers = screen.getByRole("button", { name: "شاهد الفيديو: الخطوة ٣: تجهيز الأوراق" });
-    expect(papers).toHaveTextContent("شاهد الفيديو");
+    const names = screen.getAllByRole("button", { name: /^شاهد الترجمة الإشارية:/ }).map((button) => button.getAttribute("aria-label"));
+    expect(names).toEqual(["شاهد الترجمة الإشارية: شرح دليل الطالب الجديد", "شاهد الترجمة الإشارية: الخطوة ٣: تجهيز الأوراق", "شاهد الترجمة الإشارية: الخطوة ٦: بداية الدراسة"]);
+    const papers = screen.getByRole("button", { name: "شاهد الترجمة الإشارية: الخطوة ٣: تجهيز الأوراق" });
+    expect(papers).toHaveTextContent("شاهد الترجمة الإشارية");
     expect(papers.className).toContain("bg-gradient-sea");
     expect(papers.closest("div")?.querySelector("h3")?.textContent).toBe("تجهيز الأوراق");
 
@@ -82,7 +82,7 @@ describe("«دليل الطالب الجديد»: «شاهد الفيديو ▶�
     const key = targetVideoKey("/guide", "التنسيق");
     site.videos = { [key]: row(key, "شرح التنسيق", "c") };
     await renderGuide();
-    expect(screen.getAllByRole("button", { name: /^شاهد الفيديو: الخطوة ١/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^شاهد الترجمة الإشارية: الخطوة ١/ })).toHaveLength(1);
     const found = videosForPage(site.videos, "/guide");
     expect(matchTargets(document.body, found.targets, found.phrases)).toHaveLength(0);
     // A step whose video was deleted: no button, and no floating one either.
@@ -93,10 +93,10 @@ describe("«دليل الطالب الجديد»: «شاهد الفيديو ▶�
 });
 
 describe("«عندك سؤال؟»", () => {
-  it("has no «شاهد الفيديو» button, even with a saved video, and keeps its questions", async () => {
+  it("has no «شاهد الترجمة الإشارية» button, even with a saved video, and keeps its questions", async () => {
     site.videos = { [targetVideoKey("/guide", "عندك سؤال؟")]: row(targetVideoKey("/guide", "عندك سؤال؟"), "شرح الأسئلة الشائعة", "faq") };
     await renderGuide();
     expect(screen.getByRole("heading", { name: "عندك سؤال؟" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /شاهد الفيديو: شرح الأسئلة الشائعة/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /شاهد الترجمة الإشارية: شرح الأسئلة الشائعة/ })).not.toBeInTheDocument();
   });
 });

@@ -221,17 +221,17 @@ describe("the small «لغة الإشارة» button beside each linked element"
   it("appears beside headings, buttons, fields, words and menu links — only where a video is linked", async () => {
     await renderAssist();
     for (const name of ["الجداول الدراسية", "عرض الجدول", "القسم", "الامتحانات", "تسجيل الدخول"]) {
-      expect(screen.getByRole("button", { name: `شاهد الفيديو: شرح «${name}»` })).toHaveStyle({ position: "fixed" });
+      expect(screen.getByRole("button", { name: `شاهد الترجمة الإشارية: شرح «${name}»` })).toHaveStyle({ position: "fixed" });
     }
-    expect(screen.queryByRole("button", { name: "شاهد الفيديو: شرح «مواعيد المحاضرات»" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "شاهد الترجمة الإشارية: شرح «مواعيد المحاضرات»" })).not.toBeInTheDocument();
   });
 
-  it("looks the same everywhere: a small blue «شاهد الفيديو ▶» button, no question mark", async () => {
+  it("looks the same everywhere: a small blue «شاهد الترجمة الإشارية ▶» button, no question mark", async () => {
     await renderAssist();
-    const buttons = screen.getAllByRole("button", { name: /^شاهد الفيديو: شرح/ });
+    const buttons = screen.getAllByRole("button", { name: /^شاهد الترجمة الإشارية: شرح/ });
     for (const button of buttons) {
       expect(button.className).toBe(buttons[0]!.className);
-      expect(button).toHaveTextContent("شاهد الفيديو");
+      expect(button).toHaveTextContent("شاهد الترجمة الإشارية");
       expect(button.className).toContain("bg-gradient-sea");
       expect(button.querySelector(".lucide-play")).not.toBeNull();
       expect(button.querySelector(".lucide-circle-help, .lucide-circle-question-mark")).toBeNull();
@@ -241,7 +241,7 @@ describe("the small «لغة الإشارة» button beside each linked element"
 
   it("never lets two buttons cover each other, even when elements share a spot", async () => {
     await renderAssist();
-    const boxes = screen.getAllByRole("button", { name: /^شاهد الفيديو: شرح/ }).map((button) => ({ x: parseFloat(button.style.left), y: parseFloat(button.style.top), w: 104, h: 28 }));
+    const boxes = screen.getAllByRole("button", { name: /^شاهد الترجمة الإشارية: شرح/ }).map((button) => ({ x: parseFloat(button.style.left), y: parseFloat(button.style.top), w: 104, h: 28 }));
     for (const [i, a] of boxes.entries()) {
       for (const b of boxes.slice(i + 1)) expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
     }
@@ -249,7 +249,7 @@ describe("the small «لغة الإشارة» button beside each linked element"
 
   it("opens that element's own video in the window", async () => {
     await renderAssist();
-    fireEvent.click(screen.getByRole("button", { name: "شاهد الفيديو: شرح «عرض الجدول»" }));
+    fireEvent.click(screen.getByRole("button", { name: "شاهد الترجمة الإشارية: شرح «عرض الجدول»" }));
     const window = viewer();
     expect(within(window).getByRole("heading", { name: "شرح زر العرض" })).toBeInTheDocument();
     expect(src(window)).toBe(played("sign:/schedules#عرض الجدول"));
@@ -263,7 +263,7 @@ describe("the small «لغة الإشارة» button beside each linked element"
       </div>
     );
     await renderAssist(dialog);
-    const button = screen.getByRole("button", { name: "شاهد الفيديو: شرح «بحث سريع»" });
+    const button = screen.getByRole("button", { name: "شاهد الترجمة الإشارية: شرح «بحث سريع»" });
     expect(Number(button.style.zIndex)).toBeGreaterThan(50);
     const outside = vi.fn();
     document.addEventListener("pointerdown", outside);
@@ -282,7 +282,7 @@ describe("the small «لغة الإشارة» button beside each linked element"
         </DialogContent>
       </Dialog>,
     );
-    const button = await screen.findByRole("button", { name: "شاهد الفيديو: شرح «بحث سريع»" });
+    const button = await screen.findByRole("button", { name: "شاهد الترجمة الإشارية: شرح «بحث سريع»" });
     fireEvent.pointerDown(button);
     fireEvent.click(button);
     await act(async () => {
@@ -300,7 +300,7 @@ describe("the small «لغة الإشارة» button beside each linked element"
       heading.textContent = "جداول الفصل الثاني";
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(screen.queryByRole("button", { name: "شاهد الفيديو: شرح «الجداول الدراسية»" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "شاهد الترجمة الإشارية: شرح «الجداول الدراسية»" })).not.toBeInTheDocument();
     expect(site.videos["sign:/schedules#الجداول الدراسية"]).toBeDefined();
   });
 

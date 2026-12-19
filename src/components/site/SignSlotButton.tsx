@@ -21,7 +21,7 @@ type Props = {
   className?: string;
   /**
    * "watch": a labelled «مشاهدة الفيديو» button instead of the small icon button.
-   * "play": the site's small «شاهد الفيديو ▶» button (the same as "icon").
+   * "play": the site's small «شاهد الترجمة الإشارية ▶» button (the same as "icon").
    */
   variant?: "icon" | "watch" | "play";
   /** Show the button only when a video is saved for this content (no button, no space otherwise). */
@@ -29,7 +29,7 @@ type Props = {
 };
 
 /**
- * A card's own «شاهد الفيديو» button. It appears only once a video is saved for this content
+ * A card's own «شاهد الترجمة الإشارية» button. It appears only once a video is saved for this content
  * (onlyWhenSaved, the default); with onlyWhenSaved={false} it is always shown and says when no
  * video is available yet.
  */
@@ -47,7 +47,7 @@ export function SignSlotButton({ text, label, extraKeys = [], matchLabels = fals
   // onlyWhenSaved: undefined while reading, null when no video is saved.
   const [saved, setSaved] = useState<{ key: string; row: SignVideoRow } | null | undefined>(undefined);
   const extraKeysId = extraKeys.join("\n");
-  // The administrator sees every «شاهد الفيديو» button, also those still without a video.
+  // The administrator sees every «شاهد الترجمة الإشارية» button, also those still without a video.
   const admin = useIsSiteAdminShared();
   const missing = onlyWhenSaved && !saved;
 

@@ -266,7 +266,7 @@ describe("the public «لغة الإشارة» page", () => {
     expect(screen.queryByText("أيقونة")).not.toBeInTheDocument();
     for (const tool of [/إضافة/, /تعديل/, /حذف/, /إدارة المحتوى/]) expect(screen.queryByRole("button", { name: tool })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "شاهد الفيديو: شرح «التحية»" }));
+    fireEvent.click(screen.getByRole("button", { name: "شاهد الترجمة الإشارية: شرح «التحية»" }));
     expect(screen.getByRole("dialog").querySelector("video")?.getAttribute("src")).toBe("/api/public/media/sign-videos/sign-library/14.mp4");
   });
 

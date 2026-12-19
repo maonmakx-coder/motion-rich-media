@@ -182,8 +182,8 @@ describe("student login page", () => {
     expect(screen.getByLabelText("البريد الإلكتروني")).toBeInTheDocument();
     expect(screen.getByLabelText("كلمة المرور")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "نسيت كلمة المرور؟" })).toBeInTheDocument();
-    // No «شاهد الفيديو» buttons on the login page.
-    expect(screen.queryByRole("button", { name: /شاهد الفيديو/ })).not.toBeInTheDocument();
+    // No «شاهد الترجمة الإشارية» buttons on the login page.
+    expect(screen.queryByRole("button", { name: /شاهد الترجمة الإشارية/ })).not.toBeInTheDocument();
   });
 
   it("logs in with email and password and opens the student area", async () => {

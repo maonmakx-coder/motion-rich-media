@@ -13,4 +13,5 @@ export const FIXED_ENGLISH: Readonly<Record<string, string>> = {
   "معرض الصور": "Gallery",
   "حساب الطالب": "Student Account",
   "المسؤول": "Admin",
+  "شاهد الترجمة الإشارية": "Watch sign language",
 };
