@@ -11,7 +11,7 @@
 // old redirect sign-in.
 
 /** Google OAuth Client ID (public, ends in .apps.googleusercontent.com). Empty: old sign-in. */
-export const GOOGLE_CLIENT_ID = "";
+export const GOOGLE_CLIENT_ID = "67545573977-k5n3hdd01s3p89rped520rqi4be40me5.apps.googleusercontent.com";
 
 const SCRIPT_URL = "https://accounts.google.com/gsi/client";
 
