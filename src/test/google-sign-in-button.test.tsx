@@ -1,10 +1,6 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GoogleSignInButton } from "@/components/site/GoogleSignInButton";
-
-const settle = () => act(async () => {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-});
 
 async function sha256Hex(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -39,8 +35,7 @@ describe("GoogleSignInButton", () => {
     };
     const onCredential = vi.fn();
     render(<GoogleSignInButton clientId="123.apps.googleusercontent.com" onCredential={onCredential} fallback={<button type="button">old</button>} />);
-    await settle();
-    expect(screen.queryByRole("button", { name: "old" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "old" })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Google" })).toBeInTheDocument();
     expect(renderButton).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ locale: "ar" }));
     const given = config!;
