@@ -35,7 +35,7 @@ export function useIsSiteAdmin() {
   return admin;
 }
 
-// One check shared by every «شاهد الفيديو» button of the page, redone when the person signs in or out.
+// One check shared by every «شاهد الترجمة الإشارية» button of the page, redone when the person signs in or out.
 let sharedCheck: Promise<boolean> | null = null;
 let watching = false;
 function sharedIsSiteAdmin() {
@@ -52,7 +52,7 @@ function sharedIsSiteAdmin() {
 const adminListeners = new Set<() => void>();
 
 /**
- * Like useIsSiteAdmin, for components shown many times on a page (the «شاهد الفيديو» buttons):
+ * Like useIsSiteAdmin, for components shown many times on a page (the «شاهد الترجمة الإشارية» buttons):
  * the administrator is looked up once and the answer is shared.
  */
 export function useIsSiteAdminShared() {

@@ -47,9 +47,9 @@ describe("«لغة الإشارة» inside each department card", () => {
     expect(within(link).getByRole("img", { name: department.name })).toBeInTheDocument();
     expect(within(link).getByRole("heading", { name: department.name })).toBeInTheDocument();
     expect(within(link).getByText(/استكشف القسم/)).toBeInTheDocument();
-    const button = await screen.findByRole("button", { name: `شاهد الفيديو: شرح قسم ${department.name}` });
+    const button = await screen.findByRole("button", { name: `شاهد الترجمة الإشارية: شرح قسم ${department.name}` });
     expect(link.contains(button)).toBe(false); // no button inside a link
-    expect(button).toHaveTextContent("شاهد الفيديو");
+    expect(button).toHaveTextContent("شاهد الترجمة الإشارية");
     expect(button.querySelector(".lucide-play")).not.toBeNull();
     expect(button.className).toContain("absolute");
   });
@@ -57,7 +57,7 @@ describe("«لغة الإشارة» inside each department card", () => {
   it("plays the department's video linked from the admin panel", async () => {
     site.videos = { [`sign:/departments#${department.name}`]: row(`sign:/departments#${department.name}`, "شرح القسم") };
     render(<DeptCard d={department} />);
-    await click(await screen.findByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
+    await click(await screen.findByRole("button", { name: /شاهد الترجمة الإشارية: شرح قسم/ }));
     const window = screen.getByRole("dialog");
     expect(window.querySelector("video")?.getAttribute("src")).toContain(encodeURIComponent(encodeURIComponent("شرح القسم")));
     expect(window.querySelector("video")).toHaveAttribute("autoplay");
@@ -67,21 +67,21 @@ describe("«لغة الإشارة» inside each department card", () => {
     router.pathname = "/";
     site.videos = { [`sign:/departments/${department.slug}`]: row(`sign:/departments/${department.slug}`, "شرح صفحة القسم") };
     render(<DeptCard d={department} />);
-    await click(await screen.findByRole("button", { name: /شاهد الفيديو: شرح قسم/ }));
+    await click(await screen.findByRole("button", { name: /شاهد الترجمة الإشارية: شرح قسم/ }));
     expect(screen.getByRole("dialog").querySelector("video")).not.toBeNull();
   });
 
   it("shows no button (and no empty space) when no video is saved for the department", async () => {
     const { container } = render(<DeptCard d={department} />);
     await click(screen.getByRole("link"));
-    expect(screen.queryByRole("button", { name: /شاهد الفيديو/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /شاهد الترجمة الإشارية/ })).not.toBeInTheDocument();
     expect(container.querySelector("[data-sign-slot]")).toHaveAttribute("hidden");
   });
 
   it("covers every department of the site that has a saved video", async () => {
     site.videos = Object.fromEntries(departments.map((d) => [`sign:/departments#${d.name}`, row(`sign:/departments#${d.name}`, `شرح ${d.name}`)]));
     render(<>{departments.map((d) => <DeptCard key={d.slug} d={d} />)}</>);
-    expect(await screen.findAllByRole("button", { name: /^شاهد الفيديو: شرح قسم / })).toHaveLength(departments.length);
+    expect(await screen.findAllByRole("button", { name: /^شاهد الترجمة الإشارية: شرح قسم / })).toHaveLength(departments.length);
   });
 });
 
@@ -94,7 +94,7 @@ describe("«لغة الإشارة» buttons in cards (terms, lecture table)", ()
         <SignSlotButton text="المحاضرة" label="شرح مصطلح «المحاضرة»" matchLabels />
       </div>,
     );
-    await click(await screen.findByRole("button", { name: "شاهد الفيديو: شرح مصطلح «المحاضرة»" }));
+    await click(await screen.findByRole("button", { name: "شاهد الترجمة الإشارية: شرح مصطلح «المحاضرة»" }));
     expect(onCard).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
@@ -103,7 +103,7 @@ describe("«لغة الإشارة» buttons in cards (terms, lecture table)", ()
     router.pathname = "/deaf-support";
     site.videos = { "deaf-support:term:1": row("deaf-support:term:1", "المحاضرة", { page: "/deaf-support" }) };
     render(<SignSlotButton text="المحاضرة" matchLabels />);
-    await click(await screen.findByRole("button", { name: "شاهد الفيديو: شرح «المحاضرة»" }));
+    await click(await screen.findByRole("button", { name: "شاهد الترجمة الإشارية: شرح «المحاضرة»" }));
     expect(screen.getByRole("dialog").querySelector("video")).not.toBeNull();
   });
 

@@ -152,7 +152,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
   }
 
   async function unlink(video: PageVideo) {
-    if (typeof window !== "undefined" && typeof window.confirm === "function" && !window.confirm(`حذف فيديو «${video.title}» من ${video.target ? `«${video.target}»` : "الصفحة"}؟ لن يظهر زر «شاهد الفيديو» لهذا الجزء بعد الحذف.`)) return;
+    if (typeof window !== "undefined" && typeof window.confirm === "function" && !window.confirm(`حذف فيديو «${video.title}» من ${video.target ? `«${video.target}»` : "الصفحة"}؟ لن يظهر زر «شاهد الترجمة الإشارية» لهذا الجزء بعد الحذف.`)) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -211,7 +211,7 @@ export function SignPageVideosManager({ videos, onRefresh }: Props) {
           </span>
         </div>
         <p className="mt-0.5 max-w-3xl text-xs leading-5 text-muted-foreground">
-          لغة الإشارة في كل الموقع: اختر الصفحة، ثم العنوان أو الفقرة أو النص، ثم «رفع فيديو» و«حفظ الفيديو». يظهر للطلاب والزوار زر «شاهد الفيديو ▶» بجانب هذا النص تحديدًا، ويُحفظ الفيديو بشكل دائم. شرح الصفحة كاملة يعمل من زر «لغة الإشارة» الثابت بجانب الشاشة.
+          لغة الإشارة في كل الموقع: اختر الصفحة، ثم العنوان أو الفقرة أو النص، ثم «رفع فيديو» و«حفظ الفيديو». يظهر للطلاب والزوار زر «شاهد الترجمة الإشارية ▶» بجانب هذا النص تحديدًا، ويُحفظ الفيديو بشكل دائم. شرح الصفحة كاملة يعمل من زر «لغة الإشارة» الثابت بجانب الشاشة.
         </p>
       </div>
 

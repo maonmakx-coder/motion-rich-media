@@ -65,7 +65,7 @@ function WelcomingDepts() {
                 <p className="mt-2 text-primary-foreground/85">{d.d}</p>
               </div>
             </Link>
-            {/* The department's sign-language video: «شاهد الفيديو ▶» at the top left of the picture
+            {/* The department's sign-language video: «شاهد الترجمة الإشارية ▶» at the top left of the picture
                 (beside the card link, not inside it), only when a video is saved. */}
             <SignSlotButton
               text={d.name}

@@ -52,7 +52,7 @@ describe("department sections: one small video button beside each title, each wi
     site.videos = Object.fromEntries(SECTIONS.map((title) => [targetVideoKey(path, title), row(targetVideoKey(path, title), `شرح ${title}`)]));
     render(<Sections slug="educational-technology" />);
     for (const title of SECTIONS) {
-      const button = await screen.findByRole("button", { name: `شاهد الفيديو: ${title} – قسم تكنولوجيا التعليم` });
+      const button = await screen.findByRole("button", { name: `شاهد الترجمة الإشارية: ${title} – قسم تكنولوجيا التعليم` });
       expect(button.querySelector(".lucide-play")).not.toBeNull();
       expect(button.className).toContain("h-7");
       // The heading keeps exactly its text, so the admin's link to it stays the same.
@@ -72,7 +72,7 @@ describe("department sections: one small video button beside each title, each wi
     };
     render(<Sections slug="educational-technology" />);
     const open = async (title: string) => {
-      await press(await screen.findByRole("button", { name: `شاهد الفيديو: ${title} – قسم تكنولوجيا التعليم` }));
+      await press(await screen.findByRole("button", { name: `شاهد الترجمة الإشارية: ${title} – قسم تكنولوجيا التعليم` }));
       const dialog = screen.getByRole("dialog");
       const source = dialog.querySelector("video")?.getAttribute("src") ?? null;
       const text = dialog.textContent ?? "";

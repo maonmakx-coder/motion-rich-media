@@ -132,7 +132,7 @@ function LibraryPage() {
   return (
     <>
       <PageHero image={heroImg} eyebrow="المكتبة" title="المكتبة التعليمية والمواد الدراسية" subtitle="محاضرات وملخصات ومراجع بصيغة PDF وWord، مصنفة حسب القسم والفرقة." />
-      {/* No «شاهد الفيديو» buttons on the library page. */}
+      {/* No «شاهد الترجمة الإشارية» buttons on the library page. */}
       <section data-no-sign-buttons="" className="mx-auto max-w-7xl px-4 py-16">
         {!showContent && <div className="relative z-10 -mt-28"><StudentScopeGate scope={scope} onSaved={reload} /></div>}
         {showContent && (

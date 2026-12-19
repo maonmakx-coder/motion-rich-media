@@ -8,7 +8,7 @@ type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
 };
 
 /**
- * The small blue «شاهد الفيديو ▶» button used everywhere on the site, beside every title, text or
+ * The small blue «شاهد الترجمة الإشارية ▶» button used everywhere on the site, beside every title, text or
  * tool that has a sign-language video. One size and one look on every page.
  */
 export const SignLanguageButton = forwardRef<HTMLButtonElement, Props>(function SignLanguageButton({ label, className, type = "button", ...rest }, ref) {
@@ -18,19 +18,19 @@ export const SignLanguageButton = forwardRef<HTMLButtonElement, Props>(function 
       type={type}
       // Part of the sign-language tools: never offered as page content to link a video to.
       data-sign-language-ui=""
-      aria-label={`شاهد الفيديو: ${label}`}
+      aria-label={`شاهد الترجمة الإشارية: ${label}`}
       title={`شاهد شرح «${label}» بلغة الإشارة`}
       className={cn(
-        "relative inline-flex h-7 w-[6.5rem] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-sea text-xs font-bold leading-none text-white shadow-md ring-1 ring-white/40 transition after:absolute after:-inset-1.5 after:content-[''] hover:scale-105 hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+        "relative inline-flex h-7 w-[9.5rem] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gradient-sea text-xs font-bold leading-none text-white shadow-md ring-1 ring-white/40 transition after:absolute after:-inset-1.5 after:content-[''] hover:scale-105 hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
         className,
       )}
       {...rest}
     >
-      شاهد الفيديو
+      شاهد الترجمة الإشارية
       <Play className="size-3 fill-current" aria-hidden="true" />
     </button>
   );
 });
 
 /** Size of the button above, for placing it beside page elements. */
-export const SIGN_BUTTON_SIZE = { width: 104, height: 28 } as const;
+export const SIGN_BUTTON_SIZE = { width: 152, height: 28 } as const;

@@ -309,7 +309,7 @@ describe("«ملفات المكتبة التعليمية» in «المسؤول»
   });
 });
 
-describe("the library page: no «شاهد الفيديو» buttons", () => {
+describe("the library page: no «شاهد الترجمة الإشارية» buttons", () => {
   const Page = (LibraryRoute as unknown as { options: { component: () => React.JSX.Element } }).options.component;
 
   it("shows no sign-language video button, even when one was saved, and keeps «عرض» and «تنزيل»", async () => {
@@ -326,7 +326,7 @@ describe("the library page: no «شاهد الفيديو» buttons", () => {
       expect(within(card).getByText("عرض")).toBeInTheDocument();
       expect(within(card).getByText("تنزيل")).toBeInTheDocument();
     }
-    expect(screen.queryByRole("button", { name: /مشاهدة الفيديو|شاهد الفيديو|لغة الإشارة/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /مشاهدة الفيديو|شاهد الترجمة الإشارية|لغة الإشارة/ })).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText("ابحث عن محاضرة أو مادة...")).toBeInTheDocument();
     expect(container.querySelector("[data-no-sign-buttons]")).not.toBeNull();
   });

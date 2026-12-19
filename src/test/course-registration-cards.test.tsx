@@ -44,13 +44,13 @@ beforeEach(() => {
   } as unknown as typeof IntersectionObserver;
 });
 
-describe("«جهّز هذه الأشياء»: a «شاهد الفيديو» button inside each card", () => {
+describe("«جهّز هذه الأشياء»: a «شاهد الترجمة الإشارية» button inside each card", () => {
   it("each card plays its own video, from a button outside the card link", async () => {
     site.videos = Object.fromEntries([row("بيانات الدخول", "login"), row("موعد التسجيل", "date"), row("قائمة المواد", "courses")].map((item) => [item.key, item]));
     await renderPage();
     const sources: string[] = [];
     for (const title of CARDS) {
-      const button = within(card(title)).getByRole("button", { name: `شاهد الفيديو: شرح «${title}»` });
+      const button = within(card(title)).getByRole("button", { name: `شاهد الترجمة الإشارية: شرح «${title}»` });
       expect(button.closest("a")).toBeNull();
       await act(async () => {
         fireEvent.click(button);
@@ -65,14 +65,14 @@ describe("«جهّز هذه الأشياء»: a «شاهد الفيديو» butt
   it("students see no button for a card without a video; the admin sees it marked as needing one", async () => {
     site.videos = { [row("موعد التسجيل", "date").key]: row("موعد التسجيل", "date") };
     await renderPage();
-    expect(within(card("بيانات الدخول")).queryByRole("button", { name: /شاهد الفيديو/ })).not.toBeInTheDocument();
-    expect(within(card("موعد التسجيل")).getByRole("button", { name: /شاهد الفيديو/ })).toBeInTheDocument();
+    expect(within(card("بيانات الدخول")).queryByRole("button", { name: /شاهد الترجمة الإشارية/ })).not.toBeInTheDocument();
+    expect(within(card("موعد التسجيل")).getByRole("button", { name: /شاهد الترجمة الإشارية/ })).toBeInTheDocument();
   });
 
   it("shows the administrator every card's button, and says when a video must be added", async () => {
     site.admin = true;
     await renderPage();
-    const button = within(card("قائمة المواد")).getByRole("button", { name: "شاهد الفيديو: شرح «قائمة المواد»" });
+    const button = within(card("قائمة المواد")).getByRole("button", { name: "شاهد الترجمة الإشارية: شرح «قائمة المواد»" });
     expect(button).toHaveAttribute("data-admin-preview");
     await act(async () => {
       fireEvent.click(button);

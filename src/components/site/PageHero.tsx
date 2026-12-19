@@ -2,7 +2,7 @@ import { motion, useScroll, useTransform } from "motion/react";
 import { useRef, type ReactNode } from "react";
 import { SplitWords } from "./Reveal";
 
-export function PageHero({ image, eyebrow, title, subtitle, titleAction, children }: { image: string; eyebrow: string; title: string; subtitle?: string; /** Shown beside the page title (e.g. a «شاهد الفيديو» button). */ titleAction?: ReactNode; children?: ReactNode }) {
+export function PageHero({ image, eyebrow, title, subtitle, titleAction, children }: { image: string; eyebrow: string; title: string; subtitle?: string; /** Shown beside the page title (e.g. a «شاهد الترجمة الإشارية» button). */ titleAction?: ReactNode; children?: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const y = useTransform(scrollYProgress, [0, 1], ["0%", "30%"]);
@@ -45,7 +45,7 @@ export function PageHero({ image, eyebrow, title, subtitle, titleAction, childre
   );
 }
 
-export function SectionTitle({ eyebrow, title, subtitle, center = false, action }: { eyebrow: string; title: string; subtitle?: string; center?: boolean; /** Shown beside the title (e.g. a «شاهد الفيديو» button). */ action?: ReactNode }) {
+export function SectionTitle({ eyebrow, title, subtitle, center = false, action }: { eyebrow: string; title: string; subtitle?: string; center?: boolean; /** Shown beside the title (e.g. a «شاهد الترجمة الإشارية» button). */ action?: ReactNode }) {
   return (
     <div className={center ? "mx-auto max-w-2xl text-center" : "max-w-2xl"}>
       <motion.span

@@ -200,7 +200,7 @@ export function SiteVideoLibraryManager({ videos, onRefresh }: Props) {
     setAdding(false);
     setAddDraft({ name: "", path: "/", text: "" });
     setAddFile(null);
-    return `تم حفظ «${name}» في مكتبة فيديوهات الموقع، ويظهر زر «شاهد الفيديو» في مكانه على الموقع.`;
+    return `تم حفظ «${name}» في مكتبة فيديوهات الموقع، ويظهر زر «شاهد الترجمة الإشارية» في مكانه على الموقع.`;
   }, "تعذر حفظ الفيديو. تحقق من الاتصال ثم حاول مرة أخرى.");
 
   return (
