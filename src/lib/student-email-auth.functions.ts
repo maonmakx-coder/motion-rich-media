@@ -72,6 +72,8 @@ function safeRedirect(target: string | undefined) {
     const url = new URL(target);
     // Compare the full origin (scheme, host and port), never the hostname alone.
     const allowed = new Set([
+      "https://university-fse.lovable.app",
+      "https://university-fse.vercel.app",
       "https://motion-rich-media.lovable.app",
       "https://id-preview--88da9081-5812-4419-b860-723af004db83.lovable.app",
     ]);

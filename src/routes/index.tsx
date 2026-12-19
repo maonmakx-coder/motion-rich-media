@@ -63,21 +63,32 @@ function Index() {
 
 // The hero video is stored with Lovable's hosting, which serves it at a relative "/__l5e/" address.
 // Other hosts (e.g. Vercel) do not have that address, so there it is loaded from the published
-// Lovable site instead.
-const LOVABLE_SITE = "https://motion-rich-media.lovable.app";
+// Lovable site instead: the current address first, then the older one if that one fails.
+const LOVABLE_SITES = ["https://university-fse.lovable.app", "https://motion-rich-media.lovable.app"];
 const onLovableHosting = (hostname: string) => hostname.endsWith(".lovable.app") || hostname.endsWith(".lovableproject.com") || hostname === "localhost" || hostname === "127.0.0.1";
 
 function useHeroVideoSrc() {
   const [src, setSrc] = useState(heroVideo.url);
+  const [site, setSite] = useState(-1);
   useEffect(() => {
-    if (heroVideo.url.startsWith("/") && !onLovableHosting(window.location.hostname)) setSrc(`${LOVABLE_SITE}${heroVideo.url}`);
+    if (heroVideo.url.startsWith("/") && !onLovableHosting(window.location.hostname)) {
+      setSite(0);
+      setSrc(`${LOVABLE_SITES[0]}${heroVideo.url}`);
+    }
   }, []);
-  return src;
+  /** The video could not load from this address: try the next Lovable address (the poster stays meanwhile). */
+  const onError = () => {
+    const next = site + 1;
+    if (site < 0 || next >= LOVABLE_SITES.length) return;
+    setSite(next);
+    setSrc(`${LOVABLE_SITES[next]}${heroVideo.url}`);
+  };
+  return { src, onError };
 }
 
 function Hero() {
   const ref = useRef<HTMLElement>(null);
-  const heroVideoSrc = useHeroVideoSrc();
+  const heroClip = useHeroVideoSrc();
   const { motionRun, calm } = useA11y();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const y = useTransform(scrollYProgress, [0, 1], ["0%", "35%"]);
@@ -88,7 +99,8 @@ function Hero() {
       <motion.div style={{ y, scale }} className="absolute inset-0">
         <video
           className="h-full w-full object-cover"
-          src={heroVideoSrc}
+          src={heroClip.src}
+          onError={heroClip.onError}
           poster={heroImg}
           autoPlay
           muted
