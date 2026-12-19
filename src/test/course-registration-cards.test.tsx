@@ -62,21 +62,17 @@ describe("«جهّز هذه الأشياء»: a «شاهد الترجمة الإ
     expect(sources.map((src) => src.split("/").pop())).toEqual(["login.mp4", "date.mp4", "courses.mp4"]);
   });
 
-  it("students see no button for a card without a video; the admin sees it marked as needing one", async () => {
+  it("students see no button for a card without a video; only cards with a video show it", async () => {
     site.videos = { [row("موعد التسجيل", "date").key]: row("موعد التسجيل", "date") };
     await renderPage();
     expect(within(card("بيانات الدخول")).queryByRole("button", { name: /شاهد الترجمة الإشارية/ })).not.toBeInTheDocument();
     expect(within(card("موعد التسجيل")).getByRole("button", { name: /شاهد الترجمة الإشارية/ })).toBeInTheDocument();
   });
 
-  it("shows the administrator every card's button, and says when a video must be added", async () => {
+  it("hides a card's button from the administrator too while it has no video", async () => {
     site.admin = true;
     await renderPage();
-    const button = within(card("قائمة المواد")).getByRole("button", { name: "شاهد الترجمة الإشارية: شرح «قائمة المواد»" });
-    expect(button).toHaveAttribute("data-admin-preview");
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    expect(screen.getByRole("dialog")).toHaveTextContent("إدارة فيديوهات لغة الإشارة");
+    expect(within(card("قائمة المواد")).queryByRole("button", { name: /شاهد الترجمة الإشارية/ })).not.toBeInTheDocument();
   });
+
 });

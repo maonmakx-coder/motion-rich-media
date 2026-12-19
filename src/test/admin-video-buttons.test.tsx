@@ -11,6 +11,7 @@ vi.mock("@/hooks/use-site-admin", () => ({ useIsSiteAdminShared: () => site.admi
 
 import { SignSlotButton } from "@/components/site/SignSlotButton";
 import { resetPublicSignVideos } from "@/lib/public-sign-videos";
+import { targetVideoKey } from "@/lib/sign-pages";
 
 const settle = () => act(async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -29,17 +30,18 @@ describe("«شاهد الترجمة الإشارية» buttons without a video",
     expect(screen.queryByRole("button", { name: /شاهد الترجمة الإشارية/ })).not.toBeInTheDocument();
   });
 
-  it("are all shown to the administrator, marked, and say where to add the video", async () => {
+  it("are hidden from the administrator too", async () => {
     site.admin = true;
     render(<SignSlotButton text="الفرقة الأولى" />);
     await settle();
-    const buttons = screen.getAllByRole("button", { name: /شاهد الترجمة الإشارية/ });
-    expect(buttons).toHaveLength(1);
-    for (const button of buttons) expect(button).toHaveAttribute("data-admin-preview");
-    await act(async () => {
-      fireEvent.click(buttons[0]!);
-    });
-    expect(screen.getByRole("dialog")).toHaveTextContent("إدارة فيديوهات لغة الإشارة");
-    expect(screen.getByRole("dialog").querySelector("video")).toBeNull();
+    expect(screen.queryByRole("button", { name: /شاهد الترجمة الإشارية/ })).not.toBeInTheDocument();
+  });
+
+  it("are shown to everyone once a video is saved", async () => {
+    site.admin = true;
+    site.videos = { [targetVideoKey("/guide", "الفرقة الأولى")]: { label: "الفرقة الأولى", video_path: "a.mp4", thumbnail_path: null } as unknown as SignVideoRow };
+    render(<SignSlotButton text="الفرقة الأولى" />);
+    await settle();
+    expect(screen.getAllByRole("button", { name: /شاهد الترجمة الإشارية/ })).toHaveLength(1);
   });
 });
